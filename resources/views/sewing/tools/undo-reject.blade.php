@@ -55,6 +55,8 @@
                             <th>Status</th>
                             <th>Line</th>
                             <th>Waktu</th>
+                            <th>Tanggal</th>
+                            <th>Grade</th>
                             <th>Defect Type</th>
                             <th>Defect Area</th>
                             <th>Alokasi</th>
@@ -67,6 +69,37 @@
         </div>
         <div class="card-footer border-1">
             <button type="button" class="btn btn-sb-secondary btn-block" onclick="undoRejectSubmit()"><i class="fa fa-rotate"></i> UNDO</button>
+        </div>
+    </div>
+
+    <div class="card card-primary">
+        <div class="card-header">
+            <h5 class="card-title">
+                <i class="fa fa-edit fa-sm"></i> Update Reject In
+            </h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Tanggal</label>
+                    <input type="date" class="form-control" id="update_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                    <div class="form-text">Tidak boleh sebelum tanggal reject dan tidak boleh setelah tanggal reject out.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Grade</label>
+                    <select class="form-select select2bs4" id="update_grade" style="width: 100%;">
+                        <option value="">Tidak Diubah</option>
+                        @foreach ($grades as $grade)
+                            <option value="{{ $grade }}">{{ $grade }}</option>
+                        @endforeach
+                        <option value="-">Tanpa Grade</option>
+                    </select>
+                </div>
+            </div>
+            <small class="text-danger">* Jam tetap, hanya tanggal yang diubah. Kosongkan yang tidak ingin diubah.</small>
+        </div>
+        <div class="card-footer border-1">
+            <button type="button" class="btn btn-primary btn-block" onclick="updateRejectIn()"><i class="fa fa-save"></i> UPDATE</button>
         </div>
     </div>
 @endsection
@@ -113,6 +146,8 @@
                 { data: "status" },
                 { data: "sewing_line" },
                 { data: "time_out" },
+                { data: "time_in" },
+                { data: "grade" },
                 { data: "defect_type" },
                 { data: "defect_area" },
                 { data: "allocation" }
@@ -123,11 +158,87 @@
                     className: "text-nowrap",
                     render: (data, type, row, meta) => data
                 },
+                {
+                    // Tanggal
+                    targets: [9],
+                    className: "text-nowrap",
+                    render: (data, type, row, meta) => data ? formatDateTime(data) : "-"
+                },
+                {
+                    // Grade
+                    targets: [10],
+                    className: "text-nowrap",
+                    render: (data, type, row, meta) => data ? data : "-"
+                },
             ]
         });
 
         function listTableReload() {
             listTable.ajax.reload();
+        }
+
+        function updateRejectIn() {
+            let tanggal = $("#update_tanggal").val();
+            let grade = $("#update_grade").val();
+
+            if (!$("#kode_numbering").val() || (!tanggal && !grade)) {
+                Swal.fire({
+                    icon: "warning",
+                    html: "Harap isi kode numbering dan tanggal / grade.",
+                });
+
+                return;
+            }
+
+            Swal.fire({
+                title: 'Update Reject In',
+                html: (tanggal ? "Tanggal ke <b>"+tanggal+"</b><br>" : "")+(grade ? "Grade ke <b>"+$("#update_grade option:selected").text()+"</b>" : ""),
+                icon: 'info',
+                showCancelButton: true,
+                confirmButtonText: 'UPDATE',
+                cancelButtonText: 'BATAL',
+                confirmButtonColor: "#082149"
+            }).then((result) => {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                document.getElementById("loading").classList.remove("d-none");
+
+                $.ajax({
+                    url: "{{ route('update-reject-in') }}",
+                    type: "post",
+                    data: {
+                        kode_numbering: $("#kode_numbering").val(),
+                        department: $("#department").val(),
+                        tanggal: tanggal,
+                        grade: grade,
+                    },
+                    dataType: "json",
+                    success: function (res) {
+                        document.getElementById("loading").classList.add("d-none");
+
+                        Swal.fire({
+                            icon: res.status == 200 ? "success" : "error",
+                            html: res.message,
+                        });
+
+                        if (res.status == 200) {
+                            listTableReload();
+                        }
+                    },
+                    error: function (jqXHR) {
+                        document.getElementById("loading").classList.add("d-none");
+
+                        console.error(jqXHR);
+
+                        Swal.fire({
+                            icon: "error",
+                            html: "Terjadi kesalahan.",
+                        });
+                    }
+                });
+            });
         }
 
         function undoRejectSubmit() {
