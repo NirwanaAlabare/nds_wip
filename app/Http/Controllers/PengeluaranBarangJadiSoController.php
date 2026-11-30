@@ -69,13 +69,15 @@ class PengeluaranBarangJadiSoController extends Controller
         return response()->download($tmpFile, "Laporan Pengeluaran Barang Jadi SO {$from} sampai {$to}.xlsx")->deleteFileAfterSend(true);
     }
 
-    // bppb SJ-FG per tanggal. PO dari fg_fg_out (no_sb = bppbno_int, atau bppbno kalau bppbno_int kosong; sama dengan store)
+    // bppb SJ-FG per tanggal. PO dari fg_fg_out (no_sb = bppbno_int, atau bppbno kalau bppbno_int kosong; sama dengan store).
+    // PO diambil terpisah lewat koneksi laravel_nds dengan no_sb sebagai parameter (bukan subquery antar database,
+    // yang membuat index no_sb tidak terpakai -> full scan fg_fg_out per baris), lalu dipasangkan di PHP.
     private function getList($from, $to)
     {
         $from = $from ?: date('Y-m-d');
         $to = $to ?: date('Y-m-d');
 
-        return DB::connection('mysql_sb')->select("
+        $rows = DB::connection('mysql_sb')->select("
             select a.bppbno_int,
                 a.bppbno,
                 a.bppbdate,
@@ -85,12 +87,7 @@ class PengeluaranBarangJadiSoController extends Controller
                 a.jenis_dok,
                 a.invno,
                 a.remark,
-                coalesce((
-                    select group_concat(distinct o.po order by o.po separator ', ')
-                    from laravel_nds.fg_fg_out o
-                    where o.no_sb = coalesce(nullif(a.bppbno_int, ''), a.bppbno)
-                        and o.id_so_det = a.id_so_det and coalesce(o.po, '') <> ''
-                ), '-') as po,
+                a.id_so_det,
                 ws.ws,
                 ws.styleno,
                 ws.color,
@@ -108,6 +105,29 @@ class PengeluaranBarangJadiSoController extends Controller
                 and a.bppbdate >= ? and a.bppbdate <= ?
             order by a.dateinput desc, a.bppbdate desc, a.bppbno desc, a.id
         ", [$from, $to]);
+
+        $noSb = fn ($r) => trim((string) $r->bppbno_int) !== '' ? $r->bppbno_int : $r->bppbno;
+        $nos = array_values(array_unique(array_map($noSb, $rows)));
+
+        $poMap = [];
+        foreach (array_chunk($nos, 500) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            foreach (DB::select("
+                select no_sb, id_so_det, group_concat(distinct po order by po separator ', ') po
+                from fg_fg_out
+                where no_sb in ($in) and coalesce(po, '') <> ''
+                group by no_sb, id_so_det
+            ", $chunk) as $p) {
+                $poMap[$p->no_sb . '|' . $p->id_so_det] = $p->po;
+            }
+        }
+
+        foreach ($rows as $r) {
+            $r->po = $poMap[$noSb($r) . '|' . $r->id_so_det] ?? '-';
+            unset($r->id_so_det);
+        }
+
+        return $rows;
     }
 
     public function create(Request $request)
