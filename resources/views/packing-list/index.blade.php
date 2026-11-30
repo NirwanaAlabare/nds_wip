@@ -549,6 +549,7 @@
                                             <th>No.Carton</th>
                                             <th>Tipe Pack</th>
                                             <th>Qty</th>
+                                            <th>Qty Scan</th>
                                         </tr>
                                     </thead>
                                 </table>
@@ -1488,6 +1489,9 @@
                 },
                 {
                     data: 'qty'
+                },
+                {
+                    data: 'qty_scan'
                 },
 
             ],
