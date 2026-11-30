@@ -57,192 +57,220 @@ class BonLoadingController extends Controller
 
         $lastLoadingLine = LoadingLine::select('kode')->orderBy("id", "desc")->first();
         $lastLoadingLineNumber = $lastLoadingLine ? intval(substr($lastLoadingLine->kode, -5)) + 1 : 1;
-        $line = UserLine::where("line_id", $request->line_id)->first();
+        // Jangan query jika line_id kosong: where("line_id", null) otomatis menjadi "line_id IS NULL"
+        $line = $request->filled("line_id") ?
+            UserLine::where("line_id", $request->line_id)->
+                where("Groupp", "SEWING")->
+                whereRaw("(Locked != 1 || Locked is NULL)")->
+                whereNotNull("line_id")->
+                whereRaw("TRIM(COALESCE(username, '')) != ''")->
+                first() :
+            null;
+
+        if (!$line) {
+            return array(
+                'status' => 400,
+                'message' => "Line tidak ditemukan. Harap tentukan Line",
+            );
+        }
 
         $success = [];
         $fail = [];
         $exist = [];
 
-        for ($i = 1; $i <= count($request['stocker']); $i++) {
-            if ($request['stocker'][$i]) {
-                $thisStockerData = Stocker::where('id_qr_stocker', $request['stocker'][$i])->first();
+        DB::beginTransaction();
+        try {
+            for ($i = 1; $i <= count($request['stocker']); $i++) {
+                if ($request['stocker'][$i]) {
+                    $thisStockerData = Stocker::where('id_qr_stocker', $request['stocker'][$i])->first();
 
-                if ($thisStockerData && $request['qty'][$i] > 0 && ($request['range_awal'][$i] > 0 && $request['range_akhir'][$i] > 0 && $request['range_akhir'][$i] >= $request['range_awal'][$i])) {
-                    // Loading Line
-                    $loadingStockArr = [];
-                    $stockerIds = [];
+                    if ($thisStockerData && $request['qty'][$i] > 0 && ($request['range_awal'][$i] > 0 && $request['range_akhir'][$i] > 0 && $request['range_akhir'][$i] >= $request['range_awal'][$i])) {
+                        // Loading Line
+                        $loadingStockArr = [];
+                        $stockerIds = [];
 
-                    $similarStockerData = Stocker::where('form_cut_id', $thisStockerData->form_cut_id)->
-                        where('so_det_id', $thisStockerData->so_det_id)->
-                        where('group_stocker', $thisStockerData->group_stocker)->
-                        where('ratio', $thisStockerData->ratio)->
-                        get();
+                        $similarStockerData = Stocker::where('form_cut_id', $thisStockerData->form_cut_id)->
+                            where('so_det_id', $thisStockerData->so_det_id)->
+                            where('group_stocker', $thisStockerData->group_stocker)->
+                            where('ratio', $thisStockerData->ratio)->
+                            get();
 
-                    foreach ($similarStockerData as $stocker) {
-                        $loadingLinePlan = LoadingLinePlan::where("act_costing_ws", $thisStockerData->act_costing_ws)->where("color", $thisStockerData->color)->where("line_id", $line->line_id)->first();
+                        foreach ($similarStockerData as $stocker) {
+                            $loadingLinePlan = LoadingLinePlan::where("act_costing_ws", $thisStockerData->act_costing_ws)->where("color", $thisStockerData->color)->where("line_id", $line->line_id)->first();
 
-                        $isExist = LoadingLine::where("stocker_id", $stocker->id)->count();
+                            $isExist = LoadingLine::where("stocker_id", $stocker->id)->count();
 
-                        if ($isExist < 1) {
-                            if ($loadingLinePlan) {
-                                array_push($loadingStockArr, [
-                                    "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
-                                    "line_id" => $line->line_id,
-                                    "loading_plan_id" => $loadingLinePlan->id,
-                                    "nama_line" => $line->username,
-                                    "stocker_id" => $stocker->id,
-                                    "qty" => $request['qty'][$i],
-                                    "status" => "active",
-                                    "tanggal_loading" => $request->tanggal_loading,
-                                    "created_at" => Carbon::now(),
-                                    "updated_at" => Carbon::now(),
-                                ]);
-
-                                array_push($stockerIds, $stocker->id);
-                            } else {
-                                $lastLoadingPlan = LoadingLinePlan::selectRaw("MAX(kode) latest_kode")->first();
-                                $lastLoadingPlanNumber = intval(substr($lastLoadingPlan->latest_kode, -5)) + 1;
-                                $kodeLoadingPlan = 'LLP'.sprintf('%05s', $lastLoadingPlanNumber);
-
-                                $storeLoadingPlan = LoadingLinePlan::create([
-                                    "line_id" => $line->line_id,
-                                    "kode" => $kodeLoadingPlan,
-                                    "act_costing_id" => $thisStockerData->formCut->marker->act_costing_id,
-                                    "act_costing_ws" => $thisStockerData->formCut->marker->act_costing_ws,
-                                    "buyer" => $thisStockerData->formCut->marker->buyer,
-                                    "style" => $thisStockerData->formCut->marker->style,
-                                    "color" => $thisStockerData->formCut->marker->color,
-                                    "tanggal" => $request->tanggal_loading,
-                                ]);
-
-                                array_push($loadingStockArr, [
-                                    "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
-                                    "line_id" => $line->line_id,
-                                    "loading_plan_id" => $storeLoadingPlan->id,
-                                    "nama_line" => $line->username,
-                                    "stocker_id" => $stocker->id,
-                                    "qty" => $request['qty'][$i],
-                                    "status" => "active",
-                                    "tanggal_loading" => $request['tanggal_loading'],
-                                    "created_at" => Carbon::now(),
-                                    "updated_at" => Carbon::now(),
-                                ]);
-
-                                array_push($stockerIds, $stocker->id);
-                            }
-                        } else {
-                            array_push($exist, $stocker->id);
-                        }
-                    }
-
-                    $storeLoadingStock = LoadingLine::insert($loadingStockArr);
-
-                    if (count($loadingStockArr) > 0) {
-                        $updateStocker = Stocker::whereIn("id", $stockerIds)->
-                            update([
-                                "status" => "line",
-                                "latest_alokasi" => $now
-                            ]);
-
-                        $updateTrolleyStocker = TrolleyStocker::whereIn("stocker_id", $stockerIds)->
-                            update([
-                                "status" => "not active"
-                            ]);
-
-                        if ($updateStocker) {
-                            array_push($success, $request['stocker'][$i]);
-                        } else {
-                            array_push($fail, $request['stocker'][$i]);
-                        }
-                    }
-
-                    if (in_array($request['stocker'][$i], $success)) {
-                        // Year Sequence
-                        $currentData = YearSequence::selectRaw("
-                            number
-                        ")->
-                        where('form_cut_id', $thisStockerData['form_cut_id'])->
-                        where('so_det_id', $thisStockerData['so_det_id'])->
-                        where("number", ">=", $thisStockerData['range_awal'])->
-                        where("number", "<=", $thisStockerData['range_akhir'])->
-                        orderBy('number')->
-                        get();
-
-                        if ($request['range_awal'][$i] > 0 && $request['range_awal'][$i] <= $request['range_akhir'][$i] && $request['range_akhir'][$i] <= 999999 && $request['sequence'] > 0) {
-                            $yearSequence = YearSequence::selectRaw("year_sequence, year_sequence_number")->where("year", $request['year'])->where("year_sequence", $request['sequence'])->orderBy("year_sequence", "desc")->orderBy("year_sequence_number", "desc")->first();
-                            $yearSequenceSequence = $yearSequence ? $yearSequence->year_sequence : $request['sequence'];
-                            $yearSequenceNumber = $yearSequence ? $yearSequence->year_sequence_number + 1 : 1;
-
-                            $upsertData = [];
-
-                            $n = 0;
-                            $n1 = 0;
-                            $largeCount = 0;
-
-                            for ($j = $request['range_awal'][$i]; $j <= $request['range_akhir'][$i]; $j++) {
-
-                                if ($j > 999999) {
-                                    $yearSequenceSequence = $yearSequenceSequence + 1;
-                                    $yearSequenceNumber = 1;
-                                }
-
-                                if ($currentData->where('number', $thisStockerData['range_awal']+$n)->count() < 1) {
-                                    $currentNumber = ($currentData->count() > 0 ? $currentData->max("number")+1+$n : $thisStockerData['range_awal']+$n);
-
-                                    array_push($upsertData, [
-                                        "id_year_sequence" => $request['year']."_".($yearSequenceSequence)."_".($request['range_awal'][$i]+$n1),
-                                        "year" => $request['year'],
-                                        "year_sequence" => $yearSequenceSequence,
-                                        "year_sequence_number" => ($request['range_awal'][$i]+$n1),
-                                        "form_cut_id" => $thisStockerData['form_cut_id'],
-                                        "so_det_id" => $thisStockerData['so_det_id'],
-                                        "size" => $thisStockerData['size'],
-                                        "number" => ($currentNumber > $thisStockerData['range_akhir'] ? $thisStockerData['range_akhir'] : ($currentNumber)),
-                                        "id_qr_stocker" => $thisStockerData["id_qr_stocker"],
-                                        "created_by" => Auth::user()->id,
-                                        "created_by_username" => Auth::user()->username,
-                                        "updated_by" => Auth::user()->id,
-                                        "updated_by_username" => Auth::user()->username,
-                                        "created_at" => $now,
-                                        "updated_at" => $now,
+                            if ($isExist < 1) {
+                                if ($loadingLinePlan) {
+                                    array_push($loadingStockArr, [
+                                        "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
+                                        "line_id" => $line->line_id,
+                                        "loading_plan_id" => $loadingLinePlan->id,
+                                        "nama_line" => $line->username,
+                                        "stocker_id" => $stocker->id,
+                                        "qty" => $request['qty'][$i],
+                                        "status" => "active",
+                                        "tanggal_loading" => $request->tanggal_loading,
+                                        "created_at" => Carbon::now(),
+                                        "updated_at" => Carbon::now(),
                                     ]);
 
-                                    if (count($upsertData) % 5000 == 0) {
-                                        YearSequence::upsert($upsertData, ['id_year_sequence', 'year', 'year_sequence', 'year_sequence_number'], ['form_cut_id', 'so_det_id', 'size', 'number', 'id_qr_stocker', 'updated_by', 'updated_by_username', 'updated_at']);
+                                    array_push($stockerIds, $stocker->id);
+                                } else {
+                                    $lastLoadingPlan = LoadingLinePlan::selectRaw("MAX(kode) latest_kode")->first();
+                                    $lastLoadingPlanNumber = intval(substr($lastLoadingPlan->latest_kode, -5)) + 1;
+                                    $kodeLoadingPlan = 'LLP'.sprintf('%05s', $lastLoadingPlanNumber);
 
-                                        $upsertData = [];
+                                    $storeLoadingPlan = LoadingLinePlan::create([
+                                        "line_id" => $line->line_id,
+                                        "kode" => $kodeLoadingPlan,
+                                        "act_costing_id" => $thisStockerData->formCut->marker->act_costing_id,
+                                        "act_costing_ws" => $thisStockerData->formCut->marker->act_costing_ws,
+                                        "buyer" => $thisStockerData->formCut->marker->buyer,
+                                        "style" => $thisStockerData->formCut->marker->style,
+                                        "color" => $thisStockerData->formCut->marker->color,
+                                        "tanggal" => $request->tanggal_loading,
+                                    ]);
 
-                                        $largeCount++;
-                                    }
+                                    array_push($loadingStockArr, [
+                                        "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
+                                        "line_id" => $line->line_id,
+                                        "loading_plan_id" => $storeLoadingPlan->id,
+                                        "nama_line" => $line->username,
+                                        "stocker_id" => $stocker->id,
+                                        "qty" => $request['qty'][$i],
+                                        "status" => "active",
+                                        "tanggal_loading" => $request['tanggal_loading'],
+                                        "created_at" => Carbon::now(),
+                                        "updated_at" => Carbon::now(),
+                                    ]);
 
-                                    $n1++;
+                                    array_push($stockerIds, $stocker->id);
                                 }
-
-                                $n++;
-                            }
-
-                            if (count($upsertData) > 0) {
-                                YearSequence::upsert($upsertData, ['id_year_sequence', 'year', 'year_sequence', 'year_sequence_number'], ['form_cut_id', 'so_det_id', 'size', 'number', 'id_qr_stocker', 'updated_by', 'updated_by_username', 'updated_at']);
+                            } else {
+                                array_push($exist, $stocker->id);
                             }
                         }
 
-                        // Bon Loading
-                        LoadingLineHistory::create([
-                            "tanggal" => $request['tanggal_loading'],
-                            "no_bon_loading" => $request['no_bon_loading'],
-                            "id_qr_stocker" => $request['stocker'][$i],
-                            "line_id" => $request['line_id'],
-                            "qty" => $request['qty'][$i],
-                            "year" => $request['year'],
-                            "year_sequence" => $request['sequence'],
-                            "range_awal" => $request['range_awal'][$i],
-                            "range_akhir" => $request['range_akhir'][$i],
-                        ]);
+                        $storeLoadingStock = LoadingLine::insert($loadingStockArr);
+
+                        if (count($loadingStockArr) > 0) {
+                            $updateStocker = Stocker::whereIn("id", $stockerIds)->
+                                update([
+                                    "status" => "line",
+                                    "latest_alokasi" => $now
+                                ]);
+
+                            $updateTrolleyStocker = TrolleyStocker::whereIn("stocker_id", $stockerIds)->
+                                update([
+                                    "status" => "not active"
+                                ]);
+
+                            if ($updateStocker) {
+                                array_push($success, $request['stocker'][$i]);
+                            } else {
+                                array_push($fail, $request['stocker'][$i]);
+                            }
+                        }
+
+                        if (in_array($request['stocker'][$i], $success)) {
+                            // Year Sequence
+                            $currentData = YearSequence::selectRaw("
+                                number
+                            ")->
+                            where('form_cut_id', $thisStockerData['form_cut_id'])->
+                            where('so_det_id', $thisStockerData['so_det_id'])->
+                            where("number", ">=", $thisStockerData['range_awal'])->
+                            where("number", "<=", $thisStockerData['range_akhir'])->
+                            orderBy('number')->
+                            get();
+
+                            if ($request['range_awal'][$i] > 0 && $request['range_awal'][$i] <= $request['range_akhir'][$i] && $request['range_akhir'][$i] <= 999999 && $request['sequence'] > 0) {
+                                $yearSequence = YearSequence::selectRaw("year_sequence, year_sequence_number")->where("year", $request['year'])->where("year_sequence", $request['sequence'])->orderBy("year_sequence", "desc")->orderBy("year_sequence_number", "desc")->first();
+                                $yearSequenceSequence = $yearSequence ? $yearSequence->year_sequence : $request['sequence'];
+                                $yearSequenceNumber = $yearSequence ? $yearSequence->year_sequence_number + 1 : 1;
+
+                                $upsertData = [];
+
+                                $n = 0;
+                                $n1 = 0;
+                                $largeCount = 0;
+
+                                for ($j = $request['range_awal'][$i]; $j <= $request['range_akhir'][$i]; $j++) {
+
+                                    if ($j > 999999) {
+                                        $yearSequenceSequence = $yearSequenceSequence + 1;
+                                        $yearSequenceNumber = 1;
+                                    }
+
+                                    if ($currentData->where('number', $thisStockerData['range_awal']+$n)->count() < 1) {
+                                        $currentNumber = ($currentData->count() > 0 ? $currentData->max("number")+1+$n : $thisStockerData['range_awal']+$n);
+
+                                        array_push($upsertData, [
+                                            "id_year_sequence" => $request['year']."_".($yearSequenceSequence)."_".($request['range_awal'][$i]+$n1),
+                                            "year" => $request['year'],
+                                            "year_sequence" => $yearSequenceSequence,
+                                            "year_sequence_number" => ($request['range_awal'][$i]+$n1),
+                                            "form_cut_id" => $thisStockerData['form_cut_id'],
+                                            "so_det_id" => $thisStockerData['so_det_id'],
+                                            "size" => $thisStockerData['size'],
+                                            "number" => ($currentNumber > $thisStockerData['range_akhir'] ? $thisStockerData['range_akhir'] : ($currentNumber)),
+                                            "id_qr_stocker" => $thisStockerData["id_qr_stocker"],
+                                            "created_by" => Auth::user()->id,
+                                            "created_by_username" => Auth::user()->username,
+                                            "updated_by" => Auth::user()->id,
+                                            "updated_by_username" => Auth::user()->username,
+                                            "created_at" => $now,
+                                            "updated_at" => $now,
+                                        ]);
+
+                                        if (count($upsertData) % 5000 == 0) {
+                                            YearSequence::upsert($upsertData, ['id_year_sequence', 'year', 'year_sequence', 'year_sequence_number'], ['form_cut_id', 'so_det_id', 'size', 'number', 'id_qr_stocker', 'updated_by', 'updated_by_username', 'updated_at']);
+
+                                            $upsertData = [];
+
+                                            $largeCount++;
+                                        }
+
+                                        $n1++;
+                                    }
+
+                                    $n++;
+                                }
+
+                                if (count($upsertData) > 0) {
+                                    YearSequence::upsert($upsertData, ['id_year_sequence', 'year', 'year_sequence', 'year_sequence_number'], ['form_cut_id', 'so_det_id', 'size', 'number', 'id_qr_stocker', 'updated_by', 'updated_by_username', 'updated_at']);
+                                }
+                            }
+
+                            // Bon Loading
+                            LoadingLineHistory::create([
+                                "tanggal" => $request['tanggal_loading'],
+                                "no_bon_loading" => $request['no_bon_loading'],
+                                "id_qr_stocker" => $request['stocker'][$i],
+                                "line_id" => $line->line_id,
+                                "qty" => $request['qty'][$i],
+                                "year" => $request['year'],
+                                "year_sequence" => $request['sequence'],
+                                "range_awal" => $request['range_awal'][$i],
+                                "range_akhir" => $request['range_akhir'][$i],
+                            ]);
+                        }
+                    } else {
+                        array_push($fail, $request['stocker'][$i]);
                     }
-                } else {
-                    array_push($fail, $request['stocker'][$i]);
                 }
             }
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return array(
+                'status' => 400,
+                'message' => "Terjadi kesalahan, tidak ada data yang disimpan. <br> ".$e->getMessage(),
+                'redirect' => '',
+                'additional' => ["success" => [], "fail" => [], "exist" => []],
+            );
         }
 
         if (count($success) > 0) {

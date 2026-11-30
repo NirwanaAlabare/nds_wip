@@ -1759,6 +1759,15 @@ class LoadingLineController extends Controller
     public function modifyLoadingLineUpdate(Request $request) {
         $stockerIds = addQuotesAround($request->stockerIds);
 
+        // Check Closing (tanggal tujuan)
+        if ($request->tanggal_loading && checkClosingDate($request->tanggal_loading)) {
+            return [
+                "status" => 400,
+                "message" => "Tanggal loading tujuan berada di periode yang sudah ditutup.",
+                "additional" => "Closing"
+            ];
+        }
+
         // Check Closing
         $dataCheckClosing = DB::table("loading_line")
             ->selectRaw("loading_line.*")
@@ -1805,77 +1814,100 @@ class LoadingLineController extends Controller
 
         $loadingLines = LoadingLine::whereIn("id", $allLoadingLineIds)->get();
 
+        // Check Closing (semua loading line stocker serupa yang akan ikut diubah)
+        foreach ($loadingLines as $loadingLine) {
+            if (checkClosingDate($loadingLine->tanggal_loading)) {
+                return [
+                    "status" => 400,
+                    "message" => "Data tidak dapat disimpan karena ada stocker serupa di periode yang sudah ditutup.",
+                    "additional" => "Closing"
+                ];
+            }
+        }
+
         $success = [];
         $fails = [];
-        foreach ($loadingLines as $loadingLine) {
-            // Tidak ada Line tujuan dan Line sebelumnya kosong, lewati
-            if (!$request->lineId && !$loadingLine->line_id) {
-                array_push($fails, $loadingLine->id);
-                continue;
-            }
 
-            if ($loadingLine->loadingPlan) {
-                $line = $lines->where("line_id", ($request->lineId ? $request->lineId : $loadingLine->line_id))->first();
-
-                $loadingLinePlan = LoadingLinePlan::where("line_id", ($request->lineId ? $request->lineId : $loadingLine->line_id))->
-                    where("act_costing_id", $loadingLine->stocker->masterSbWs->id_act_cost)->
-                    where("color", $loadingLine->stocker->masterSbWs->color)->
-                    where("tanggal", ($request->tanggal_loading ? $request->tanggal_loading : $loadingLine->tanggal_loading))->
-                    first();
-
-                if ($loadingLinePlan) {
-                    $loadingLine->line_id = $request->lineId ? $request->lineId : $loadingLine->line_id;
-                    $loadingLine->nama_line = $line ? $line->username : $loadingLine->nama_line;
-                    $loadingLine->loading_plan_id = $loadingLinePlan->id;
-                    if ($request->tanggal_loading) {
-                        $loadingLine->tanggal_loading = $request->tanggal_loading;
-                    }
-                    if ($request->qty_reject > 0) {
-                        $loadingLine->qty = $loadingLine->qty - $request->qty_reject;
-                    }
-                    if ($request->qty_replace > 0) {
-                        $loadingLine->qty = $loadingLine->qty + $request->qty_replace;
-                    }
-                    $loadingLine->save();
-
-                    array_push($success, $loadingLine->id);
-                } else {
-                    $lastLoadingPlan = LoadingLinePlan::selectRaw("MAX(kode) latest_kode")->first();
-                    $lastLoadingPlanNumber = intval(substr($lastLoadingPlan->latest_kode, -5)) + 1;
-                    $kodeLoadingPlan = 'LLP'.sprintf('%05s', $lastLoadingPlanNumber);
-
-                    $newLoadingPlan = LoadingLinePlan::create([
-                        "line_id" => ($request->lineId ? $request->lineId : $loadingLine->line_id),
-                        "kode" => $kodeLoadingPlan,
-                        "act_costing_id" => $loadingLine->stocker->masterSbWs->id_act_cost,
-                        "act_costing_ws" => $loadingLine->stocker->act_costing_ws,
-                        "buyer" => $loadingLine->stocker->masterSbWs->buyer,
-                        "style" => $loadingLine->stocker->masterSbWs->styleno,
-                        "color" => $loadingLine->stocker->masterSbWs->color,
-                        "target_sewing" => $loadingLine->loadingPlan->target_sewing,
-                        "target_loading" => $loadingLine->loadingPlan->target_loading,
-                        "tanggal" => ($request->tanggal_loading ? $request->tanggal_loading : $loadingLine->tanggal_loading)
-                    ]);
-
-                    $loadingLine->line_id = $request->lineId ? $request->lineId : $loadingLine->line_id;
-                    $loadingLine->nama_line = $line ? $line->username : $loadingLine->nama_line;
-                    $loadingLine->loading_plan_id = $newLoadingPlan->id;
-                    if ($request->tanggal_loading) {
-                        $loadingLine->tanggal_loading = $request->tanggal_loading;
-                    }
-                    if ($request->qty_reject > 0) {
-                        $loadingLine->qty = $loadingLine->qty - $request->qty_reject;
-                    }
-                    if ($request->qty_replace > 0) {
-                        $loadingLine->qty = $loadingLine->qty + $request->qty_replace;
-                    }
-                    $loadingLine->save();
-
-                    array_push($success, $loadingLine->id);
+        DB::beginTransaction();
+        try {
+            foreach ($loadingLines as $loadingLine) {
+                // Tidak ada Line tujuan dan Line sebelumnya kosong, lewati
+                if (!$request->lineId && !$loadingLine->line_id) {
+                    array_push($fails, $loadingLine->id);
+                    continue;
                 }
-            } else {
-                array_push($fails, $loadingLine->id);
+
+                if ($loadingLine->loadingPlan) {
+                    $line = $lines->where("line_id", ($request->lineId ? $request->lineId : $loadingLine->line_id))->first();
+
+                    $loadingLinePlan = LoadingLinePlan::where("line_id", ($request->lineId ? $request->lineId : $loadingLine->line_id))->
+                        where("act_costing_id", $loadingLine->stocker->masterSbWs->id_act_cost)->
+                        where("color", $loadingLine->stocker->masterSbWs->color)->
+                        where("tanggal", ($request->tanggal_loading ? $request->tanggal_loading : $loadingLine->tanggal_loading))->
+                        first();
+
+                    if ($loadingLinePlan) {
+                        $loadingLine->line_id = $request->lineId ? $request->lineId : $loadingLine->line_id;
+                        $loadingLine->nama_line = $line ? $line->username : $loadingLine->nama_line;
+                        $loadingLine->loading_plan_id = $loadingLinePlan->id;
+                        if ($request->tanggal_loading) {
+                            $loadingLine->tanggal_loading = $request->tanggal_loading;
+                        }
+                        if ($request->qty_reject > 0) {
+                            $loadingLine->qty = $loadingLine->qty - $request->qty_reject;
+                        }
+                        if ($request->qty_replace > 0) {
+                            $loadingLine->qty = $loadingLine->qty + $request->qty_replace;
+                        }
+                        $loadingLine->save();
+
+                        array_push($success, $loadingLine->id);
+                    } else {
+                        $lastLoadingPlan = LoadingLinePlan::selectRaw("MAX(kode) latest_kode")->first();
+                        $lastLoadingPlanNumber = intval(substr($lastLoadingPlan->latest_kode, -5)) + 1;
+                        $kodeLoadingPlan = 'LLP'.sprintf('%05s', $lastLoadingPlanNumber);
+
+                        $newLoadingPlan = LoadingLinePlan::create([
+                            "line_id" => ($request->lineId ? $request->lineId : $loadingLine->line_id),
+                            "kode" => $kodeLoadingPlan,
+                            "act_costing_id" => $loadingLine->stocker->masterSbWs->id_act_cost,
+                            "act_costing_ws" => $loadingLine->stocker->act_costing_ws,
+                            "buyer" => $loadingLine->stocker->masterSbWs->buyer,
+                            "style" => $loadingLine->stocker->masterSbWs->styleno,
+                            "color" => $loadingLine->stocker->masterSbWs->color,
+                            "target_sewing" => $loadingLine->loadingPlan->target_sewing,
+                            "target_loading" => $loadingLine->loadingPlan->target_loading,
+                            "tanggal" => ($request->tanggal_loading ? $request->tanggal_loading : $loadingLine->tanggal_loading)
+                        ]);
+
+                        $loadingLine->line_id = $request->lineId ? $request->lineId : $loadingLine->line_id;
+                        $loadingLine->nama_line = $line ? $line->username : $loadingLine->nama_line;
+                        $loadingLine->loading_plan_id = $newLoadingPlan->id;
+                        if ($request->tanggal_loading) {
+                            $loadingLine->tanggal_loading = $request->tanggal_loading;
+                        }
+                        if ($request->qty_reject > 0) {
+                            $loadingLine->qty = $loadingLine->qty - $request->qty_reject;
+                        }
+                        if ($request->qty_replace > 0) {
+                            $loadingLine->qty = $loadingLine->qty + $request->qty_replace;
+                        }
+                        $loadingLine->save();
+
+                        array_push($success, $loadingLine->id);
+                    }
+                } else {
+                    array_push($fails, $loadingLine->id);
+                }
             }
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return array(
+                "status" => 400,
+                "message" => "Terjadi kesalahan, tidak ada data yang diubah. <br> ".$e->getMessage(),
+            );
         }
 
         return array(
