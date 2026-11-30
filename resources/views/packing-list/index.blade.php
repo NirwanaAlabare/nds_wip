@@ -549,6 +549,7 @@
                                             <th>No.Carton</th>
                                             <th>Tipe Pack</th>
                                             <th>Qty</th>
+                                            <th>Qty Scan</th>
                                         </tr>
                                     </thead>
                                 </table>
@@ -1489,6 +1490,9 @@
                 {
                     data: 'qty'
                 },
+                {
+                    data: 'qty_scan'
+                },
 
             ],
             columnDefs: [{
@@ -1498,7 +1502,7 @@
                 {
                     targets: [0],
                     render: (data, type, row, meta) => {
-                        if (row.qty_fg >= '1') {
+                        if (Number(row.qty_scan) >= 1) {
                             return ``;
                         } else {
                             return `
