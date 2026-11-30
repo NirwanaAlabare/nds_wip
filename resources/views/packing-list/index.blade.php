@@ -1498,7 +1498,7 @@
                 {
                     targets: [0],
                     render: (data, type, row, meta) => {
-                        if (row.qty_fg >= '1') {
+                        if (Number(row.qty_scan) >= 1) {
                             return ``;
                         } else {
                             return `
