@@ -1118,15 +1118,19 @@ Route::middleware('auth')->group(function () {
 
     // Pengeluaran Barang Jadi SO
     Route::controller(PengeluaranBarangJadiSoController::class)->prefix("pengeluaran_barang_jadi_so")->middleware('finishgood')->group(function () {
+        Route::get('/', 'index')->name('pengeluaran_barang_jadi_so');
         Route::get('/create', 'create')->name('create_pengeluaran_barang_jadi_so');
+        Route::get('/export_excel', 'export_excel')->name('pbj_out_export_excel');
         Route::get('/get_sent_to', 'get_sent_to')->name('pbj_out_get_sent_to');
         Route::get('/get_ref', 'get_ref')->name('pbj_out_get_ref');
         Route::get('/get_detail', 'get_detail')->name('pbj_out_get_detail');
+        Route::get('/get_carton', 'get_carton')->name('pbj_out_get_carton');
+        Route::post('/store', 'store')->name('pbj_out_store');
     });
 
     // Pengeluaran Finish Good
     Route::controller(FinishGoodPengeluaranController::class)->prefix("finish_good_pengeluaran")->middleware('finishgood')->group(function () {
-        Route::get('/', 'index')->name('finish_good_pengeluaran');
+        // Route::get('/', 'index')->name('finish_good_pengeluaran');
         Route::post('/store', 'store')->name('store-fg-out');
         Route::get('/create', 'create')->name('create_pengeluaran_finish_good');
         Route::get('/getpo_fg_out', 'getpo_fg_out')->name('getpo_fg_out');
@@ -1148,7 +1152,7 @@ Route::middleware('auth')->group(function () {
 
     // Retur Finish Good
     Route::controller(FinishGoodReturController::class)->prefix("finish_good_retur")->middleware('finishgood')->group(function () {
-        Route::get('/', 'index')->name('finish_good_retur');
+        // Route::get('/', 'index')->name('finish_good_retur');
         Route::post('/store', 'store')->name('store-fg-retur');
         Route::get('/create', 'create')->name('create_retur_finish_good');
         Route::get('/getpo_fg_retur', 'getpo_fg_retur')->name('getpo_fg_retur');
