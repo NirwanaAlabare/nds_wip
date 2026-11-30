@@ -1002,34 +1002,89 @@ class CompletedFormController extends Controller
                 );
             }
 
+            $newMulai = $request->start ?: $formCutInput->waktu_mulai;
+            $newSelesai = $request->finish ?: $formCutInput->waktu_selesai;
+
+            // Periode tujuan tidak boleh sudah closing
+            if (checkClosingDate($newMulai) || checkClosingDate($newSelesai)) {
+                return array(
+                    "status" => 400,
+                    "message" => "Waktu mulai/selesai baru berada di periode yang sudah ditutup.",
+                    "additional" => "Closing"
+                );
+            }
+
             if ($validatedRequest['no_meja'] != $formCutInput->no_meja || $validatedRequest['qty_ply'] != $formCutInput->qty_ply || ($request->start && $request->start != $formCutInput->waktu_mulai) || ($request->finish && $request->finish != $formCutInput->waktu_selesai)) {
 
-                if ($validatedRequest['no_meja'] && $validatedRequest['no_meja'] != $formCutInput->no_meja) {
-                    $formCutInput->no_meja = $validatedRequest['no_meja'];
+                // Hitung pergeseran tanggal detail (dalam hari utuh) supaya semua detail masuk rentang tanggal form.
+                // Semua detail digeser dengan jumlah hari yang sama, jadi urutan & jarak antar roll tetap.
+                $dayShift = $this->calculateDetailDayShift($formCutInput, $newMulai, $newSelesai);
+                if (is_array($dayShift)) {
+                    return $dayShift; // pesan error
                 }
 
-                if ($validatedRequest['qty_ply'] && $validatedRequest['qty_ply'] != $formCutInput->no_meja) {
-                    $formCutInput->qty_ply = $validatedRequest['qty_ply'];
+                DB::beginTransaction();
+                try {
+
+                    if ($validatedRequest['no_meja'] && $validatedRequest['no_meja'] != $formCutInput->no_meja) {
+                        $formCutInput->no_meja = $validatedRequest['no_meja'];
+                    }
+
+                    if ($validatedRequest['qty_ply'] && $validatedRequest['qty_ply'] != $formCutInput->no_meja) {
+                        $formCutInput->qty_ply = $validatedRequest['qty_ply'];
+                    }
+
+                    if ($request->start && $request->start != $formCutInput->waktu_mulai) {
+                        $formCutInput->waktu_mulai = $request->start;
+                    }
+
+                    if ($request->finish && $request->finish != $formCutInput->waktu_selesai) {
+                        $formCutInput->waktu_selesai = $request->finish;
+                    }
+
+                    $formCutInput->edited = 1;
+                    $formCutInput->edited_by = Auth::user()->id;
+                    $formCutInput->edited_by_username = Auth::user()->username;
+                    $formCutInput->edited_at = Carbon::now();
+                    $formCutInput->edit_notes .= ($formCutInput->edit_notes ? " | " : "")."Edit Waktu Mulai to ".$formCutInput->waktu_mulai."  |  Edit Waktu Selesai to ".$formCutInput->waktu_selesai."  |  Edit Meja to ".$formCutInput->no_meja." by ".Auth::user()->username." on ".Carbon::now()->format("d/m/Y H:i:s");
+                    $formCutInput->save();
+
+                    // Geser created_at detail sesuai dayShift (hanya jika ada detail di luar rentang tanggal form)
+                    if ($dayShift != 0) {
+                        foreach ($formCutInput->formCutInputDetails as $detail) {
+                            if (!$detail->created_at) {
+                                continue;
+                            }
+
+                            $detail->created_at = Carbon::parse($detail->created_at)->addDays($dayShift)->format("Y-m-d H:i:s");
+                            $detail->save();
+                        }
+                    }
+
+                    // generate form cut output
+                    $cuttingService = new CuttingService();
+                    $cuttingService->generateFormCutInputDetailOutput($formCutInput->id);
+
+                    DB::commit();
+                } catch (\Throwable $e) {
+                    DB::rollBack();
+
+                    Log::error("updateHeader form ".$formCutInput->id." gagal: ".$e->getMessage());
+
+                    return array(
+                        "status" => 400,
+                        "message" => "Gagal menyimpan perubahan : ".$e->getMessage(),
+                    );
                 }
 
-                if ($request->start && $request->start != $formCutInput->waktu_mulai) {
-                    $formCutInput->waktu_mulai = $request->start;
-                }
-
-                if ($request->finish && $request->finish != $formCutInput->waktu_selesai) {
-                    $formCutInput->waktu_selesai = $request->finish;
-                }
-
-                $formCutInput->edited = 1;
-                $formCutInput->edited_by = Auth::user()->id;
-                $formCutInput->edited_by_username = Auth::user()->username;
-                $formCutInput->edited_at = Carbon::now();
-                $formCutInput->edit_notes .= ($formCutInput->edit_notes ? " | " : "")."Edit Waktu Mulai to ".$formCutInput->waktu_mulai."  |  Edit Waktu Selesai to ".$formCutInput->waktu_selesai."  |  Edit Meja to ".$formCutInput->no_meja." by ".Auth::user()->username." on ".Carbon::now()->format("d/m/Y H:i:s");
-                $formCutInput->save();
+                return array(
+                    "status" => 200,
+                    "message" => "alright",
+                );
             }
 
             // generate form cut output
-            $cuttingService = new CuttingService();//
+            $cuttingService = new CuttingService();
             $cuttingService->generateFormCutInputDetailOutput($formCutInput->id);
 
             return array(
@@ -1042,6 +1097,85 @@ class CompletedFormController extends Controller
             "status" => 400,
             "message" => "Data tidak berubah.",
         );
+    }
+
+    /**
+     * Hitung berapa hari created_at detail form perlu digeser agar semuanya berada
+     * di antara tanggal waktu mulai dan waktu selesai form yang baru.
+     *
+     * Mengembalikan int (jumlah hari, 0 = tidak perlu geser) atau array pesan error.
+     */
+    private function calculateDetailDayShift(FormCutInput $formCutInput, $newMulai, $newSelesai)
+    {
+        if (!$newMulai || !$newSelesai) {
+            return 0;
+        }
+
+        $details = $formCutInput->formCutInputDetails->filter(fn ($detail) => $detail->created_at);
+        if ($details->isEmpty()) {
+            return 0;
+        }
+
+        $earliest = Carbon::parse($details->min("created_at"));
+        $latest = Carbon::parse($details->max("created_at"));
+
+        $minDay = $earliest->copy()->startOfDay();
+        $maxDay = $latest->copy()->startOfDay();
+        $mulaiDay = Carbon::parse($newMulai)->startOfDay();
+        $selesaiDay = Carbon::parse($newSelesai)->startOfDay();
+
+        $dayShift = 0;
+        if ($minDay->lt($mulaiDay)) {
+            $dayShift = (int) round(($mulaiDay->timestamp - $minDay->timestamp) / 86400);
+        } else if ($maxDay->gt($selesaiDay)) {
+            $dayShift = - (int) round(($maxDay->timestamp - $selesaiDay->timestamp) / 86400);
+        }
+
+        if ($dayShift == 0) {
+            return 0;
+        }
+
+        $shiftedEarliest = $earliest->copy()->addDays($dayShift);
+        $shiftedLatest = $latest->copy()->addDays($dayShift);
+
+        // Rentang tanggal roll lebih panjang dari rentang tanggal form
+        if ($shiftedEarliest->copy()->startOfDay()->lt($mulaiDay) || $shiftedLatest->copy()->startOfDay()->gt($selesaiDay)) {
+            return array(
+                "status" => 400,
+                "message" => "Roll pada form ini tercatat dari ".$minDay->format("d-m-Y")." s/d ".$maxDay->format("d-m-Y").", tidak muat di rentang tanggal form yang baru.",
+            );
+        }
+
+        // Tanggal asal maupun tujuan detail tidak boleh di periode closing
+        if (checkClosingDate($earliest->min($shiftedEarliest))) {
+            return array(
+                "status" => 400,
+                "message" => "Penyesuaian tanggal roll akan menyentuh periode yang sudah ditutup.",
+                "additional" => "Closing"
+            );
+        }
+
+        // Jangan sampai urutan pemakaian roll yang sama di form lain jadi terbalik
+        $rollIds = $details->pluck("id_roll")->filter()->unique()->values();
+        if ($rollIds->isNotEmpty()) {
+            $rangeStart = $earliest->min($shiftedEarliest)->format("Y-m-d H:i:s");
+            $rangeEnd = $latest->max($shiftedLatest)->format("Y-m-d H:i:s");
+
+            $conflict = FormCutInputDetail::whereIn("id_roll", $rollIds)
+                ->where("form_cut_id", "!=", $formCutInput->id)
+                ->whereBetween("created_at", [$rangeStart, $rangeEnd])
+                ->select("id_roll", "no_form_cut_input")
+                ->first();
+
+            if ($conflict) {
+                return array(
+                    "status" => 400,
+                    "message" => "Roll ".$conflict->id_roll." juga dipakai di form ".$conflict->no_form_cut_input." pada rentang waktu tersebut. Mengubah tanggal form ini akan membalik urutan pemakaian roll.",
+                );
+            }
+        }
+
+        return $dayShift;
     }
 
     /**
