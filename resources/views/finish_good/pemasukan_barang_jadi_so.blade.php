@@ -5,6 +5,11 @@
     <link rel="stylesheet" href="{{ asset('plugins/datatables-bs4/css/dataTables.bootstrap4.min.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/datatables-responsive/css/responsive.bootstrap4.min.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/datatables-buttons/css/buttons.bootstrap4.min.css') }}">
+    <style>
+        #datatable_processing {
+            display: none !important;
+        }
+    </style>
 @endsection
 
 @section('content')
@@ -106,7 +111,23 @@
             });
         });
 
+        $('#datatable').on('processing.dt', function(e, settings, show) {
+            if (show) {
+                Swal.fire({
+                    title: 'Loading...',
+                    text: 'Please wait while data is loading.',
+                    allowOutsideClick: false,
+                    didOpen: () => Swal.showLoading()
+                });
+            } else {
+                Swal.close();
+            }
+        });
+
         let datatable = $("#datatable").DataTable({
+            language: {
+                loadingRecords: '&nbsp;',
+            },
             footerCallback: function(row, data, start, end, display) {
                 let api = this.api();
                 // Total qty dari semua baris hasil filter (bukan cuma halaman yang tampil)
