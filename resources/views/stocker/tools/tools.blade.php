@@ -986,104 +986,126 @@
 
         function resetStockerForm() {
             Swal.fire({
-                title: 'Please Wait...',
-                html: 'Fixing Data...  <br><br> <b>0</b>s elapsed...',
-                didOpen: () => {
-                    Swal.showLoading();
+                title: 'Reset Stocker Form?',
+                html: 'Data Stocker Form '+$('#no_form option:selected').text()+' akan di-reset.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Reset',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({
+                        title: 'Please Wait...',
+                        html: 'Fixing Data...  <br><br> <b>0</b>s elapsed...',
+                        didOpen: () => {
+                            Swal.showLoading();
 
-                    let estimatedTime = 0;
-                    const estimatedTimeElement = Swal.getPopup().querySelector("b");
-                    estimatedTimeInterval = setInterval(() => {
-                        estimatedTime++;
-                        estimatedTimeElement.textContent = estimatedTime;
-                    }, 1000);
-                },
-                allowOutsideClick: false,
-            });
+                            let estimatedTime = 0;
+                            const estimatedTimeElement = Swal.getPopup().querySelector("b");
+                            estimatedTimeInterval = setInterval(() => {
+                                estimatedTime++;
+                                estimatedTimeElement.textContent = estimatedTime;
+                            }, 1000);
+                        },
+                        allowOutsideClick: false,
+                    });
 
-            $.ajax({
-                type: "post",
-                url: "{{ route('reset-stocker-form') }}",
-                data: {
-                    form_cut_id: $('#no_form').val(),
-                    form_type: getFormType('#no_form'),
-                    no_form: $('#no_form option:selected').text(),
-                    form_group: $('#form_group').val() ? $('#form_group').val() : null,
-                    form_stocker: $('#form_stocker').val()
-                },
-                dataType: "json",
-                success: function (response) {
-                    if (response.status == 200) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Berhasil',
-                            html: response.message,
-                            showCancelButton: false,
-                            showConfirmButton: true,
-                            confirmButtonText: 'Oke',
-                            confirmButtonColor: "#082149",
-                        });
-                    } else {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Gagal',
-                            html: response && response.message ? response.message : 'Terjadi kesalahan',
-                            showCancelButton: false,
-                            showConfirmButton: true,
-                            confirmButtonText: 'Oke',
-                            confirmButtonColor: "#082149",
-                        });
-                    }
+                    $.ajax({
+                        type: "post",
+                        url: "{{ route('reset-stocker-form') }}",
+                        data: {
+                            form_cut_id: $('#no_form').val(),
+                            form_type: getFormType('#no_form'),
+                            no_form: $('#no_form option:selected').text(),
+                            form_group: $('#form_group').val() ? $('#form_group').val() : null,
+                            form_stocker: $('#form_stocker').val()
+                        },
+                        dataType: "json",
+                        success: function (response) {
+                            if (response.status == 200) {
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'Berhasil',
+                                    html: response.message,
+                                    showCancelButton: false,
+                                    showConfirmButton: true,
+                                    confirmButtonText: 'Oke',
+                                    confirmButtonColor: "#082149",
+                                });
+                            } else {
+                                Swal.fire({
+                                    icon: 'error',
+                                    title: 'Gagal',
+                                    html: response && response.message ? response.message : 'Terjadi kesalahan',
+                                    showCancelButton: false,
+                                    showConfirmButton: true,
+                                    confirmButtonText: 'Oke',
+                                    confirmButtonColor: "#082149",
+                                });
+                            }
+                        }
+                    });
                 }
             });
         }
 
         function resetStockerId() {
             Swal.fire({
-                title: 'Please Wait...',
-                html: 'Fixing Data...  <br><br> <b>0</b>s elapsed...',
-                didOpen: () => {
-                    Swal.showLoading();
+                title: 'Reset Stocker ID?',
+                html: "Data Stocker ID <br> "+$('#stocker_ids').val()+" <br> akan di-reset.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Reset',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({
+                        title: 'Please Wait...',
+                        html: 'Fixing Data...  <br><br> <b>0</b>s elapsed...',
+                        didOpen: () => {
+                            Swal.showLoading();
 
-                    let estimatedTime = 0;
-                    const estimatedTimeElement = Swal.getPopup().querySelector("b");
-                    estimatedTimeInterval = setInterval(() => {
-                        estimatedTime++;
-                        estimatedTimeElement.textContent = estimatedTime;
-                    }, 1000);
-                },
-                allowOutsideClick: false,
-            });
+                            let estimatedTime = 0;
+                            const estimatedTimeElement = Swal.getPopup().querySelector("b");
+                            estimatedTimeInterval = setInterval(() => {
+                                estimatedTime++;
+                                estimatedTimeElement.textContent = estimatedTime;
+                            }, 1000);
+                        },
+                        allowOutsideClick: false,
+                    });
 
-            $.ajax({
-                type: "post",
-                url: "{{ route('reset-stocker-id') }}",
-                data: {
-                    stocker_ids: $('#stocker_ids').val(),
-                },
-                dataType: "json",
-                success: function (response) {
-                    if (response.status == 200) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Berhasil',
-                            html: response.message,
-                            showCancelButton: false,
-                            showConfirmButton: true,
-                            confirmButtonText: 'Oke',
-                            confirmButtonColor: "#082149",
-                        });
-                    } else {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Gagal',
-                            html: response && response.message ? response.message : 'Terjadi kesalahan',
-                            showCancelButton: false,
-                            showConfirmButton: true,
-                            confirmButtonText: 'Oke',
-                            confirmButtonColor: "#082149",
-                        });
-                    }
+                    $.ajax({
+                        type: "post",
+                        url: "{{ route('reset-stocker-id') }}",
+                        data: {
+                            stocker_ids: $('#stocker_ids').val(),
+                        },
+                        dataType: "json",
+                        success: function (response) {
+                            if (response.status == 200) {
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'Berhasil',
+                                    html: response.message,
+                                    showCancelButton: false,
+                                    showConfirmButton: true,
+                                    confirmButtonText: 'Oke',
+                                    confirmButtonColor: "#082149",
+                                });
+                            } else {
+                                Swal.fire({
+                                    icon: 'error',
+                                    title: 'Gagal',
+                                    html: response && response.message ? response.message : 'Terjadi kesalahan',
+                                    showCancelButton: false,
+                                    showConfirmButton: true,
+                                    confirmButtonText: 'Oke',
+                                    confirmButtonColor: "#082149",
+                                });
+                            }
+                        }
+                    });
                 }
             });
         }

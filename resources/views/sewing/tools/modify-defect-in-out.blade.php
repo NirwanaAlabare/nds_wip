@@ -133,6 +133,10 @@
                                 <hr class="border-dark my-3">
                                 <h6 class="text-center fw-bold">MODIFY TO : </h6>
                             </div>
+                            <div class="col-md-12">
+                                <label class="form-label">Tanggal {{ $modal['prefix'] == 'in_' ? 'IN' : 'OUT' }}</label>
+                                <input type="date" class="form-control" id="{{ $modal['prefix'] }}mod_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                            </div>
                             <div class="col-md-6">
                                 <label class="form-label">No. WS</label>
                                 <select class="form-select {{ $modal['select'] }}" name="{{ $modal['prefix'] }}mod_id_ws" id="{{ $modal['prefix'] }}mod_id_ws">
@@ -162,6 +166,9 @@
                                 <select class="form-select {{ $modal['select'] }}" name="{{ $modal['prefix'] }}mod_size" id="{{ $modal['prefix'] }}mod_size">
                                     <option value="">Pilih Size</option>
                                 </select>
+                            </div>
+                            <div class="col-md-12">
+                                <small class="text-danger">* MODIFY tanggal {{ $modal['prefix'] == 'in_' ? 'IN tidak boleh sebelum tanggal defect' : 'OUT tidak boleh sebelum tanggal defect in' }} (jam tetap). Kosongkan WS jika hanya ingin mengubah tanggal.</small>
                             </div>
                         </div>
                     </div>
@@ -215,6 +222,7 @@
         function clearForm(prefix) {
             $("#"+prefix+"size").val("").trigger("change");
             $("#"+prefix+"qty").val("");
+            $("#"+prefix+"mod_tanggal").val("");
             $("#"+prefix+"mod_id_ws").val("").trigger("change");
             $("#"+prefix+"mod_style").val("").trigger("change");
             $("#"+prefix+"mod_color").val("").trigger("change");
@@ -487,6 +495,7 @@
                 so_det_id: document.getElementById(prefix+"size").value,
                 qty: document.getElementById(prefix+"qty").value,
                 mod_so_det_id: document.getElementById(prefix+"mod_size").value,
+                mod_tanggal: document.getElementById(prefix+"mod_tanggal").value,
                 type: prefix,
             };
         }
@@ -546,25 +555,48 @@
         function modifyDefectInOut(prefix) {
             let data = getFormData(prefix);
 
-            if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && data.mod_so_det_id && Number(data.qty) > 0)) {
+            if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && (data.mod_so_det_id || data.mod_tanggal) && Number(data.qty) > 0)) {
                 Swal.fire({
                     icon: "warning",
-                    html: "Harap isi form dengan lengkap.",
+                    html: "Harap isi form dengan lengkap. Pilih size dan/atau tanggal tujuan.",
                 });
 
                 return;
             }
 
+            let modifySize = data.mod_so_det_id && data.mod_so_det_id != data.so_det_id;
+
+            if (!modifySize && !data.mod_tanggal) {
+                Swal.fire({
+                    icon: "warning",
+                    html: "Size tujuan sama dengan size asal.",
+                });
+
+                return;
+            }
+
+            if (!modifySize) {
+                delete data.mod_so_det_id;
+            }
+
             let title = defectInOutTypes[prefix].key.replace("_", " ").toUpperCase();
             let from = $("#"+prefix+"no_ws").val()+" - "+$("#"+prefix+"color").val()+" - "+$("#"+prefix+"size option:selected").text();
-            let to = $("#"+prefix+"mod_id_ws option:selected").text()+" - "+$("#"+prefix+"mod_color").val()+" - "+$("#"+prefix+"mod_size option:selected").text();
+            let toLines = [];
 
-            submitDefectInOut(data, "Ubah "+data.qty+" "+title+" "+$("#dept option:selected").text()+" ("+$("#allocation option:selected").text()+")<br> Dari "+from+"<br> Ke "+to+(data.dept == "finishing_proses" ? "<br><small class='text-danger'>Finishing Proses: size QC RFT & Secondary garment tersebut ikut berubah.</small>" : ""));
+            if (modifySize) {
+                toLines.push("Ke "+$("#"+prefix+"mod_id_ws option:selected").text()+" - "+$("#"+prefix+"mod_color").val()+" - "+$("#"+prefix+"mod_size option:selected").text());
+            }
+            if (data.mod_tanggal) {
+                toLines.push("Tanggal "+(prefix == "in_" ? "IN" : "OUT")+" ke "+data.mod_tanggal);
+            }
+
+            submitDefectInOut(data, "Ubah "+data.qty+" "+title+" "+$("#dept option:selected").text()+" ("+$("#allocation option:selected").text()+")<br> Dari "+from+"<br> "+toLines.join("<br> ")+(modifySize && data.dept == "finishing_proses" ? "<br><small class='text-danger'>Finishing Proses: size QC RFT & Secondary garment tersebut ikut berubah.</small>" : ""));
         }
 
         function undoDefectInOut(prefix) {
             let data = getFormData(prefix);
             delete data.mod_so_det_id;
+            delete data.mod_tanggal;
             data.action = "undo";
 
             if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && Number(data.qty) > 0)) {

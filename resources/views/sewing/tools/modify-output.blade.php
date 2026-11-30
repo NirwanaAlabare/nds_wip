@@ -157,7 +157,12 @@
                         </div>
                         <div class="col-md-12">
                             <hr class="border-dark my-3">
-                            <h6 class="text-center fw-bold">MODIFY TO : </h6>
+                            <h6 class="text-center fw-bold">MODIFY TO :</h6>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Tanggal</label>
+                            <input type="date" class="form-control" name="rft_mod_tanggal" id="rft_mod_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                            <small class="d-block" id="rft_mod_tanggal_info">Kosongkan jika tanggal tidak diubah. Hanya bisa jika ada master plan yang sesuai (line, WS & color) di tanggal tersebut. Kosongkan WS jika hanya ingin mengubah tanggal.</small>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">No. WS</small></label>
@@ -246,7 +251,12 @@
                         </div>
                         <div class="col-md-12">
                             <hr class="border-dark my-3">
-                            <h6 class="text-center fw-bold">MODIFY TO : </h6>
+                            <h6 class="text-center fw-bold">MODIFY TO :</h6>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Tanggal</label>
+                            <input type="date" class="form-control" name="defect_mod_tanggal" id="defect_mod_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                            <small class="d-block" id="defect_mod_tanggal_info">Kosongkan jika tanggal tidak diubah. Hanya bisa jika ada master plan yang sesuai (line, WS & color) di tanggal tersebut. Kosongkan WS jika hanya ingin mengubah tanggal.</small>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">No. WS</small></label>
@@ -329,7 +339,12 @@
                         </div>
                         <div class="col-md-12">
                             <hr class="border-dark my-3">
-                            <h6 class="text-center fw-bold">MODIFY TO : </h6>
+                            <h6 class="text-center fw-bold">MODIFY TO :</h6>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Tanggal</label>
+                            <input type="date" class="form-control" name="rework_mod_tanggal" id="rework_mod_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                            <small class="d-block" id="rework_mod_tanggal_info">Kosongkan jika tanggal tidak diubah. Hanya bisa jika ada master plan yang sesuai (line, WS & color) di tanggal tersebut. Kosongkan WS jika hanya ingin mengubah tanggal.</small>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">No. WS</small></label>
@@ -412,7 +427,12 @@
                         </div>
                         <div class="col-md-12">
                             <hr class="border-dark my-3">
-                            <h6 class="text-center fw-bold">MODIFY TO : </h6>
+                            <h6 class="text-center fw-bold">MODIFY TO :</h6>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Tanggal</label>
+                            <input type="date" class="form-control" name="reject_mod_tanggal" id="reject_mod_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                            <small class="d-block" id="reject_mod_tanggal_info">Kosongkan jika tanggal tidak diubah. Hanya bisa jika ada master plan yang sesuai (line, WS & color) di tanggal tersebut. Kosongkan WS jika hanya ingin mengubah tanggal.</small>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">No. WS</small></label>
@@ -501,6 +521,7 @@
         function clearForm(prefix) {
             $("#"+prefix+"size").val("").trigger("change");
             $("#"+prefix+"qty").val("").trigger("change");
+            $("#"+prefix+"mod_tanggal").val("");
             $("#"+prefix+"mod_id_ws").val("").trigger("change");
             $("#"+prefix+"mod_style").val("").trigger("change");
             $("#"+prefix+"mod_color").val("").trigger("change");
@@ -798,6 +819,57 @@
             await updateColorList("reject_mod_");
         })
 
+        // Tanggal tujuan : cek master plan yang sesuai (line, WS & color tujuan / asal) di tanggal tersebut
+        ["rft_", "defect_", "rework_", "reject_"].forEach(prefix => {
+            $("#"+prefix+"mod_tanggal").on("change", () => checkModMasterPlan(prefix));
+            $("#"+prefix+"mod_color").on("change", () => checkModMasterPlan(prefix));
+        });
+
+        var modMasterPlanValid = {};
+        function checkModMasterPlan(prefix) {
+            let info = document.getElementById(prefix+"mod_tanggal_info");
+            let modTanggal = $("#"+prefix+"mod_tanggal").val();
+
+            modMasterPlanValid[prefix] = true;
+            info.classList.remove("text-success", "text-danger");
+
+            if (!modTanggal) {
+                return;
+            }
+
+            let idWs = $("#"+prefix+"mod_id_ws").val() || $("#"+prefix+"id_ws").val();
+            let color = $("#"+prefix+"mod_id_ws").val() ? $("#"+prefix+"mod_color").val() : $("#"+prefix+"color").val();
+
+            if (!idWs || !color || !$("#line").val()) {
+                return;
+            }
+
+            return $.ajax({
+                type: "get",
+                url: "{{ route('get-master-plan') }}",
+                data: {
+                    tanggal: modTanggal,
+                    line: $("#line").val(),
+                },
+                dataType: "json",
+                success: function (response) {
+                    // Hindari hasil usang jika input sudah berubah
+                    if ($("#"+prefix+"mod_tanggal").val() != modTanggal) {
+                        return;
+                    }
+
+                    let plan = (response || []).find(item => item.id_ws == idWs && item.color == color && item.cancel != 'Y');
+
+                    modMasterPlanValid[prefix] = plan ? true : false;
+                    info.classList.add(plan ? "text-success" : "text-danger");
+                    info.innerText = plan ? "Master plan tersedia : "+plan.no_ws+" | "+plan.style+" | "+plan.color : "Master plan "+color+" di tanggal "+modTanggal+" untuk line "+$("#line").val()+" tidak ditemukan.";
+                },
+                error: function (jqXHR) {
+                    console.error(jqXHR);
+                }
+            });
+        }
+
         // Update WS Select Option
         function updateWs(currentVal, prefix) {
             if (currentVal && ($("#"+prefix+"style").val() != $("#"+prefix+"id_ws").val())) {
@@ -1077,8 +1149,24 @@
             let qty = document.getElementById(prefix+"qty").value;
             let modSoDetId = document.getElementById(prefix+"mod_size").value;
             let modPoId = document.getElementById(prefix+"mod_po") ? document.getElementById(prefix+"mod_po").value : null;
+            let modTanggal = document.getElementById(prefix+"mod_tanggal").value;
 
-            if (tanggal && line && masterPlanId && soDetId && modSoDetId && (qty > 0)) {
+            // Hanya ubah tanggal jika WS tujuan tidak dipilih
+            if (!$("#"+prefix+"mod_id_ws").val()) {
+                modSoDetId = "";
+                modPoId = null;
+            }
+
+            if (modTanggal && modMasterPlanValid[prefix] === false) {
+                Swal.fire({
+                    icon: "warning",
+                    html: "Master plan yang sesuai di tanggal "+modTanggal+" tidak ditemukan.",
+                });
+
+                return;
+            }
+
+            if (tanggal && line && masterPlanId && soDetId && (modSoDetId || modTanggal) && (qty > 0)) {
                 document.getElementById("loading").classList.remove("d-none");
 
                 $.ajax({
@@ -1092,6 +1180,7 @@
                         po_id: poId,
                         mod_so_det_id: modSoDetId,
                         mod_po_id: modPoId,
+                        mod_tanggal: modTanggal,
                         qty: qty,
                         type: prefix,
                         dept: dept,

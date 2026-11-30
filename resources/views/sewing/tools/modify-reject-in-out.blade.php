@@ -13,6 +13,12 @@
         ['prefix' => 'reworked_', 'key' => 'reject_reworked', 'title' => 'REJECT REWORKED', 'bg' => 'bg-rework', 'col' => 'col-md-4'],
     ];
 
+    $dateLabels = [
+        'in_' => ['Tanggal IN', 'tidak boleh sebelum tanggal reject'],
+        'out_' => ['Tanggal OUT', 'tidak boleh sebelum tanggal reject in'],
+        'reworked_' => ['Tanggal Rework', 'tidak boleh sebelum tanggal reject in'],
+    ];
+
     $undoNotes = [
         'in_' => 'Reject In beserta detail & posisi akan dihapus.',
         'out_' => 'Reject Out detail (dan gudang stok terkait) akan dihapus, kembali ke REJECT IN. Header Reject Out yang kosong ikut dihapus.',
@@ -128,6 +134,20 @@
                                 <h6 class="text-center fw-bold">MODIFY TO : </h6>
                             </div>
                             <div class="col-md-6">
+                                <label class="form-label">{{ $dateLabels[$modal['prefix']][0] }}</label>
+                                <input type="date" class="form-control" id="{{ $modal['prefix'] }}mod_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Grade</label>
+                                <select class="form-select select2bs4Modal" data-modal="#{{ $modal['key'] }}Modal" id="{{ $modal['prefix'] }}mod_grade">
+                                    <option value="">Tidak Diubah</option>
+                                    @foreach ($grades as $grade)
+                                        <option value="{{ $grade }}">{{ $grade }}</option>
+                                    @endforeach
+                                    <option value="-">Tanpa Grade</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label">No. WS</label>
                                 <select class="form-select select2bs4Modal" data-modal="#{{ $modal['key'] }}Modal" id="{{ $modal['prefix'] }}mod_id_ws">
                                     <option value="">Pilih WS</option>
@@ -158,7 +178,8 @@
                                 </select>
                             </div>
                             <div class="col-md-12">
-                                <small class="text-danger">* MODIFY juga mengubah size reject asal (output_rejects) dan defect asal dari garment tersebut.</small>
+                                <small class="text-danger">* MODIFY size juga mengubah size reject asal (output_rejects) dan defect asal dari garment tersebut.</small><br>
+                                <small class="text-danger">* MODIFY {{ strtolower($dateLabels[$modal['prefix']][0]) }} {{ $dateLabels[$modal['prefix']][1] }} (jam tetap). Kosongkan WS jika hanya ingin mengubah tanggal / grade.</small>
                             </div>
                         </div>
                     </div>
@@ -211,6 +232,8 @@
         function clearForm(prefix) {
             $("#"+prefix+"size").val("").trigger("change");
             $("#"+prefix+"qty").val("");
+            $("#"+prefix+"mod_tanggal").val("");
+            $("#"+prefix+"mod_grade").val("").trigger("change");
             $("#"+prefix+"mod_id_ws").val("").trigger("change");
             $("#"+prefix+"mod_style").val("").trigger("change");
             $("#"+prefix+"mod_color").val("").trigger("change");
@@ -483,6 +506,8 @@
                 so_det_id: document.getElementById(prefix+"size").value,
                 qty: document.getElementById(prefix+"qty").value,
                 mod_so_det_id: document.getElementById(prefix+"mod_size").value,
+                mod_tanggal: document.getElementById(prefix+"mod_tanggal").value,
+                mod_grade: document.getElementById(prefix+"mod_grade").value,
                 type: prefix,
             };
         }
@@ -546,23 +571,49 @@
         function modifyReject(prefix) {
             let data = getFormData(prefix);
 
-            if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && data.mod_so_det_id && Number(data.qty) > 0)) {
+            if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && (data.mod_so_det_id || data.mod_tanggal || data.mod_grade) && Number(data.qty) > 0)) {
                 Swal.fire({
                     icon: "warning",
-                    html: "Harap isi form dengan lengkap.",
+                    html: "Harap isi form dengan lengkap. Pilih size, tanggal, dan/atau grade tujuan.",
                 });
 
                 return;
             }
 
-            let to = $("#"+prefix+"mod_id_ws option:selected").text()+" - "+$("#"+prefix+"mod_color").val()+" - "+$("#"+prefix+"mod_size option:selected").text();
+            let modifySize = data.mod_so_det_id && data.mod_so_det_id != data.so_det_id;
 
-            submitReject(data, "Ubah "+data.qty+" "+rejectTypes[prefix].label+" ("+$("#dept option:selected").text()+" - "+$("#grade option:selected").text()+")<br> Dari "+fromText(prefix)+"<br> Ke "+to+"<br><small class='text-danger'>"+(data.dept == "finishing_proses" ? "Finishing Proses: size QC RFT & Secondary garment tersebut ikut berubah." : "Size reject & defect asal garment tersebut ikut berubah.")+"</small>");
+            if (!modifySize && !data.mod_tanggal && !data.mod_grade) {
+                Swal.fire({
+                    icon: "warning",
+                    html: "Size tujuan sama dengan size asal.",
+                });
+
+                return;
+            }
+
+            if (!modifySize) {
+                delete data.mod_so_det_id;
+            }
+
+            let toLines = [];
+            if (modifySize) {
+                toLines.push("Ke "+$("#"+prefix+"mod_id_ws option:selected").text()+" - "+$("#"+prefix+"mod_color").val()+" - "+$("#"+prefix+"mod_size option:selected").text());
+            }
+            if (data.mod_tanggal) {
+                toLines.push("Tanggal ke "+data.mod_tanggal);
+            }
+            if (data.mod_grade) {
+                toLines.push("Grade ke "+$("#"+prefix+"mod_grade option:selected").text());
+            }
+
+            submitReject(data, "Ubah "+data.qty+" "+rejectTypes[prefix].label+" ("+$("#dept option:selected").text()+" - "+$("#grade option:selected").text()+")<br> Dari "+fromText(prefix)+"<br> "+toLines.join("<br> ")+(modifySize ? "<br><small class='text-danger'>"+(data.dept == "finishing_proses" ? "Finishing Proses: size QC RFT & Secondary garment tersebut ikut berubah." : "Size reject & defect asal garment tersebut ikut berubah.")+"</small>" : ""));
         }
 
         function undoReject(prefix) {
             let data = getFormData(prefix);
             delete data.mod_so_det_id;
+            delete data.mod_tanggal;
+            delete data.mod_grade;
             data.action = "undo";
 
             if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && Number(data.qty) > 0)) {
