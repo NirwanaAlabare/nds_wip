@@ -545,7 +545,23 @@
                 },
                 dataType: 'json',
                 success: function(response) {
-                    if (response) {
+                    if (response && response.status == '400') {
+                        if (document.getElementById("loading")) {
+                            document.getElementById("loading").classList.add("d-none");
+                        }
+
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal',
+                            html: response.message,
+                            showCancelButton: false,
+                            showConfirmButton: true,
+                            confirmButtonText: 'Oke',
+                            timerProgressBar: true
+                        });
+
+                        initScan();
+                    } else if (response) {
                         document.getElementById('txtws').value = response.act_costing_ws;
                         document.getElementById('txtbuyer').value = response.buyer;
                         document.getElementById('txtstyle').value = response.styleno;
