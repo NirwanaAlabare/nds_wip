@@ -1122,6 +1122,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/get_sent_to', 'get_sent_to')->name('pbj_out_get_sent_to');
         Route::get('/get_ref', 'get_ref')->name('pbj_out_get_ref');
         Route::get('/get_detail', 'get_detail')->name('pbj_out_get_detail');
+        Route::get('/get_carton', 'get_carton')->name('pbj_out_get_carton');
+        Route::post('/store', 'store')->name('pbj_out_store');
     });
 
     // Pengeluaran Finish Good
