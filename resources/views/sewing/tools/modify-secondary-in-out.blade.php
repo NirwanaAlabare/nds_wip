@@ -124,6 +124,19 @@
                                 <h6 class="text-center fw-bold">MODIFY TO : </h6>
                             </div>
                             <div class="col-md-6">
+                                <label class="form-label">Tanggal {{ $modal['prefix'] == 'wip_' ? 'IN' : 'OUT' }}</label>
+                                <input type="date" class="form-control" id="{{ $modal['prefix'] }}mod_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Secondary</label>
+                                <select class="form-select select2bs4Modal" data-modal="#{{ $modal['key'] }}Modal" id="{{ $modal['prefix'] }}mod_secondary">
+                                    <option value="">Tidak Diubah</option>
+                                    @foreach ($secondaries as $secondary)
+                                        <option value="{{ $secondary->id }}">{{ $secondary->secondary }}{{ $secondary->hidden == 'Y' ? ' (HIDDEN)' : '' }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label">No. WS</label>
                                 <select class="form-select select2bs4Modal" data-modal="#{{ $modal['key'] }}Modal" id="{{ $modal['prefix'] }}mod_id_ws">
                                     <option value="">Pilih WS</option>
@@ -154,7 +167,13 @@
                                 </select>
                             </div>
                             <div class="col-md-12">
-                                <small class="text-danger">* MODIFY mengubah size pada output RFT QC (output_rfts) dari garment tersebut.</small>
+                                <small class="text-danger">* MODIFY size mengubah size pada output RFT QC (output_rfts) dari garment tersebut.</small><br>
+                                <small class="text-danger">* MODIFY secondary mengubah secondary pada Secondary IN (output_secondary_in). Kosongkan WS jika hanya ingin mengubah secondary/tanggal.</small><br>
+                                @if ($modal['prefix'] == 'wip_')
+                                    <small class="text-danger">* MODIFY tanggal mengubah tanggal Secondary IN (jam tetap).</small>
+                                @else
+                                    <small class="text-danger">* MODIFY tanggal mengubah tanggal Secondary OUT (jam tetap). Jika tanggal OUT menjadi lebih kecil dari tanggal IN, tanggal IN ikut diubah.</small>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -205,6 +224,8 @@
         function clearForm(prefix) {
             $("#"+prefix+"size").val("").trigger("change");
             $("#"+prefix+"qty").val("");
+            $("#"+prefix+"mod_secondary").val("").trigger("change");
+            $("#"+prefix+"mod_tanggal").val("");
             $("#"+prefix+"mod_id_ws").val("").trigger("change");
             $("#"+prefix+"mod_style").val("").trigger("change");
             $("#"+prefix+"mod_color").val("").trigger("change");
@@ -475,6 +496,8 @@
                 so_det_id: document.getElementById(prefix+"size").value,
                 qty: document.getElementById(prefix+"qty").value,
                 mod_so_det_id: document.getElementById(prefix+"mod_size").value,
+                mod_secondary_id: document.getElementById(prefix+"mod_secondary").value,
+                mod_tanggal: document.getElementById(prefix+"mod_tanggal").value,
                 type: prefix,
             };
         }
@@ -511,9 +534,16 @@
                             Swal.fire({
                                 icon: "success",
                                 html: response.message,
-                            }).then(() => {
-                                location.reload();
                             });
+
+                            // Tanpa reload : tutup modal, kosongkan form, refresh total (filter tetap)
+                            if (secondaryTypes[data.type]) {
+                                $("#"+secondaryTypes[data.type].key+"Modal").modal("hide");
+
+                                clearForm(data.type);
+                            }
+
+                            getMasterPlanSecondaryInOutSize();
                         } else {
                             Swal.fire({
                                 icon: "error",
@@ -538,23 +568,47 @@
         function modifySecondary(prefix) {
             let data = getFormData(prefix);
 
-            if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && data.mod_so_det_id && Number(data.qty) > 0)) {
+            if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && (data.mod_so_det_id || data.mod_secondary_id || data.mod_tanggal) && Number(data.qty) > 0)) {
                 Swal.fire({
                     icon: "warning",
-                    html: "Harap isi form dengan lengkap.",
+                    html: "Harap isi form dengan lengkap. Pilih size, secondary, dan/atau tanggal tujuan.",
                 });
 
                 return;
             }
 
-            let to = $("#"+prefix+"mod_id_ws option:selected").text()+" - "+$("#"+prefix+"mod_color").val()+" - "+$("#"+prefix+"mod_size option:selected").text();
+            let modifySize = data.mod_so_det_id && data.mod_so_det_id != data.so_det_id;
+            let modifySecondary = data.mod_secondary_id && data.mod_secondary_id != data.secondary_id;
+            let modifyDate = data.mod_tanggal ? true : false;
 
-            submitSecondary(data, "Ubah "+data.qty+" "+secondaryTypes[prefix].label+" ("+$("#secondary option:selected").text()+")<br> Dari "+fromText(prefix)+"<br> Ke "+to+"<br><small class='text-danger'>Size output RFT QC garment tersebut ikut berubah.</small>");
+            if (!modifySize && !modifySecondary && !modifyDate) {
+                Swal.fire({
+                    icon: "warning",
+                    html: "Size dan secondary tujuan sama dengan asal.",
+                });
+
+                return;
+            }
+
+            let toLines = [];
+            if (modifySize) {
+                toLines.push("Ke "+$("#"+prefix+"mod_id_ws option:selected").text()+" - "+$("#"+prefix+"mod_color").val()+" - "+$("#"+prefix+"mod_size option:selected").text());
+            }
+            if (modifySecondary) {
+                toLines.push("Secondary ke "+$("#"+prefix+"mod_secondary option:selected").text());
+            }
+            if (modifyDate) {
+                toLines.push("Tanggal "+(prefix == "wip_" ? "IN" : "OUT")+" ke "+data.mod_tanggal+(prefix == "wip_" ? "" : " <small>(tanggal IN ikut diubah jika lebih besar)</small>"));
+            }
+
+            submitSecondary(data, "Ubah "+data.qty+" "+secondaryTypes[prefix].label+" ("+$("#secondary option:selected").text()+")<br> Dari "+fromText(prefix)+"<br> "+toLines.join("<br> ")+(modifySize ? "<br><small class='text-danger'>Size output RFT QC garment tersebut ikut berubah.</small>" : ""));
         }
 
         function undoSecondary(prefix) {
             let data = getFormData(prefix);
             delete data.mod_so_det_id;
+            delete data.mod_secondary_id;
+            delete data.mod_tanggal;
             data.action = "undo";
 
             if (!(data.tanggal && data.line && data.master_plan_id && data.so_det_id && Number(data.qty) > 0)) {

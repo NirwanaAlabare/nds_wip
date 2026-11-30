@@ -1033,6 +1033,9 @@ class SewingToolsController extends Controller
                 RftPackingPo::insert($reject);
             }
 
+            // Log restore
+            $this->logRestoreHistory($restoreData, $deleteUndoIds, $department);
+
             if (count($deleteUndoIds) > 0) {
                 UndoPackingPo::whereIn("id", $deleteUndoIds)->delete();
             }
@@ -3393,7 +3396,7 @@ class SewingToolsController extends Controller
 
         $logContext = [
             "action" => $isUndo ? "undo" : "modify",
-            "request" => $request->only(["tanggal", "line", "master_plan_id", "secondary_id", "so_det_id", "mod_so_det_id", "qty", "type"]),
+            "request" => $request->only(["tanggal", "line", "master_plan_id", "secondary_id", "so_det_id", "mod_so_det_id", "mod_secondary_id", "mod_tanggal", "qty", "type"]),
             "user" => Auth::user() ? Auth::user()->username : null,
         ];
 
@@ -3407,12 +3410,44 @@ class SewingToolsController extends Controller
             return $fail(400, "Tipe tidak valid.");
         }
 
-        if (!$request->tanggal || !$request->line || !$request->master_plan_id || !$request->so_det_id || $qty <= 0 || (!$isUndo && !$request->mod_so_det_id)) {
+        // Modify bisa ubah size (so_det), secondary, tanggal, atau kombinasinya
+        $modifySize = !$isUndo && $request->mod_so_det_id && $request->mod_so_det_id != $request->so_det_id;
+        $modifySecondary = !$isUndo && $request->mod_secondary_id && $request->mod_secondary_id != $request->secondary_id;
+        $modifyDate = !$isUndo && $request->mod_tanggal;
+
+        if (!$request->tanggal || !$request->line || !$request->master_plan_id || !$request->so_det_id || $qty <= 0 || (!$isUndo && !$request->mod_so_det_id && !$request->mod_secondary_id && !$request->mod_tanggal)) {
             return $fail(400, "Harap isi form dengan lengkap.");
         }
 
-        if (!$isUndo && $request->mod_so_det_id == $request->so_det_id) {
-            return $fail(400, "Size tujuan sama dengan size asal.");
+        if (!$isUndo && !$modifySize && !$modifySecondary && !$modifyDate) {
+            return $fail(400, "Size dan secondary tujuan sama dengan asal.");
+        }
+
+        $modTanggal = null;
+        if ($modifyDate) {
+            $modTanggal = $request->mod_tanggal;
+            $parsedDate = \DateTime::createFromFormat("Y-m-d", $modTanggal);
+
+            if (!$parsedDate || $parsedDate->format("Y-m-d") !== $modTanggal) {
+                return $fail(400, "Format tanggal tujuan tidak valid.");
+            }
+
+            if ($modTanggal > date("Y-m-d")) {
+                return $fail(400, "Tanggal tujuan tidak boleh melebihi hari ini.");
+            }
+
+            if (checkClosingDate($modTanggal)) {
+                return $fail(400, "Tanggal tujuan termasuk ke periode yang sudah ditutup.") + ["additional" => "Closing"];
+            }
+        }
+
+        $modSecondary = null;
+        if ($modifySecondary) {
+            $modSecondary = SewingSecondaryMaster::select("id", "secondary")->where("id", $request->mod_secondary_id)->first();
+
+            if (!$modSecondary) {
+                return $fail(400, "Secondary tujuan tidak ditemukan.");
+            }
         }
 
         if (checkClosingDate($request->tanggal)) {
@@ -3433,6 +3468,7 @@ class SewingToolsController extends Controller
                     output_secondary_in.id as secondary_in_id,
                     output_secondary_in.kode_numbering,
                     output_secondary_in.rft_id,
+                    output_secondary_in.secondary_id,
                     output_secondary_in.created_at as in_created_at,
                     output_secondary_out.id as secondary_out_id,
                     output_secondary_out.created_at as out_created_at,
@@ -3453,7 +3489,7 @@ class SewingToolsController extends Controller
 
             // Validasi closing per data
             foreach ($rows as $row) {
-                $dates = array_filter([$row->in_created_at, $row->out_created_at, $isUndo ? null : $row->rft_created_at]);
+                $dates = array_filter([$row->in_created_at, $row->out_created_at, $modifySize ? $row->rft_created_at : null]);
 
                 foreach ($dates as $date) {
                     if (checkClosingDate(date("Y-m-d", strtotime($date)))) {
@@ -3461,6 +3497,13 @@ class SewingToolsController extends Controller
 
                         return $fail(400, "Data ".$label." dengan ID : '".$row->secondary_in_id."' termasuk ke periode yang sudah ditutup.") + ["additional" => "Closing"];
                     }
+                }
+
+                // Tanggal secondary tidak boleh sebelum output RFT QC-nya
+                if ($modifyDate && $row->rft_created_at && date("Y-m-d", strtotime($row->rft_created_at)) > $modTanggal) {
+                    $connection->rollBack();
+
+                    return $fail(400, "Tanggal tujuan lebih kecil dari tanggal output RFT QC (".date("Y-m-d", strtotime($row->rft_created_at)).") pada data ".$label." dengan ID : '".$row->secondary_in_id."'.");
                 }
             }
 
@@ -3573,63 +3616,97 @@ class SewingToolsController extends Controller
 
                 $message = $affected." ".$label." berhasil di UNDO.";
             } else {
-                // Size tujuan
-                $modSoDet = SoDet::selectRaw("so_det.id, act_costing.id id_ws, so_det.color, so_det.size")
-                    ->leftJoin("so", "so.id", "=", "so_det.id_so")
-                    ->leftJoin("act_costing", "act_costing.id", "=", "so.id_cost")
-                    ->where("so_det.id", $request->mod_so_det_id)
-                    ->first();
+                $messages = [];
 
-                if (!$modSoDet) {
-                    $connection->rollBack();
+                if ($modifySize) {
+                    // Size tujuan
+                    $modSoDet = SoDet::selectRaw("so_det.id, act_costing.id id_ws, so_det.color, so_det.size")
+                        ->leftJoin("so", "so.id", "=", "so_det.id_so")
+                        ->leftJoin("act_costing", "act_costing.id", "=", "so.id_cost")
+                        ->where("so_det.id", $request->mod_so_det_id)
+                        ->first();
 
-                    return $fail(400, "Size tujuan tidak ditemukan.");
+                    if (!$modSoDet) {
+                        $connection->rollBack();
+
+                        return $fail(400, "Size tujuan tidak ditemukan.");
+                    }
+
+                    // Master plan tujuan (tanggal & line yang sama)
+                    $modMasterPlan = MasterPlan::select("master_plan.id")
+                        ->where("tgl_plan", $request->tanggal)
+                        ->where("id_ws", $modSoDet->id_ws)
+                        ->where("color", $modSoDet->color)
+                        ->where("sewing_line", $request->line)
+                        ->whereRaw("(cancel IS NULL or cancel = 'N')")
+                        ->first();
+
+                    if (!$modMasterPlan) {
+                        $connection->rollBack();
+
+                        return $fail(400, "Master Plan untuk size tujuan tidak ditemukan.");
+                    }
+
+                    $updateData = [
+                        "so_det_id" => $modSoDet->id,
+                        "master_plan_id" => $modMasterPlan->id,
+                    ];
+
+                    // so_det secondary berasal dari output_rfts (rft_id di output_secondary_in)
+                    $rftIds = $rows->pluck("rft_id")->unique()->values()->toArray();
+
+                    foreach ($connection->table("output_rfts")->whereIn("id", $rftIds)->get() as $beforeRft) {
+                        $this->saveModifyLog($logType, "modify", "output_rfts", $beforeRft->id, $dept, $beforeRft, array_merge((array) $beforeRft, $updateData));
+                    }
+
+                    $affected = $connection->table("output_rfts")->whereIn("id", $rftIds)->update($updateData);
+
+                    // Reject In Finishing Proses ikut diubah
+                    $affectedRejectIn = 0;
+                    if (count($outIds) > 0) {
+                        $rejectIns = $this->secondaryRejectInQuery($outIds)->get();
+
+                        if ($rejectIns->isNotEmpty()) {
+                            foreach ($rejectIns as $rejectIn) {
+                                $this->saveModifyLog($logType, "modify", "output_reject_in", $rejectIn->id, $dept, $rejectIn, array_merge((array) $rejectIn, $updateData));
+                            }
+
+                            $affectedRejectIn = $connection->table("output_reject_in")->whereIn("id", $rejectIns->pluck("id")->toArray())->update($updateData);
+                        }
+                    }
+
+                    $messages[] = $affected." ".$label." berhasil diubah ke ".$modSoDet->color." - ".$modSoDet->size.($affectedRejectIn > 0 ? " (".$affectedRejectIn." Reject In ikut diubah)" : "").".";
                 }
 
-                // Master plan tujuan (tanggal & line yang sama)
-                $modMasterPlan = MasterPlan::select("master_plan.id")
-                    ->where("tgl_plan", $request->tanggal)
-                    ->where("id_ws", $modSoDet->id_ws)
-                    ->where("color", $modSoDet->color)
-                    ->where("sewing_line", $request->line)
-                    ->whereRaw("(cancel IS NULL or cancel = 'N')")
-                    ->first();
+                // Secondary tujuan (output_secondary_in.secondary_id)
+                if ($modifySecondary) {
+                    $secondaryInIds = $rows->filter(function ($row) use ($modSecondary) {
+                        return $row->secondary_id != $modSecondary->id;
+                    })->pluck("secondary_in_id")->values()->toArray();
 
-                if (!$modMasterPlan) {
-                    $connection->rollBack();
+                    $affectedSecondary = 0;
+                    if (count($secondaryInIds) > 0) {
+                        // updated_at di-set eksplisit agar tanggal IN di laporan tidak ikut berubah
+                        $secondaryUpdate = ["secondary_id" => $modSecondary->id, "updated_at" => DB::raw("updated_at")];
 
-                    return $fail(400, "Master Plan untuk size tujuan tidak ditemukan.");
-                }
-
-                $updateData = [
-                    "so_det_id" => $modSoDet->id,
-                    "master_plan_id" => $modMasterPlan->id,
-                ];
-
-                // so_det secondary berasal dari output_rfts (rft_id di output_secondary_in)
-                $rftIds = $rows->pluck("rft_id")->unique()->values()->toArray();
-
-                foreach ($connection->table("output_rfts")->whereIn("id", $rftIds)->get() as $beforeRft) {
-                    $this->saveModifyLog($logType, "modify", "output_rfts", $beforeRft->id, $dept, $beforeRft, array_merge((array) $beforeRft, $updateData));
-                }
-
-                $affected = $connection->table("output_rfts")->whereIn("id", $rftIds)->update($updateData);
-
-                // Reject In Finishing Proses ikut diubah
-                $affectedRejectIn = 0;
-                if (count($outIds) > 0) {
-                    $rejectIns = $this->secondaryRejectInQuery($outIds)->get();
-
-                    if ($rejectIns->isNotEmpty()) {
-                        foreach ($rejectIns as $rejectIn) {
-                            $this->saveModifyLog($logType, "modify", "output_reject_in", $rejectIn->id, $dept, $rejectIn, array_merge((array) $rejectIn, $updateData));
+                        foreach ($connection->table("output_secondary_in")->whereIn("id", $secondaryInIds)->get() as $beforeIn) {
+                            $this->saveModifyLog($logType, "modify", "output_secondary_in", $beforeIn->id, $dept, $beforeIn, array_merge((array) $beforeIn, ["secondary_id" => $modSecondary->id]));
                         }
 
-                        $affectedRejectIn = $connection->table("output_reject_in")->whereIn("id", $rejectIns->pluck("id")->toArray())->update($updateData);
+                        $affectedSecondary = $connection->table("output_secondary_in")->whereIn("id", $secondaryInIds)->update($secondaryUpdate);
                     }
+
+                    $messages[] = $affectedSecondary." ".$label." berhasil diubah ke secondary ".$modSecondary->secondary.".";
                 }
 
-                $message = $affected." ".$label." berhasil diubah ke ".$modSoDet->color." - ".$modSoDet->size.($affectedRejectIn > 0 ? " (".$affectedRejectIn." Reject In ikut diubah)" : "").".";
+                // Tanggal tujuan : WIP -> tanggal IN, selain WIP -> tanggal OUT (IN ikut mundur jika lebih besar dari OUT)
+                if ($modifyDate) {
+                    $affectedDate = $this->modifySecondaryInOutDate($connection, $type, $inIds, $outIds, $modTanggal, $logType, $dept);
+
+                    $messages[] = $affectedDate["main"]." ".$label." berhasil diubah ke tanggal ".$modTanggal.($affectedDate["in"] > 0 ? " (".$affectedDate["in"]." tanggal Secondary IN ikut diubah)" : "").".";
+                }
+
+                $message = implode("<br>", $messages);
             }
 
             $connection->commit();
@@ -3650,6 +3727,120 @@ class SewingToolsController extends Controller
                 "message" => "Terjadi kesalahan sistem: ".$e->getMessage(),
             ];
         }
+    }
+
+    // Ubah tanggal Secondary In Out (jam tetap, hanya tanggal yang diganti). $date sudah tervalidasi format Y-m-d.
+    // WIP   : tanggal output_secondary_in
+    // Lainnya: tanggal output_secondary_out (+ defect & reject-nya), output_secondary_in ikut mundur jika lebih besar dari OUT
+    private function modifySecondaryInOutDate($connection, $type, $inIds, $outIds, $date, $logType, $dept) {
+        $result = ["main" => 0, "in" => 0];
+
+        $shiftSql = function ($column, $table = null) use ($date) {
+            $prefix = $table ? $table."." : "";
+
+            return "CONCAT('".$date."', ' ', COALESCE(TIME(".$prefix.$column."), TIME(".$prefix."created_at), '00:00:00'))";
+        };
+
+        $shift = function ($column) use ($shiftSql) {
+            return DB::raw($shiftSql($column));
+        };
+
+        $logChanges = function ($tableName, $before, $after) use ($logType, $dept) {
+            foreach ($before as $id => $beforeRow) {
+                $this->saveModifyLog($logType, "modify", $tableName, $id, $dept, $beforeRow, isset($after[$id]) ? (array) $after[$id] : null);
+            }
+        };
+
+        $changedIds = function ($table, $column, $ids) use ($connection, $date) {
+            return $connection->table($table)
+                ->whereIn($column, $ids)
+                ->whereRaw("(DATE(created_at) != ? OR DATE(COALESCE(updated_at, created_at)) != ?)", [$date, $date])
+                ->pluck("id")
+                ->toArray();
+        };
+
+        if ($type == "wip_") {
+            $ids = $changedIds("output_secondary_in", "id", $inIds);
+
+            if (count($ids) > 0) {
+                $before = $connection->table("output_secondary_in")->whereIn("id", $ids)->get()->keyBy("id");
+
+                $result["main"] = $connection->table("output_secondary_in")->whereIn("id", $ids)->update([
+                    "created_at" => $shift("created_at"),
+                    "updated_at" => $shift("updated_at"),
+                ]);
+
+                $logChanges("output_secondary_in", $before, $connection->table("output_secondary_in")->whereIn("id", $ids)->get()->keyBy("id"));
+            }
+
+            return $result;
+        }
+
+        if (count($outIds) < 1) {
+            return $result;
+        }
+
+        // OUT beserta defect & reject-nya
+        $changedOutIds = $changedIds("output_secondary_out", "id", $outIds);
+
+        if (count($changedOutIds) > 0) {
+            $outBefore = $connection->table("output_secondary_out")->whereIn("id", $changedOutIds)->get()->keyBy("id");
+            $defectBefore = $connection->table("output_secondary_out_defect")->whereIn("secondary_out_id", $changedOutIds)->get()->keyBy("id");
+            $rejectBefore = $connection->table("output_secondary_out_reject")->whereIn("secondary_out_id", $changedOutIds)->get()->keyBy("id");
+
+            $result["main"] = $connection->table("output_secondary_out")->whereIn("id", $changedOutIds)->update([
+                "created_at" => $shift("created_at"),
+                "updated_at" => $shift("updated_at"),
+            ]);
+
+            if ($defectBefore->isNotEmpty()) {
+                $connection->table("output_secondary_out_defect")->whereIn("id", $defectBefore->keys()->toArray())->update([
+                    "created_at" => $shift("created_at"),
+                    "updated_at" => $shift("updated_at"),
+                    "reworked_at" => DB::raw("CASE WHEN reworked_at IS NULL THEN NULL ELSE CONCAT('".$date."', ' ', TIME(reworked_at)) END"),
+                ]);
+            }
+
+            if ($rejectBefore->isNotEmpty()) {
+                $connection->table("output_secondary_out_reject")->whereIn("id", $rejectBefore->keys()->toArray())->update([
+                    "created_at" => $shift("created_at"),
+                    "updated_at" => $shift("updated_at"),
+                ]);
+            }
+
+            $logChanges("output_secondary_out", $outBefore, $connection->table("output_secondary_out")->whereIn("id", $changedOutIds)->get()->keyBy("id"));
+            $logChanges("output_secondary_out_defect", $defectBefore, $connection->table("output_secondary_out_defect")->whereIn("id", $defectBefore->keys()->toArray())->get()->keyBy("id"));
+            $logChanges("output_secondary_out_reject", $rejectBefore, $connection->table("output_secondary_out_reject")->whereIn("id", $rejectBefore->keys()->toArray())->get()->keyBy("id"));
+        }
+
+        // IN yang lebih besar dari OUT ikut diubah (tanggal tujuan, maksimal sama dengan waktu OUT)
+        $inMoveIds = $connection->table("output_secondary_in")
+            ->join("output_secondary_out", "output_secondary_out.secondary_in_id", "=", "output_secondary_in.id")
+            ->whereIn("output_secondary_out.id", $outIds)
+            ->whereRaw("(output_secondary_in.created_at > output_secondary_out.created_at OR output_secondary_in.updated_at > output_secondary_out.created_at)")
+            ->pluck("output_secondary_in.id")
+            ->unique()
+            ->values()
+            ->toArray();
+
+        if (count($inMoveIds) > 0) {
+            $inBefore = $connection->table("output_secondary_in")->whereIn("id", $inMoveIds)->get()->keyBy("id");
+
+            $connection->table("output_secondary_in")
+                ->join("output_secondary_out", "output_secondary_out.secondary_in_id", "=", "output_secondary_in.id")
+                ->whereIn("output_secondary_in.id", $inMoveIds)
+                ->whereIn("output_secondary_out.id", $outIds)
+                ->update([
+                    "output_secondary_in.created_at" => DB::raw("CASE WHEN output_secondary_in.created_at > output_secondary_out.created_at THEN LEAST(".$shiftSql("created_at", "output_secondary_in").", output_secondary_out.created_at) ELSE output_secondary_in.created_at END"),
+                    "output_secondary_in.updated_at" => DB::raw("CASE WHEN output_secondary_in.updated_at > output_secondary_out.created_at THEN LEAST(".$shiftSql("updated_at", "output_secondary_in").", output_secondary_out.created_at) ELSE output_secondary_in.updated_at END"),
+                ]);
+
+            $logChanges("output_secondary_in", $inBefore, $connection->table("output_secondary_in")->whereIn("id", $inMoveIds)->get()->keyBy("id"));
+
+            $result["in"] = count($inMoveIds);
+        }
+
+        return $result;
     }
 
     // Modify Reject In Out (Undo & Ubah SO Det)
@@ -6147,6 +6338,11 @@ class SewingToolsController extends Controller
                                 "updated_at"     => $restoreData->updated_at,
                             ]);
 
+                            // Log restore
+                            logHistory($restoreData->undo_id, array_merge($restoreData->toArray(), [
+                                "restore_department" => $isPacking ? "packing" : "sewing",
+                            ]), "restoreUndoReject");
+
                             // Hapus data undo yang sudah di-restore agar tidak di-restore dua kali
                             $undoModel->getModel()->newQuery()->where("id", $restoreData->undo_id)->delete();
 
@@ -6828,6 +7024,9 @@ class SewingToolsController extends Controller
             //     Rework::insert($rework);
             // }
 
+            // Log restore
+            $this->logRestoreHistory($restoreData, $deleteUndoIds, $department);
+
             if (count($deleteUndoIds) > 0) {
                 if ($department == "packing_po") {
                     UndoPackingPo::whereIn("id", $deleteUndoIds)->delete();
@@ -6982,6 +7181,24 @@ class SewingToolsController extends Controller
 
     // Flag 1 jika master plan pada data undo tidak sesuai WS / warna so_det-nya
     // (mis. warna plan diedit setelah output di-undo). Dipakai bersama join master_plan pada query restore.
+    // Catat data undo yang berhasil di-restore ke activity log history (sebelum data undo dihapus)
+    private function logRestoreHistory($restoreData, array $restoredUndoIds, $department = null): void
+    {
+        if (count($restoredUndoIds) < 1) {
+            return;
+        }
+
+        foreach ($restoreData as $restore) {
+            if (!in_array($restore->undo_id, $restoredUndoIds)) {
+                continue;
+            }
+
+            logHistory($restore->undo_id, array_merge($restore->toArray(), [
+                "restore_department" => $department ? $department : "sewing",
+            ]));
+        }
+    }
+
     private function restorePlanMismatchSelect(string $undoTable): string
     {
         return "(
@@ -7462,6 +7679,9 @@ class SewingToolsController extends Controller
             // if (count($rework) > 0) {
             //     Rework::insert($rework);
             // }
+
+            // Log restore
+            $this->logRestoreHistory($restoreData, $deleteUndoIds, $department);
 
             if (count($deleteUndoIds) > 0) {
                 if ($department == "packing_po") {
