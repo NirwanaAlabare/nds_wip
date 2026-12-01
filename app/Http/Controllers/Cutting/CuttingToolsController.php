@@ -42,6 +42,8 @@ use DB;
 
 class CuttingToolsController extends Controller
 {
+    const MODIFY_FORM_MARKER_LOG = 'modify_form_marker';
+
     public function index() {
         $orders = ActCosting::select('id', 'kpno', 'styleno')->where('status', '!=', 'CANCEL')->where('cost_date', '>=', '2023-01-01')->where('type_ws', 'STD')->orderBy('cost_date', 'desc')->orderBy('kpno', 'asc')->get();
 
@@ -62,6 +64,11 @@ class CuttingToolsController extends Controller
 
             if (!$log) {
                 return response()->json(['message' => 'Log tidak ditemukan.'], 404);
+            }
+
+            // Reverse Modify Form Marker
+            if ($log->log_name == self::MODIFY_FORM_MARKER_LOG) {
+                return $this->reverseFormMarker($log);
             }
 
             if (!in_array($log->description, ['deleted', 'updated'])) {
@@ -125,6 +132,118 @@ class CuttingToolsController extends Controller
         } catch (\Exception $e) {
             return response()->json(['message' => 'Terjadi kesalahan: ' . $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Reverse updateFormMarker using the snapshot stored in activity_log (log_name modify_form_marker).
+     */
+    private function reverseFormMarker($log)
+    {
+        $snapshot = json_decode($log->properties, true);
+
+        if (!$snapshot || empty($snapshot['form_id']) || empty($snapshot['new_marker_id']) || empty($snapshot['old_marker_id'])) {
+            return response()->json(['message' => 'Snapshot modify marker tidak lengkap.'], 400);
+        }
+
+        if (!empty($snapshot['reversed_at'])) {
+            return response()->json(['message' => 'Modify marker ini sudah di-reverse pada '.$snapshot['reversed_at'].'.'], 400);
+        }
+
+        $form = FormCutInput::find($snapshot['form_id']);
+        if (!$form) {
+            return response()->json(['message' => 'Form tidak ditemukan.'], 404);
+        }
+
+        if (checkClosingDate($form->waktu_selesai)) {
+            return response()->json(['message' => 'Data tidak dapat disimpan karena periode sudah ditutup.'], 400);
+        }
+
+        // Only reverse when the form still uses the marker created by this modification
+        if ($form->marker_id != $snapshot['new_marker_id']) {
+            return response()->json(['message' => 'Marker form sudah berubah lagi setelah modifikasi ini (sekarang '.$form->id_marker.'). Reverse modifikasi yang lebih baru terlebih dahulu.'], 400);
+        }
+
+        $oldMarker = Marker::find($snapshot['old_marker_id']);
+        if (!$oldMarker) {
+            return response()->json(['message' => 'Marker lama ('.$snapshot['old_id_marker'].') tidak ditemukan.'], 400);
+        }
+        $newMarker = Marker::find($snapshot['new_marker_id']);
+
+        // Check Form Cut Input Detail Output
+        $hasSwitching = FormCutInputDetailOutput::where("form_cut_input_id", $form->id)
+            ->whereColumn("qty_output_original", "!=", "qty_output_aktual")
+            ->exists();
+        if ($hasSwitching) {
+            return response()->json(['message' => 'Form sudah ada transfer switching.'], 400);
+        }
+
+        $logPrefix = $form->no_form." / ".$form->id." REVERSE (log #".$log->id.")";
+
+        DB::transaction(function () use ($snapshot, $form, $newMarker, $log, $logPrefix) {
+            // Restore form marker (Eloquent, so it is recorded in activity_log)
+            $form->update([
+                "marker_id" => $snapshot['old_marker_id'],
+                "id_marker" => $snapshot['old_id_marker'],
+            ]);
+            Log::channel("Modify Form Marker")->info($logPrefix." Restore Form Marker : ".$snapshot['old_marker_id']." ".$snapshot['old_id_marker']);
+
+            // Restore part form allocation
+            foreach (($snapshot['part_forms'] ?? []) as $partFormId => $partId) {
+                PartForm::where("id", $partFormId)->update(["part_id" => $partId]);
+            }
+            Log::channel("Modify Form Marker")->info($logPrefix." Restore Part Form : ".json_encode($snapshot['part_forms'] ?? []));
+
+            // Restore stockers (including the ones canceled by the modification)
+            foreach (($snapshot['stockers'] ?? []) as $stockerId => $attributes) {
+                $stocker = Stocker::withoutGlobalScopes()->find($stockerId);
+                if ($stocker) {
+                    $stocker->fill($attributes);
+                    $stocker->save();
+                }
+            }
+            Log::channel("Modify Form Marker")->info($logPrefix." Restore Stocker : ".implode(",", array_keys($snapshot['stockers'] ?? [])));
+
+            // Cancel the marker created by the modification when no other form uses it
+            if ($newMarker && !FormCutInput::where("marker_id", $newMarker->id)->exists()) {
+                $newMarker->update(["cancel" => "Y"]);
+                MarkerDetail::where("marker_id", $newMarker->id)->update(["cancel" => "Y"]);
+                Log::channel("Modify Form Marker")->info($logPrefix." Cancel New Marker : ".$newMarker->id);
+            }
+
+            // Mark snapshot as reversed
+            $snapshot['reversed_at'] = Carbon::now()->toDateTimeString();
+            $snapshot['reversed_by'] = Auth::user() ? Auth::user()->username : null;
+            DB::table('activity_log')->where('id', $log->id)->update(["properties" => json_encode($snapshot)]);
+        });
+
+        // Reorder Stocker Range Numbering for both old and new part
+        // (data is already committed, so a reorder failure is only reported)
+        $stockerService = app(StockerService::class);
+        $reorderFailed = false;
+        try {
+            if (!empty($snapshot['old_part_id'])) {
+                $stockerService->reorderStockerNumbering($snapshot['old_part_id'], $oldMarker->color);
+            }
+            if (!empty($snapshot['new_part_id']) && $snapshot['new_part_id'] != ($snapshot['old_part_id'] ?? null)) {
+                $stockerService->reorderStockerNumbering($snapshot['new_part_id'], $newMarker ? $newMarker->color : null);
+            }
+        } catch (\Throwable $e) {
+            $reorderFailed = true;
+            Log::channel("Modify Form Marker")->error($logPrefix." Reorder Stocker Numbering Failed : ".$e->getMessage()." at line ".$e->getLine());
+        }
+
+        $message = 'Modify marker form '.$form->no_form.' berhasil di-reverse ke marker '.$snapshot['old_id_marker'].'.';
+        if ($reorderFailed) {
+            $message .= ' Namun reorder numbering stocker gagal, silahkan jalankan ulang reorder.';
+        }
+        if (!empty($snapshot['created_part_id'])) {
+            $message .= ' Part baru (ID '.$snapshot['created_part_id'].') yang dibuat saat modify tidak dihapus.';
+        }
+        if (!empty($snapshot['created_com_part_detail_ids'])) {
+            $message .= ' Complement part detail di part lain (ID '.implode(', ', $snapshot['created_com_part_detail_ids']).') tidak dihapus.';
+        }
+
+        return response()->json(['message' => $message]);
     }
 
     public function getRollQty(Request $request) {
@@ -500,6 +619,22 @@ class CuttingToolsController extends Controller
             // Check Current Form
             $currentForm = FormCutInput::where("id", $validatedRequest['modify_marker_form_id'])->first();
 
+            // Snapshot for reverse (see reverseFormMarker)
+            $reverseSnapshot = [
+                "form_id" => $currentForm->id,
+                "no_form" => $currentForm->no_form,
+                "old_marker_id" => $currentForm->marker_id,
+                "old_id_marker" => $currentForm->id_marker,
+                "new_marker_id" => null,
+                "new_id_marker" => null,
+                "part_forms" => [],
+                "old_part_id" => null,
+                "new_part_id" => null,
+                "created_part_id" => null,
+                "stockers" => [],
+            ];
+            $stockerSnapshotColumns = ["part_detail_id", "act_costing_ws", "color", "so_det_id", "size", "notes", "cancel"];
+
             // Check Form Cut Input Detail Output
             $formCutOutputs = FormCutInputDetailOutput::where("form_cut_input_id", $validatedRequest['modify_marker_form_id'])->get();
             foreach ($formCutOutputs as $formCutOutput) {
@@ -525,383 +660,553 @@ class CuttingToolsController extends Controller
                 }
             }
 
-            // Old Marker
-            $oldMarker = Marker::where("kode", $validatedRequest['modify_marker_kode_marker'])->first();
+            $reorderPartId = null;
 
-            // if (
-            //     $oldMarker->act_costing_id != $validatedRequest["modify_marker_no_ws"] ||
-            //     $oldMarker->color != $validatedRequest["modify_marker_color"] ||
-            //     $oldMarker->panel != $validatedRequest["modify_marker_panel"]
-            // ) {
+            DB::beginTransaction();
+            try {
 
-                // Marker Code
-                $markerCount = Marker::selectRaw("MAX(kode) latest_kode")->whereRaw("kode LIKE 'MRK/" . date('ym') . "/%'")->first();
-                $markerNumber = intval(substr($markerCount->latest_kode, -5)) + 1;
-                $markerCode = 'MRK/' . date('ym') . '/' . sprintf('%05s', $markerNumber);
+                // Old Marker
+                $oldMarker = Marker::where("kode", $validatedRequest['modify_marker_kode_marker'])->first();
 
-                // Order Detail Data
-                $data = collect(DB::connection('mysql_sb')->select("
-                    select
-                        ac.id,
-                        ac.id_buyer,
-                        ac.kpno,
-                        ac.styleno,
-                        sd.color,
-                        so_det_color.color as colors,
-                        ac.qty order_qty,
-                        ms.supplier buyer,
-                        k.cons cons_ws,
-                        k.unit unit_cons_ws,
-                        mp.nama_panel panel,
-                        sd.id as so_det_id,
-                        sd.size,
-                        sd.dest,
-                        sum(sd.qty) order_qty
-                    from
-                        bom_jo_item k
-                        inner join so_det sd on k.id_so_det = sd.id
-                        inner join so on sd.id_so = so.id
-                        inner join act_costing ac on so.id_cost = ac.id
-                        inner join mastersupplier ms on ac.id_buyer = ms.Id_Supplier
-                        inner join masteritem mi on k.id_item = mi.id_gen
-                        inner join masterpanel mp on k.id_panel = mp.id
-                        left join (
-                            select
-                                ac.id,
-                                GROUP_CONCAT(DISTINCT sd.color) as color
-                            from
-                                so_det sd
-                                inner join so on so.id = sd.id_so
-                                inner join act_costing ac on ac.id = so.id_cost
-                            where
-                                ac.id = '" . $validatedRequest["modify_marker_no_ws"] . "'
-                            group by
-                                ac.id
-                        ) so_det_color on so_det_color.id = ac.id
-                    where
-                        ac.id = '" . $validatedRequest["modify_marker_no_ws"] . "' and sd.color = '" . $validatedRequest["modify_marker_color"] . "' and mp.nama_panel ='" . $validatedRequest["modify_marker_panel"] . "' and k.status = 'M' and k.cancel = 'N' and sd.cancel = 'N' and so.cancel_h = 'N' and ac.status = 'confirm' and mi.mattype = 'F'
-                    group by
-                        sd.id, k.id_item, k.unit
-                "));
+                // if (
+                //     $oldMarker->act_costing_id != $validatedRequest["modify_marker_no_ws"] ||
+                //     $oldMarker->color != $validatedRequest["modify_marker_color"] ||
+                //     $oldMarker->panel != $validatedRequest["modify_marker_panel"]
+                // ) {
 
-                // Current Order Data
-                $currentData = $data->first();
+                    // Marker Code
+                    $markerCount = Marker::selectRaw("MAX(kode) latest_kode")->whereRaw("kode LIKE 'MRK/" . date('ym') . "/%'")->first();
+                    $markerNumber = intval(substr($markerCount->latest_kode, -5)) + 1;
+                    $markerCode = 'MRK/' . date('ym') . '/' . sprintf('%05s', $markerNumber);
 
-                // Create New Marker
-                $markerStore = Marker::create([
-                    'tgl_cutting' => $oldMarker->tgl_cutting,
-                    'kode' => $markerCode,
-                    'act_costing_id' => $currentData->id,
-                    'act_costing_ws' => $currentData->kpno,
-                    'buyer' => $currentData->buyer,
-                    'style' => $currentData->styleno,
-                    'cons_ws' => $currentData->cons_ws,
-                    'unit_cons_ws' => $currentData->unit_cons_ws,
-                    'color' => $currentData->color,
-                    'panel' => $currentData->panel,
-                    'panjang_marker' => $oldMarker->panjang_marker,
-                    'unit_panjang_marker' => $oldMarker->unit_panjang_marker,
-                    'comma_marker' => $oldMarker->comma_marker,
-                    'unit_comma_marker' => $oldMarker->unit_comma_marker,
-                    'lebar_marker' => $oldMarker->lebar_marker,
-                    'unit_lebar_marker' => $oldMarker->unit_lebar_marker,
-                    'lebar_ws' => $oldMarker->lebar_ws,
-                    'unit_lebar_ws' => $oldMarker->unit_lebar_ws,
-                    'gelar_qty' => $oldMarker->gelar_qty,
-                    'gelar_qty_balance' => $oldMarker->gelar_qty_balance,
-                    'po_marker' => $oldMarker->po_marker,
-                    'urutan_marker' => $oldMarker->urutan_marker,
-                    'cons_marker' => $oldMarker->cons_marker,
-                    'unit_cons_marker' => $oldMarker->unit_cons_marker,
-                    'gramasi' => $oldMarker->gramasi,
-                    'tipe_marker' => $oldMarker->tipe_marker,
-                    'notes' => $oldMarker->notes,
-                    'cons_piping' => $oldMarker->cons_piping,
-                    'unit_cons_piping' => $oldMarker->unit_cons_piping,
-                    'cancel' => 'N',
-                    'created_by' => Auth::user()->id,
-                    'created_by_username' => Auth::user()->username
-                ]);
+                    // Order Detail Data
+                    $data = collect(DB::connection('mysql_sb')->select("
+                        select
+                            ac.id,
+                            ac.id_buyer,
+                            ac.kpno,
+                            ac.styleno,
+                            sd.color,
+                            so_det_color.color as colors,
+                            ac.qty order_qty,
+                            ms.supplier buyer,
+                            k.cons cons_ws,
+                            k.unit unit_cons_ws,
+                            mp.id panel_id,
+                            mp.nama_panel panel,
+                            sd.id as so_det_id,
+                            sd.size,
+                            sd.dest,
+                            sum(sd.qty) order_qty
+                        from
+                            bom_jo_item k
+                            inner join so_det sd on k.id_so_det = sd.id
+                            inner join so on sd.id_so = so.id
+                            inner join act_costing ac on so.id_cost = ac.id
+                            inner join mastersupplier ms on ac.id_buyer = ms.Id_Supplier
+                            inner join masteritem mi on k.id_item = mi.id_gen
+                            inner join masterpanel mp on k.id_panel = mp.id
+                            left join (
+                                select
+                                    ac.id,
+                                    GROUP_CONCAT(DISTINCT sd.color) as color
+                                from
+                                    so_det sd
+                                    inner join so on so.id = sd.id_so
+                                    inner join act_costing ac on ac.id = so.id_cost
+                                where
+                                    ac.id = '" . $validatedRequest["modify_marker_no_ws"] . "'
+                                group by
+                                    ac.id
+                            ) so_det_color on so_det_color.id = ac.id
+                        where
+                            ac.id = '" . $validatedRequest["modify_marker_no_ws"] . "' and sd.color = '" . $validatedRequest["modify_marker_color"] . "' and mp.nama_panel ='" . $validatedRequest["modify_marker_panel"] . "' and k.status = 'M' and k.cancel = 'N' and sd.cancel = 'N' and so.cancel_h = 'N' and ac.status = 'confirm' and mi.mattype = 'F'
+                        group by
+                            sd.id, k.id_item, k.unit
+                    "));
 
-                Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create New Marker : ".($markerStore->id));
+                    // Current Order Data
+                    $currentData = $data->first();
 
-                // Generate Marker Detail Array
-                $timestamp = Carbon::now();
-                $markerId = $markerStore->id;
-                $markerDetailData = [];
-                if ($oldMarker && $oldMarker->markerDetails) {
+                    if (!$oldMarker || !$currentData) {
+                        DB::rollBack();
 
-                    // Loop through old marker detail
-                    foreach ($oldMarker->markerDetails as $markerDetail) {
+                        return array(
+                            "status" => 400,
+                            "message" => !$oldMarker ? "Marker lama tidak ditemukan." : "Data order (WS / color / panel) tidak ditemukan.",
+                            "additional" => [],
+                        );
+                    }
 
-                        // When Marker Detail's Order is available
-                        if ($markerDetail->masterSbWs) {
+                    // Create New Marker
+                    $markerStore = Marker::create([
+                        'tgl_cutting' => $oldMarker->tgl_cutting,
+                        'kode' => $markerCode,
+                        'act_costing_id' => $currentData->id,
+                        'act_costing_ws' => $currentData->kpno,
+                        'buyer' => $currentData->buyer,
+                        'style' => $currentData->styleno,
+                        'cons_ws' => $currentData->cons_ws,
+                        'unit_cons_ws' => $currentData->unit_cons_ws,
+                        'color' => $currentData->color,
+                        'panel_id' => $currentData->panel_id,
+                        'panel' => $currentData->panel,
+                        'panjang_marker' => $oldMarker->panjang_marker,
+                        'unit_panjang_marker' => $oldMarker->unit_panjang_marker,
+                        'comma_marker' => $oldMarker->comma_marker,
+                        'unit_comma_marker' => $oldMarker->unit_comma_marker,
+                        'lebar_marker' => $oldMarker->lebar_marker,
+                        'unit_lebar_marker' => $oldMarker->unit_lebar_marker,
+                        'lebar_ws' => $oldMarker->lebar_ws,
+                        'unit_lebar_ws' => $oldMarker->unit_lebar_ws,
+                        'gelar_qty' => $oldMarker->gelar_qty,
+                        'gelar_qty_balance' => $oldMarker->gelar_qty_balance,
+                        'po_marker' => $oldMarker->po_marker,
+                        'urutan_marker' => $oldMarker->urutan_marker,
+                        'cons_marker' => $oldMarker->cons_marker,
+                        'unit_cons_marker' => $oldMarker->unit_cons_marker,
+                        'gramasi' => $oldMarker->gramasi,
+                        'tipe_marker' => $oldMarker->tipe_marker,
+                        'notes' => $oldMarker->notes,
+                        'cons_piping' => $oldMarker->cons_piping,
+                        'unit_cons_piping' => $oldMarker->unit_cons_piping,
+                        'cancel' => 'N',
+                        'created_by' => Auth::user()->id,
+                        'created_by_username' => Auth::user()->username
+                    ]);
 
-                            // Search for Similar So Det
-                            $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->where("dest", $markerDetail->masterSbWs->dest)->first();
-                            if (!$currentSoDet) {
-                                $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->first();
-                            }
-                            if (!$currentSoDet) {
-                                $currentSoDet = $data->filter(function($item) use ($markerDetail) {
-                                    return Str::startsWith($item->size, $markerDetail->masterSbWs->size);
-                                })->first();
-                            }
-                            if (!$currentSoDet) {
-                                $currentSoDet = $data->filter(function($item) use ($markerDetail) {
-                                    return Str::endsWith($item->size, $markerDetail->masterSbWs->size);
-                                })->first();
-                            }
+                    Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create New Marker : ".($markerStore->id));
 
-                            // When So Det Found
-                            if ($currentSoDet) {
+                    // Generate Marker Detail Array
+                    $timestamp = Carbon::now();
+                    $markerId = $markerStore->id;
+                    $markerDetailData = [];
+                    if ($oldMarker && $oldMarker->markerDetails) {
 
-                                // Check marker detail array availability
-                                $filtered = array_filter($markerDetailData, function($value) use ($currentSoDet, $markerDetail) {
-                                    return $value["so_det_id"] == $currentSoDet->so_det_id && $value["ratio"] > $markerDetail->ratio;
-                                });
+                        // Loop through old marker detail
+                        foreach ($oldMarker->markerDetails as $markerDetail) {
 
-                                // If not found, push to marker detail array
-                                if (count($filtered) < 1) {
+                            // When Marker Detail's Order is available
+                            if ($markerDetail->masterSbWs) {
 
-                                    // Push to Marker Detail Array
-                                    array_push($markerDetailData, [
-                                        "marker_id" => $markerId,
-                                        "so_det_id" => $currentSoDet->so_det_id,
-                                        "size" => $currentSoDet->size.($currentSoDet->dest && $currentSoDet->dest != "-" ? " - ".$currentSoDet->dest : ""),
-                                        "ratio" => $markerDetail->ratio,
-                                        "cut_qty" => ($markerDetail->cut_qty > 0 ? $markerDetail->cut_qty : $markerDetail->ratio * $markerStore->gelar_qty),
-                                        "cancel" => 'N',
-                                        "created_at" => $timestamp,
-                                        "updated_at" => $timestamp,
-                                    ]);
+                                // Search for Similar So Det
+                                $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->where("dest", $markerDetail->masterSbWs->dest)->first();
+                                if (!$currentSoDet) {
+                                    $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->first();
+                                }
+                                if (!$currentSoDet) {
+                                    $currentSoDet = $data->filter(function($item) use ($markerDetail) {
+                                        return Str::startsWith($item->size, $markerDetail->masterSbWs->size);
+                                    })->first();
+                                }
+                                if (!$currentSoDet) {
+                                    $currentSoDet = $data->filter(function($item) use ($markerDetail) {
+                                        return Str::endsWith($item->size, $markerDetail->masterSbWs->size);
+                                    })->first();
+                                }
+
+                                // When So Det Found
+                                if ($currentSoDet) {
+
+                                    // Check marker detail array availability
+                                    $filtered = array_filter($markerDetailData, function($value) use ($currentSoDet, $markerDetail) {
+                                        return $value["so_det_id"] == $currentSoDet->so_det_id && $value["ratio"] > $markerDetail->ratio;
+                                    });
+
+                                    // If not found, push to marker detail array
+                                    if (count($filtered) < 1) {
+
+                                        // Push to Marker Detail Array
+                                        array_push($markerDetailData, [
+                                            "marker_id" => $markerId,
+                                            "so_det_id" => $currentSoDet->so_det_id,
+                                            "size" => $currentSoDet->size.($currentSoDet->dest && $currentSoDet->dest != "-" ? " - ".$currentSoDet->dest : ""),
+                                            "ratio" => $markerDetail->ratio,
+                                            "cut_qty" => ($markerDetail->cut_qty > 0 ? $markerDetail->cut_qty : $markerDetail->ratio * $markerStore->gelar_qty),
+                                            "cancel" => 'N',
+                                            "created_at" => $timestamp,
+                                            "updated_at" => $timestamp,
+                                        ]);
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Upsert to marker detail
-                $markerDetailStore = null;
-                if (count($markerDetailData) > 0) {
-                    $markerDetailStore = MarkerDetail::upsert(
-                            $markerDetailData, // array of rows
-                            ['marker_id', 'so_det_id'], // unique constraint columns
-                            ['ratio', 'cut_qty', 'cancel', 'updated_at'] // columns to update if a match is found
+                    // Upsert to marker detail
+                    $markerDetailStore = null;
+                    if (count($markerDetailData) > 0) {
+                        $markerDetailStore = MarkerDetail::upsert(
+                                $markerDetailData, // array of rows
+                                ['marker_id', 'so_det_id'], // unique constraint columns
+                                ['ratio', 'cut_qty', 'cancel', 'updated_at'] // columns to update if a match is found
+                            );
+
+                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Modify Marker Detail : ".json_encode($markerDetailData));
+                    } else {
+                        DB::rollBack();
+
+                        return array(
+                            "status" => 400,
+                            "message" => "Tidak ditemukan size.",
+                            "additional" => [],
                         );
+                    }
 
-                    Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Modify Marker Detail : ".json_encode($markerDetailData));
-                } else {
-                    return array(
-                        "status" => 400,
-                        "message" => "Tidak ditemukan size.",
-                        "additional" => [],
-                    );
-                }
+                    // When marker and marker detail successfully stored
+                    if ($markerStore && $markerDetailStore) {
 
-                // When marker and marker detail successfully stored
-                if ($markerStore && $markerDetailStore) {
-
-                    // Update Form Cut with new marker
-                    $updateFormCut = FormCutInput::where("id", $validatedRequest["modify_marker_form_id"])->update([
-                        "marker_id" => $markerId,
-                        "id_marker" => $markerCode
-                    ]);
-
-                    Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Update Form Marker : ".($markerId)." ".($markerCode));
-
-                    // Check Part Form
-                    $partForm = PartForm::where("form_id", $validatedRequest["modify_marker_form_id"])->first();
-
-                    // If Part Form exist, update the part form with new part
-                    if ($partForm) {
-
-                        // Check Part
-                        $part = Part::where("act_costing_id", $currentData->id)->where("panel", $currentData->panel)->first();
-
-                        // When Part is not exist then create it
-                        if (!$part) {
-
-                            // Part Code
-                            $partCount = Part::selectRaw("MAX(kode) latest_kode")->first();
-                            $latestPartNumber = intval(substr($partCount->latest_kode, -5)) + 1;
-                            $partNumber = 'PRT' . str_pad($latestPartNumber, 5, '0', STR_PAD_LEFT);
-
-                            // Create Part
-                            $part = Part::create([
-                                "kode" => $partNumber,
-                                "act_costing_id" => $currentData->id,
-                                "act_costing_ws" => $currentData->kpno,
-                                "buyer" => $currentData->buyer,
-                                "style" => $currentData->styleno,
-                                "color" => $data->unique('colors')->pluck('colors')->implode(', '),
-                                "panel" => $data->unique('panel')->pluck('panel')->implode(', '),
-                                "panel_status" => $data->unique('panel_status')->pluck('panel_status')->implode(', '),
-                            ]);
-
-                            Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create New Part : ".($part->id));
-
-                            // Check Old Part
-                            $oldPart = Part::where("act_costing_id", $oldMarker->act_costing_id)->
-                                where("panel", $oldMarker->panel)->
-                                first();
-                            if ($oldPart) {
-
-                                // Check Old Part Detail
-                                $oldPartDetail = PartDetail::where("part_id", $oldPart->id)->get();
-
-                                // Loop through old part detail to create new part detail
-                                foreach ($oldPartDetail as $partDetail) {
-
-                                    // New Part Detail
-                                    $currentPartDetail = PartDetail::create([
-                                        "part_id" => $part->id,
-                                        "master_part_id" => $partDetail->master_part_id,
-                                        "master_secondary_id" => $partDetail->master_secondary_id,
-                                    ]);
-
-                                    Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create Part's Part Detail : ".($currentPartDetail));
-
-                                    // New Part Detail Secondaries
-                                    foreach ($partDetail->partDetailSecondaries as $partDetailSecondary) {
-                                        $currentPartDetailSecondary = PartDetailSecondary::create([
-                                            "part_detail_id" => $currentPartDetail->id,
-                                            "master_secondary" => $partDetailSecondary->master_part_id,
-                                        ]);
-
-                                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create Part Detail's Secondaries : ".($currentPartDetailSecondary));
-                                    }
-                                }
-                            }
-                        }
-
-                        // Get Part Detail
-                        $partId = $part->id;
-                        $partDetail = PartDetail::where("part_id", $partId)->get();
-
-                        // Part Form Code
-                        $partFormCount = PartForm::selectRaw("MAX(kode) latest_kode")->first();
-                        $latestPartFormNumber = intval(substr($partFormCount->latest_kode, -5)) + 1;
-                        $partFormNumber = 'PFM' . str_pad($latestPartFormNumber, 5, '0', STR_PAD_LEFT);
-
-                        // Part Form Update
-                        $partFormCut = PartForm::where("form_id", $validatedRequest["modify_marker_form_id"])->update([
-                            "part_id" => $partId,
+                        // Update Form Cut with new marker
+                        $updateFormCut = FormCutInput::where("id", $validatedRequest["modify_marker_form_id"])->update([
+                            "marker_id" => $markerId,
+                            "id_marker" => $markerCode
                         ]);
 
-                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Update Part Form Allocation : ".($partFormCut));
+                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Update Form Marker : ".($markerId)." ".($markerCode));
 
-                        // Update Stocker
-                        if ($oldMarker && $oldMarker->markerDetails) {
+                        $reverseSnapshot["new_marker_id"] = $markerId;
+                        $reverseSnapshot["new_id_marker"] = $markerCode;
 
-                            // Loop through old marker detail to find matching so det id with new marker detail
-                            foreach ($oldMarker->markerDetails as $markerDetail) {
+                        // Check Part Form
+                        $partForm = PartForm::where("form_id", $validatedRequest["modify_marker_form_id"])->first();
 
-                                // Check marker detail master_sb_ws
-                                if ($markerDetail->masterSbWs) {
+                        // If Part Form exist, update the part form with new part
+                        if ($partForm) {
 
-                                    // Search for Similar So Det
-                                    $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->where("dest", $markerDetail->masterSbWs->dest)->first();
-                                    if (!$currentSoDet) {
-                                        $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->first();
-                                    }
-                                    if (!$currentSoDet) {
-                                        $currentSoDet = $data->filter(function($item) use ($markerDetail) {
-                                            return Str::startsWith($item->size, $markerDetail->masterSbWs->size);
-                                        })->first();
-                                    }
-                                    if (!$currentSoDet) {
-                                        $currentSoDet = $data->filter(function($item) use ($markerDetail) {
-                                            return Str::endsWith($item->size, $markerDetail->masterSbWs->size);
-                                        })->first();
-                                    }
+                            // Check Part
+                            $part = Part::where("act_costing_id", $currentData->id)->where("panel", $currentData->panel)->first();
 
-                                    // When Similar So Det was Found, update Stocker with matching so det id
-                                    if ($currentSoDet) {
+                            // When Part is not exist then create it
+                            if (!$part) {
 
-                                        // Get Stocker List
-                                        $checkStocker = Stocker::where("form_cut_id", $validatedRequest["modify_marker_form_id"])
-                                            ->where("so_det_id", $markerDetail->masterSbWs->id_so_det)
+                                // Part Code
+                                $partCount = Part::selectRaw("MAX(kode) latest_kode")->first();
+                                $latestPartNumber = intval(substr($partCount->latest_kode, -5)) + 1;
+                                $partNumber = 'PRT' . str_pad($latestPartNumber, 5, '0', STR_PAD_LEFT);
+
+                                // Create Part
+                                $part = Part::create([
+                                    "kode" => $partNumber,
+                                    "act_costing_id" => $currentData->id,
+                                    "act_costing_ws" => $currentData->kpno,
+                                    "buyer" => $currentData->buyer,
+                                    "style" => $currentData->styleno,
+                                    "color" => $data->unique('colors')->pluck('colors')->implode(', '),
+                                    "panel_id" => $currentData->panel_id,
+                                    "panel" => $currentData->panel,
+                                ]);
+
+                                Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create New Part : ".($part->id));
+
+                                $reverseSnapshot["created_part_id"] = $part->id;
+
+                                // Check Old Part
+                                $oldPart = Part::where("act_costing_id", $oldMarker->act_costing_id)->
+                                    where("panel", $oldMarker->panel)->
+                                    first();
+                                if ($oldPart) {
+                                    // Panel Status
+                                    $part->panel_status = $oldPart->panel_status;
+                                    $part->save();
+
+                                    // Check Old Part Detail (main/regular first, complement last because it needs from_part_detail)
+                                    $oldPartDetails = PartDetail::where("part_id", $oldPart->id)
+                                        ->orderByRaw("FIELD(part_status, 'main', 'regular', 'complement')")
+                                        ->orderBy("id")
+                                        ->get();
+
+                                    // Old part detail id => new part detail id
+                                    $partDetailMap = [];
+
+                                    // Loop through old part detail to create new part detail
+                                    foreach ($oldPartDetails as $oldPartDetail) {
+
+                                        // Complement: point to the copied source when the source is in the same old part,
+                                        // otherwise keep the original source (from another part)
+                                        $fromPartDetail = null;
+                                        if ($oldPartDetail->from_part_detail) {
+                                            $fromPartDetail = $partDetailMap[$oldPartDetail->from_part_detail] ?? $oldPartDetail->from_part_detail;
+                                        }
+
+                                        // New Part Detail
+                                        $currentPartDetail = PartDetail::create([
+                                            "part_id" => $part->id,
+                                            "master_part_id" => $oldPartDetail->master_part_id,
+                                            "master_secondary_id" => $oldPartDetail->master_secondary_id,
+                                            "cons" => $oldPartDetail->cons,
+                                            "unit" => $oldPartDetail->unit,
+                                            "from_part_detail" => $fromPartDetail,
+                                            "tujuan" => $oldPartDetail->tujuan,
+                                            "part_status" => $oldPartDetail->part_status,
+                                            "part_status_notes" => $oldPartDetail->part_status_notes,
+                                            "stocker_count" => $oldPartDetail->stocker_count,
+                                            "batch" => "MODIFY MARKER FORM",
+                                            "status" => $oldPartDetail->status,
+                                            "ignore_part" => $oldPartDetail->ignore_part,
+                                            "notes" => $oldPartDetail->notes,
+                                            "created_by" => Auth::user()->id,
+                                            "created_by_username" => Auth::user()->username,
+                                        ]);
+                                        $partDetailMap[$oldPartDetail->id] = $currentPartDetail->id;
+
+                                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create Part's Part Detail : ".($currentPartDetail));
+
+                                        // New Part Detail Secondaries
+                                        foreach ($oldPartDetail->secondaries()->orderBy("urutan")->get() as $partDetailSecondary) {
+                                            $currentPartDetailSecondary = PartDetailSecondary::create([
+                                                "part_detail_id" => $currentPartDetail->id,
+                                                "master_secondary_id" => $partDetailSecondary->master_secondary_id,
+                                                "urutan" => $partDetailSecondary->urutan,
+                                                "batch" => "MODIFY MARKER FORM",
+                                                "created_by" => Auth::user()->id,
+                                                "created_by_username" => Auth::user()->username,
+                                            ]);
+
+                                            Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create Part Detail's Secondaries : ".($currentPartDetailSecondary));
+                                        }
+
+                                        // Complement Part Detail that uses this old part detail as its source
+                                        // (complements inside the old part itself are already copied & remapped above)
+                                        $comPartDetails = PartDetail::where("from_part_detail", $oldPartDetail->id)
+                                            ->where("part_id", "!=", $oldPart->id)
                                             ->get();
 
-                                        // Loop through stocker list to update
-                                        foreach ($checkStocker as $stocker) {
+                                        foreach ($comPartDetails as $comPartDetail) {
 
-                                            // Current Master Part
-                                            $currentMasterPart = $stocker->partDetail ? $stocker->partDetail->master_part_id : null;
-
-                                            // Update Stocker when Master Part was found
-                                            if ($currentMasterPart) {
-
-                                                // Get matching Master Part
-                                                $currentPartDetail = $partDetail->filter(function ($item) use ($currentMasterPart) {
-                                                    return $item->master_part_id == $currentMasterPart;
-                                                })->first();
-
-                                                if ($currentPartDetail) {
-                                                    // Update Stocker
-                                                    $stocker->part_detail_id = $currentPartDetail->id;
-                                                    $stocker->act_costing_ws = $currentSoDet->kpno;
-                                                    $stocker->color = $currentSoDet->color;
-                                                    $stocker->so_det_id = $currentSoDet->so_det_id;
-                                                    $stocker->size = $currentSoDet->size;
-                                                    $stocker->notes .= $stocker->notes." MODIFY MARKER UPDATE SO DET AND PART DETAIL";
-                                                    $stocker->save();
-
-                                                    Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Update Stocker MASTER_PART found : ".($partFormCut));
-                                                } else {
-                                                    $stocker->cancel = 'Y';
-                                                    $stocker->notes .= $stocker->notes." MODIFY MARKER CANCEL NO PART DETAIL FOUND";
-                                                    $stocker->save();
-
-                                                    Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Cancel Stocker PART DETAIL not found : ".($partFormCut));
-                                                }
-
+                                            // Skip when the complement already exists for the new part detail
+                                            $existingComPartDetail = PartDetail::where("from_part_detail", $currentPartDetail->id)
+                                                ->where("part_id", $comPartDetail->part_id)
+                                                ->where("master_part_id", $comPartDetail->master_part_id)
+                                                ->exists();
+                                            if ($existingComPartDetail) {
+                                                continue;
                                             }
 
-                                            // Cancel Stocker when master part was not found
-                                            else {
-                                                $stocker->cancel = 'Y';
-                                                $stocker->notes .= $stocker->notes." MODIFY MARKER CANCEL NO MASTER PART FOUND";
-                                                $stocker->save();
+                                            // New Complement Part Detail on the same part as the old complement, sourced from the new part detail
+                                            $newComPartDetail = PartDetail::create([
+                                                "part_id" => $comPartDetail->part_id,
+                                                "master_part_id" => $comPartDetail->master_part_id,
+                                                "master_secondary_id" => $comPartDetail->master_secondary_id,
+                                                "cons" => $comPartDetail->cons,
+                                                "unit" => $comPartDetail->unit,
+                                                "from_part_detail" => $currentPartDetail->id,
+                                                "tujuan" => $comPartDetail->tujuan,
+                                                "part_status" => $comPartDetail->part_status,
+                                                "part_status_notes" => $comPartDetail->part_status_notes,
+                                                "stocker_count" => $comPartDetail->stocker_count,
+                                                "batch" => "MODIFY MARKER FORM",
+                                                "status" => $comPartDetail->status,
+                                                "ignore_part" => $comPartDetail->ignore_part,
+                                                "notes" => $comPartDetail->notes,
+                                                "created_by" => Auth::user()->id,
+                                                "created_by_username" => Auth::user()->username,
+                                            ]);
 
-                                                Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Cancel Stocker MASTER_PART not found : ".($partFormCut));
+                                            Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Create Complement Part Detail : ".($newComPartDetail));
+
+                                            $reverseSnapshot["created_com_part_detail_ids"][] = $newComPartDetail->id;
+
+                                            // New Complement Part Detail Secondaries
+                                            foreach ($comPartDetail->secondaries()->orderBy("urutan")->get() as $comPartDetailSecondary) {
+                                                PartDetailSecondary::create([
+                                                    "part_detail_id" => $newComPartDetail->id,
+                                                    "master_secondary_id" => $comPartDetailSecondary->master_secondary_id,
+                                                    "urutan" => $comPartDetailSecondary->urutan,
+                                                    "batch" => "MODIFY MARKER FORM",
+                                                    "created_by" => Auth::user()->id,
+                                                    "created_by_username" => Auth::user()->username,
+                                                ]);
                                             }
                                         }
                                     }
+                                }
+                            }
 
-                                    // When Similar So Det was not found, cancel all stocker with matching so det id
-                                    else {
-                                        // Get Stocker List
-                                        $checkStocker = Stocker::where("form_cut_id", $validatedRequest["modify_marker_form_id"])
-                                            ->where("so_det_id", $markerDetail->masterSbWs->id_so_det)
-                                            ->update([
-                                                "notes" => DB::raw("CONCAT(notes, ' MODIFY MARKER CANCEL NO SIMILAR SO DET FOUND')"),
-                                                "cancel" => 'Y',
-                                            ]);
+                            // Get Part Detail
+                            $partId = $part->id;
+                            $partDetail = PartDetail::where("part_id", $partId)->get();
 
-                                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Cancel Stocker SIMILAR SO DET not found : ".($partFormCut));
+                            // Part Form Code
+                            $partFormCount = PartForm::selectRaw("MAX(kode) latest_kode")->first();
+                            $latestPartFormNumber = intval(substr($partFormCount->latest_kode, -5)) + 1;
+                            $partFormNumber = 'PFM' . str_pad($latestPartFormNumber, 5, '0', STR_PAD_LEFT);
+
+                            // Snapshot Part Form
+                            $reverseSnapshot["old_part_id"] = $partForm->part_id;
+                            $reverseSnapshot["new_part_id"] = $partId;
+                            $reverseSnapshot["part_forms"] = PartForm::where("form_id", $validatedRequest["modify_marker_form_id"])->pluck("part_id", "id")->toArray();
+
+                            // Part Form Update
+                            $partFormCut = PartForm::where("form_id", $validatedRequest["modify_marker_form_id"])->update([
+                                "part_id" => $partId,
+                            ]);
+
+                            Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Update Part Form Allocation : ".($partFormCut));
+
+                            // Update Stocker
+                            if ($oldMarker && $oldMarker->markerDetails) {
+
+                                // Loop through old marker detail to find matching so det id with new marker detail
+                                foreach ($oldMarker->markerDetails as $markerDetail) {
+
+                                    // Check marker detail master_sb_ws
+                                    if ($markerDetail->masterSbWs) {
+
+                                        // Search for Similar So Det
+                                        $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->where("dest", $markerDetail->masterSbWs->dest)->first();
+                                        if (!$currentSoDet) {
+                                            $currentSoDet = $data->where("size", ($markerDetail->masterSbWs->size))->first();
+                                        }
+                                        if (!$currentSoDet) {
+                                            $currentSoDet = $data->filter(function($item) use ($markerDetail) {
+                                                return Str::startsWith($item->size, $markerDetail->masterSbWs->size);
+                                            })->first();
+                                        }
+                                        if (!$currentSoDet) {
+                                            $currentSoDet = $data->filter(function($item) use ($markerDetail) {
+                                                return Str::endsWith($item->size, $markerDetail->masterSbWs->size);
+                                            })->first();
+                                        }
+
+                                        // When Similar So Det was Found, update Stocker with matching so det id
+                                        if ($currentSoDet) {
+
+                                            // Get Stocker List
+                                            $checkStocker = Stocker::where("form_cut_id", $validatedRequest["modify_marker_form_id"])
+                                                ->where("so_det_id", $markerDetail->masterSbWs->id_so_det)
+                                                ->get();
+
+                                            // Loop through stocker list to update
+                                            foreach ($checkStocker as $stocker) {
+
+                                                // Snapshot Stocker (keep the earliest state)
+                                                if (!isset($reverseSnapshot["stockers"][$stocker->id])) {
+                                                    $reverseSnapshot["stockers"][$stocker->id] = $stocker->only($stockerSnapshotColumns);
+                                                }
+
+                                                // Current Master Part
+                                                $stockerPartDetail = $stocker->partDetail;
+                                                $currentMasterPart = $stockerPartDetail ? $stockerPartDetail->master_part_id : null;
+                                                $currentPartStatus = $stockerPartDetail ? $stockerPartDetail->part_status : null;
+
+                                                // Update Stocker when Master Part was found
+                                                if ($currentMasterPart) {
+
+                                                    // Get matching Master Part (prefer the same part_status, e.g. main vs complement)
+                                                    $currentPartDetail = $partDetail->filter(function ($item) use ($currentMasterPart) {
+                                                        return $item->master_part_id == $currentMasterPart;
+                                                    })->sortBy(function ($item) use ($currentPartStatus) {
+                                                        return $item->part_status == $currentPartStatus ? 0 : 1;
+                                                    })->first();
+
+                                                    if ($currentPartDetail) {
+                                                        // Update Stocker
+                                                        $stocker->part_detail_id = $currentPartDetail->id;
+                                                        $stocker->act_costing_ws = $currentSoDet->kpno;
+                                                        $stocker->color = $currentSoDet->color;
+                                                        $stocker->so_det_id = $currentSoDet->so_det_id;
+                                                        $stocker->size = $currentSoDet->size;
+                                                        $stocker->notes .= " MODIFY MARKER UPDATE SO DET AND PART DETAIL";
+                                                        $stocker->save();
+
+                                                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Update Stocker MASTER_PART found : ".($partFormCut));
+                                                    } else {
+                                                        $stocker->cancel = 'Y';
+                                                        $stocker->notes .= " MODIFY MARKER CANCEL NO PART DETAIL FOUND";
+                                                        $stocker->save();
+
+                                                        Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Cancel Stocker PART DETAIL not found : ".($partFormCut));
+                                                    }
+
+                                                }
+
+                                                // Cancel Stocker when master part was not found
+                                                else {
+                                                    $stocker->cancel = 'Y';
+                                                    $stocker->notes .= " MODIFY MARKER CANCEL NO MASTER PART FOUND";
+                                                    $stocker->save();
+
+                                                    Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Cancel Stocker MASTER_PART not found : ".($partFormCut));
+                                                }
+                                            }
+                                        }
+
+                                        // When Similar So Det was not found, cancel all stocker with matching so det id
+                                        else {
+                                            // Snapshot Stocker
+                                            $snapshotStockers = Stocker::where("form_cut_id", $validatedRequest["modify_marker_form_id"])
+                                                ->where("so_det_id", $markerDetail->masterSbWs->id_so_det)
+                                                ->get();
+                                            foreach ($snapshotStockers as $snapshotStocker) {
+                                                if (!isset($reverseSnapshot["stockers"][$snapshotStocker->id])) {
+                                                    $reverseSnapshot["stockers"][$snapshotStocker->id] = $snapshotStocker->only($stockerSnapshotColumns);
+                                                }
+                                            }
+
+                                            // Get Stocker List
+                                            $checkStocker = Stocker::where("form_cut_id", $validatedRequest["modify_marker_form_id"])
+                                                ->where("so_det_id", $markerDetail->masterSbWs->id_so_det)
+                                                ->update([
+                                                    "notes" => DB::raw("CONCAT(notes, ' MODIFY MARKER CANCEL NO SIMILAR SO DET FOUND')"),
+                                                    "cancel" => 'Y',
+                                                ]);
+
+                                            Log::channel("Modify Form Marker")->info($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Cancel Stocker SIMILAR SO DET not found : ".($partFormCut));
+                                        }
                                     }
                                 }
                             }
+
+                            // Reorder Stocker Range Numbering (after commit)
+                            $reorderPartId = $partId;
                         }
 
-                        // Reorder Stocker Range Numbering
-                        $stockerService->reorderStockerNumbering($partId, $validatedRequest["modify_marker_color"], $currentForm->no_cut);
-                    }
+                        // Save snapshot to activity log so it can be reversed via restoreActivityLog
+                        activity(self::MODIFY_FORM_MARKER_LOG)
+                            ->performedOn($currentForm)
+                            ->causedBy(Auth::user())
+                            ->withProperties($reverseSnapshot)
+                            ->log("modify form marker");
 
-                    return array(
-                        "status" => 300,
-                        "message" => "Marker Form berhasil diubah.",
-                        "additional" => [],
-                    );
-                } else {
-                    return array(
-                        "status" => 400,
-                        "message" => "Marker tidak berhasil diubah.",
-                        "additional" => [],
-                    );
-                }
+                        DB::commit();
+
+                        // Data is already committed, so a reorder failure must not be reported as a failed modify
+                        $reorderMessage = "";
+                        if ($reorderPartId) {
+                            try {
+                                $stockerService->reorderStockerNumbering($reorderPartId, $validatedRequest["modify_marker_color"]);
+                            } catch (\Throwable $e) {
+                                Log::channel("Modify Form Marker")->error($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Reorder Stocker Numbering Failed : ".$e->getMessage()." at line ".$e->getLine());
+
+                                $reorderMessage = " Namun reorder numbering stocker gagal, silahkan jalankan ulang reorder.";
+                            }
+                        }
+
+                        return array(
+                            "status" => 300,
+                            "message" => "Marker Form berhasil diubah.".$reorderMessage,
+                            "additional" => [],
+                        );
+                    } else {
+                        DB::rollBack();
+
+                        return array(
+                            "status" => 400,
+                            "message" => "Marker tidak berhasil diubah.",
+                            "additional" => [],
+                        );
+                    }
+            } catch (\Throwable $e) {
+                DB::rollBack();
+
+                Log::channel("Modify Form Marker")->error($currentForm->no_form." / ".$validatedRequest["modify_marker_form_id"]." Failed : ".$e->getMessage()." at line ".$e->getLine());
+
+                return array(
+                    "status" => 400,
+                    "message" => "Marker tidak berhasil diubah : ".$e->getMessage(),
+                    "additional" => [],
+                );
+            }
         }
 
         return array(

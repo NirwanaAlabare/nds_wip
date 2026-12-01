@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Stocker;
 
 use App\Http\Controllers\Controller;
 use App\Imports\ImportStockerManual;
+use App\Models\Part\Part;
+use App\Models\Part\PartSplit;
 use App\Models\Cutting\FormCutInput;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Dc\DCIn;
@@ -1342,6 +1344,83 @@ class StockerToolsController extends Controller
         return response()->json([
             'status' => 200,
             'message' => 'Separate Stocker berhasil di-reset.'
+        ]);
+    }
+
+    public function storeModifyPartSplit(Request $request) 
+    {
+        $validatedRequest = $request->validate([
+            "part_id" => "required",
+            "form_id" => "required",
+            "suffix" => "required",
+        ]);
+
+        $partId = $validatedRequest['part_id'];
+        $formId = $validatedRequest['form_id'];
+        $suffix = $validatedRequest['suffix'];
+        $bypassStocker = $request->boolean('bypass_stocker');
+
+        // Check Part
+        $part = Part::find($partId);
+        if (!$part) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Part tidak ditemukan.'
+            ]);
+        }
+
+        // Check Form
+        $form = FormCutInput::find($formId);
+        if (!$form) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Form tidak ditemukan.'
+            ]);
+        }
+
+        // Check Part Split
+        $checkPartSplit = PartSplit::where("part_id", $partId)->where("form_id", $formId)->count();
+        if ($checkPartSplit) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Part Split '.$part->act_costing_ws.' panel '.$part->panel.' form '.$form->no_form.' sudah ada.'
+            ]);
+        }
+
+        // Check Stocker
+        if (!$bypassStocker) {
+            $checkStocker = Stocker::where("form_cut_id", $formId)->first();
+            if ($checkStocker) {
+                return response()->json([
+                    'status' => 400,
+                    'message' => 'Stocker form '.$form->no_form.' sudah dibuat.'
+                ]);
+            }
+        }
+
+        // Create Part Split
+        $createPartSplit = PartSplit::create([
+            "part_id" => $part->id,
+            "form_id" => $form->id,
+            "split_at" => $form->no_cut,
+            "suffix" => $suffix,
+            "created_by" => Auth::user()->id,
+            "created_by_username" => Auth::user()->username,
+        ]);
+
+        if ($createPartSplit) {
+            // Reorder stocker numbering
+            $stockerService->reorderStockerNumbering($part->id);
+
+            return response()->json([
+                'status' => 200,
+                'message' => 'Part Split '.$part->act_costing_ws.' panel '.$part->panel.' sudah dibuat. <br> Sekuen baru dimulai dari <a href="'.route("show-stocker", ["formCutId" => $form->id]).'">No. Cut '.$form->no_cut.' Form '.$form->no_form.'</a>'
+            ]);
+        }
+
+        return response()->json([
+            'status' => 400,
+            'message' => 'Terjadi kesalahan saat menyimpan data part split'
         ]);
     }
 }

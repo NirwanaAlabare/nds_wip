@@ -1104,3 +1104,23 @@ function showAjaxError(jqXHR, fallback = 'Terjadi kesalahan.') {
         confirmButtonText: 'Oke',
     });
 }
+
+function appendSelectOption(id, data) {
+    if (id && data) {
+        let selectElement = document.getElementById(id);
+
+        if (selectElement) {
+            selectElement.innerHTML = "<option>Pilih</option>";
+            data.forEach(d => {
+                console.log(d);
+                let newOption = document.createElement("option");
+                newOption.value = d.val;
+                newOption.innerHTML = d.text;
+
+                selectElement.append(newOption);
+            });
+        }
+
+        console.log(selectElement, id);
+    }
+}

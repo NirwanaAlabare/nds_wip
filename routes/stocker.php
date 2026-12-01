@@ -168,5 +168,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/get-no-form-separate-stocker', 'getNoFormSeparateStocker')->name('get-no-form-separate-stocker');
         Route::post('/get-data-form-reset-separate-stocker', 'getDataFormResetSeparateStocker')->name('get-data-form-reset-separate-stocker');
         Route::post('/reset-separate-stocker', 'resetSeparateStocker')->name('reset-separate-stocker');
+
+        Route::post('/store-modify-part-split', 'storeModifyPartSplit')->name('store-modify-part-split');
     });
 });

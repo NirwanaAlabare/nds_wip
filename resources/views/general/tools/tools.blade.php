@@ -19,9 +19,10 @@
             </h5>
         </div>
         <div class="card-body">
+            @include('layouts.tools-search')
             <div class="row">
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="updateMasterSbWs()">
+                    <a type="button" class="home-item" data-keywords="update sync master sb ws worksheet" onclick="updateMasterSbWs()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Update Master SB</h5>
@@ -30,7 +31,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#updateGeneralOrderModal">
+                    <a type="button" class="home-item" data-keywords="update ubah edit general order info ws" data-bs-toggle="modal" data-bs-target="#updateGeneralOrderModal">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Update General Order Info</h5>
@@ -39,7 +40,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#updateGeneralOrderColorModal">
+                    <a type="button" class="home-item" data-keywords="update ubah edit general order color warna" data-bs-toggle="modal" data-bs-target="#updateGeneralOrderColorModal">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Update General Order Color</h5>
@@ -48,7 +49,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('track-ws') }}" class="home-item" target="_blank">
+                    <a href="{{ route('track-ws') }}" class="home-item" data-keywords="track lacak worksheet ws" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Track Worksheet</h5>
@@ -57,7 +58,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('inject-adjustment') }}" class="home-item" target="_blank">
+                    <a href="{{ route('inject-adjustment') }}" class="home-item" data-keywords="inject tambah adjustment penyesuaian" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Inject Adjustment</h5>
@@ -66,7 +67,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('switching') }}" class="home-item" target="_blank">
+                    <a href="{{ route('switching') }}" class="home-item" data-keywords="switch pindah tukar" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Switching</h5>
@@ -75,7 +76,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('switch-so-det') }}" class="home-item" target="_blank">
+                    <a href="{{ route('switch-so-det') }}" class="home-item" data-keywords="switch pindah tukar transaksi so det size" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-right-left"></i> Switch Transaction SO Det</h5>
@@ -84,7 +85,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('lock') }}" class="home-item" target="_blank">
+                    <a href="{{ route('lock') }}" class="home-item" data-keywords="lock kunci" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Lock</h5>
@@ -93,7 +94,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('lock-transaction') }}" class="home-item" target="_blank">
+                    <a href="{{ route('lock-transaction') }}" class="home-item" data-keywords="lock kunci transaksi" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-lock"></i> Lock Transaction</h5>
@@ -102,7 +103,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('erd') }}" class="home-item" target="_blank">
+                    <a href="{{ route('erd') }}" class="home-item" data-keywords="erd designer diagram database tabel" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-diagram-project"></i> ERD Designer</h5>
@@ -111,7 +112,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('work-tracker') }}" class="home-item" target="_blank">
+                    <a href="{{ route('work-tracker') }}" class="home-item" data-keywords="work tracker pekerjaan task" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-person-running"></i> Work Tracker</h5>
@@ -120,7 +121,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('action-points') }}" class="home-item" target="_blank">
+                    <a href="{{ route('action-points') }}" class="home-item" data-keywords="action points poin tindakan task" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-list-check"></i> Action Points</h5>
