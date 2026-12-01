@@ -373,6 +373,8 @@ class PemasukanBarangJadiSoController extends Controller
                 m.curr,
                 sum(pl.qty_pl) as qty_pl,
                 coalesce(sum(pos.qty_scan), 0) as qty_scan,
+                coalesce(max(fgin.qty_in), 0) as qty_in,
+                coalesce(max(fgret.qty_retur), 0) as qty_retur,
                 coalesce(max(fgin.qty_in), 0) - coalesce(max(fgret.qty_retur), 0) as qty_masuk
             from (
                 select id_ppic_master_so, po, id_so_det, sum(qty) as qty_pl

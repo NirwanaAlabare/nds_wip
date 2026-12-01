@@ -704,10 +704,12 @@
                     if (!d.sizes.includes(r.size)) d.sizes.push(r.size);
                     // Satu baris per PO + WS + color + size (pono = teks PO, po = qty PO dari packing list)
                     const k = w + "|" + r.po + "|" + r.color + "|" + r.size;
-                    if (!sl[k]) { sl[k] = {id: "P|" + k, ws: w, pono: r.po, color: r.color, size: r.size, po: 0, scan: 0, masuk: 0, bal: 0}; SCANLINES[w].push(sl[k]); }
-                    sl[k].po += Number(r.qty_pl) || 0; sl[k].scan += Number(r.qty_scan) || 0; sl[k].masuk += Number(r.qty_masuk) || 0;
+                    if (!sl[k]) { sl[k] = {id: "P|" + k, ws: w, pono: r.po, color: r.color, size: r.size, po: 0, scan: 0, masuk: 0, retur: 0, bal: 0}; SCANLINES[w].push(sl[k]); }
+                    // masuk = total BPB (belum dikurangi retur), retur ditampilkan terpisah
+                    sl[k].po += Number(r.qty_pl) || 0; sl[k].scan += Number(r.qty_scan) || 0;
+                    sl[k].masuk += Number(r.qty_in) || 0; sl[k].retur += Number(r.qty_retur) || 0;
                     // Data lama bisa sudah masuk > sudah discan (sisa minus): angka tetap ditampilkan, baris dianggap habis
-                    sl[k].bal = sl[k].scan - sl[k].masuk;
+                    sl[k].bal = sl[k].scan - (sl[k].masuk - sl[k].retur);
                 }
             }
             const wsCode = w => WS[w]?.code || w; // kode WS untuk ditampilkan
@@ -947,18 +949,18 @@
                         const rows = (SCANLINES[w] || []).filter(r => r.color === color && match({pono: r.pono, ws: wsCode(w), style: d.style, color: r.color, size: r.size}));
                         if (!rows.length) return;
                         const sisa = rows.reduce((a, r) => a + Math.max(0, r.bal), 0); // sisa minus (data lama) tidak mengurangi
-                        body += `<tr class="grp"><td colspan="9"><b>${esc(wsCode(w))}</b><span class="meta">${d.style} · ${color} · bisa masuk ${fmt(sisa)} pcs</span></td>
+                        body += `<tr class="grp"><td colspan="10"><b>${esc(wsCode(w))}</b><span class="meta">${d.style} · ${color} · bisa masuk ${fmt(sisa)} pcs</span></td>
                             <td class="r">${sisa ? `<button type="button" class="pbj-btn-sm" data-fill="${w}|${color}">Isi = Sisa</button>` : ""}</td></tr>`;
                         body += rows.map(r => {
                             const v = state.qty[r.id] ?? "";
                             return `<tr><td>${esc(r.pono)}</td><td>${esc(wsCode(w))}</td><td class="hm">${esc(d.style)}</td><td>${r.color}</td><td><b style="font-weight:600">${r.size}</b></td>
-                                <td class="r">${fmt(r.po)}</td><td class="r">${fmt(r.scan)}</td><td class="r">${fmt(r.masuk)}</td>
+                                <td class="r">${fmt(r.po)}</td><td class="r">${fmt(r.scan)}</td><td class="r">${fmt(r.masuk)}</td><td class="r">${fmt(r.retur)}</td>
                                 <td class="r"><b style="font-weight:600;color:${r.bal > 0 ? 'var(--green-dk)' : 'var(--muted)'}">${fmt(r.bal)}</b></td>
                                 <td class="r"><input class="qin${v ? ' has' : ''}${v > r.bal ? ' over' : ''}" type="number" min="0" max="${Math.max(0, r.bal)}" data-q="${r.id}" data-bal="${Math.max(0, r.bal)}" value="${v}" ${r.bal > 0 ? "" : "disabled placeholder='Habis'"}></td></tr>`;
                         }).join("");
                     });
                 }
-                if (!body) body = `<tr><td colspan="10" style="color:var(--muted)">Tidak ada baris yang cocok</td></tr>`;
+                if (!body) body = `<tr><td colspan="11" style="color:var(--muted)">Tidak ada baris yang cocok</td></tr>`;
                 const all = state.ws.flatMap(w => SCANLINES[w] || []), t = totals();
                 det.innerHTML = `
                     <div class="tb">
@@ -968,10 +970,10 @@
                         <button type="button" class="pbj-btn-sm" id="clrAll">Kosongkan qty</button>
                     </div>
                     <div class="tbl-wrap"><table>
-                        <thead><tr><th>PO</th><th>WS</th><th class="hm">Style</th><th>Color</th><th>Size</th><th class="r">Qty PO</th><th class="r">Sudah Discan</th><th class="r">Sudah Masuk</th><th class="r" title="Sudah discan − sudah masuk">Sisa Bisa Masuk</th><th class="r">Qty BPB</th></tr></thead>
+                        <thead><tr><th>PO</th><th>WS</th><th class="hm">Style</th><th>Color</th><th>Size</th><th class="r">Qty PO</th><th class="r">Sudah Discan</th><th class="r">Sudah Masuk</th><th class="r">Retur</th><th class="r" title="Sudah discan − (sudah masuk − retur)">Sisa Bisa Masuk</th><th class="r">Qty BPB</th></tr></thead>
                         <tbody>${body}</tbody>
                         <tfoot><tr><td colspan="5" id="ftL">${t.over ? `<span style="color:var(--err)">${t.over} baris melebihi sisa</span>` : "Total"}</td>
-                            <td class="r">${fmt(all.reduce((a, r) => a + r.po, 0))}</td><td class="r">${fmt(all.reduce((a, r) => a + r.scan, 0))}</td><td class="r">${fmt(all.reduce((a, r) => a + r.masuk, 0))}</td><td class="r">${fmt(all.reduce((a, r) => a + r.bal, 0))}</td><td class="r" id="ftQ">${fmt(t.q)}</td></tr></tfoot>
+                            <td class="r">${fmt(all.reduce((a, r) => a + r.po, 0))}</td><td class="r">${fmt(all.reduce((a, r) => a + r.scan, 0))}</td><td class="r">${fmt(all.reduce((a, r) => a + r.masuk, 0))}</td><td class="r">${fmt(all.reduce((a, r) => a + r.retur, 0))}</td><td class="r">${fmt(all.reduce((a, r) => a + r.bal, 0))}</td><td class="r" id="ftQ">${fmt(t.q)}</td></tr></tfoot>
                     </table></div>`;
                 bindSearch();
                 $("#fillAll").onclick = () => { all.forEach(r => { if (r.bal > 0) state.qty[r.id] = r.bal; }); renderDetail(); update(); };
