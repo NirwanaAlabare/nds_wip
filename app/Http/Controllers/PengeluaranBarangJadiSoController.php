@@ -16,7 +16,7 @@ class PengeluaranBarangJadiSoController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            return response()->json(['data' => $this->getList($request->dateFrom, $request->dateTo)]);
+            return response()->json(['data' => $this->getListBppb($request->dateFrom, $request->dateTo)]);
         }
 
         return view(
@@ -69,6 +69,151 @@ class PengeluaranBarangJadiSoController extends Controller
         return response()->download($tmpFile, "Laporan Pengeluaran Barang Jadi SO {$from} sampai {$to}.xlsx")->deleteFileAfterSend(true);
     }
 
+    // Cetak Surat Jalan per BPPB, sama dengan ERP cetaksj_fg.php?mode=Out (list mod=32z)
+    public function export_pdf(Request $request)
+    {
+        $bppbno = (string) $request->bppbno;
+        $sb = DB::connection('mysql_sb');
+
+        $company = $sb->selectOne("select * from mastercompany where company != '' limit 1");
+
+        // Header BPPB (SJ/Inv, Tgl BPPB, Dok BC, notes)
+        $head = $sb->selectOne("
+            select a.invno, a.bppbdate, a.jenis_dok, a.bcno, a.bcdate, a.remark, a.bpbno_ro
+            from bppb a
+            where a.bppbno = ?
+            limit 1
+        ", [$bppbno]);
+        abort_if(! $head, 404, 'BPPB tidak ditemukan');
+
+        // BPPB retur (akhiran R): tampilkan juga BC In dari bpb asalnya
+        $bcIn = null;
+        if (substr($bppbno, -1) == 'R') {
+            $bcIn = $sb->selectOne("select jenis_dok, bcno, bcdate from bpb where bpbno = ? limit 1", [$head->bpbno_ro]);
+        }
+
+        // No transaksi, sent to, pembuat & yang konfirmasi
+        $trans = $sb->selectOne("
+            select if(a.bppbno_int <> '', a.bppbno_int, a.bppbno) as trans_no, a.bppbdate as trans_date, a.dateinput,
+                s.supplier, s.alamat, s.alamat2, a.username, a.confirm_by, a.confirm_date
+            from bppb a
+            inner join mastersupplier s on a.id_supplier = s.id_supplier
+            where a.bppbno = ?
+            limit 1
+        ", [$bppbno]);
+
+        // Detail FG: WS, Style, Nama Barang, PO (buyerno), Dest, Color, Size, Jumlah, Satuan, No. SO
+        $rows = $sb->select("
+            select ac.kpno as ws,
+                ifnull(ac.styleno, s.styleno) as styleno,
+                concat(s.goods_code, ' - ', s.itemname) as nama_barang,
+                ifnull(so.buyerno, s.buyerno) as po,
+                ifnull(sod.dest, '-') as dest,
+                ifnull(sod.color, s.color) as color,
+                ifnull(sod.size, s.size) as size,
+                a.qty,
+                a.unit,
+                so.so_no
+            from bppb a
+            inner join masterstyle s on a.id_item = s.id_item
+            left join so_det sod on sod.id = a.id_so_det
+            left join so on so.id = sod.id_so
+            left join act_costing ac on so.id_cost = ac.id
+            where a.bppbno = ?
+            order by a.id
+        ", [$bppbno]);
+
+        $tgl = fn ($d) => ($d && $d != '0000-00-00') ? date('d M Y', strtotime($d)) : '';
+        $remark = trim((string) $head->remark);
+        $data = [
+            'company' => $company,
+            'head' => $head,
+            'bcIn' => $bcIn,
+            'trans' => $trans,
+            'tgl' => $tgl,
+            'notes' => in_array($remark, ['', '*', '-']) ? '' : $remark,
+            'qr' => base64_encode(\SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(140)->margin(1)->errorCorrection('L')
+                ->generate($trans->trans_no ?? $bppbno)),
+        ];
+
+        $total = collect($rows)->sum('qty');
+
+        $build = function ($pindah) use ($data, $rows, $total, &$sendiri) {
+            $mpdf = new \Mpdf\Mpdf([
+                'tempDir' => storage_path('app/mpdf'),
+                'format' => 'A4',
+                'orientation' => 'P',
+                'default_font_size' => 9,
+                'default_font' => 'dejavusanscondensed',
+                'margin_left' => 5,
+                'margin_right' => 5,
+                'margin_top' => 10,
+                'setAutoTopMargin' => 'stretch', 
+                'autoMarginPadding' => 4,
+                'margin_bottom' => 5,
+                'margin_header' => 5,
+                'margin_footer' => 1,
+            ]);
+            $mpdf->SetTitle('Laporan');
+            $mpdf->SetHTMLHeader(view('finish_good.pdf.pengeluaran_barang_jadi_so_header', $data)->render());
+
+            $view = 'finish_good.pdf.pengeluaran_barang_jadi_so_pdf';
+            $awal = array_slice($rows, 0, count($rows) - $pindah);
+            $mpdf->WriteHTML(view($view, array_merge($data, ['part' => 'table', 'rows' => $awal, 'start' => 0, 'showTotal' => $pindah == 0, 'total' => $total]))->render());
+            if ($pindah > 0) {
+                $mpdf->AddPage();
+                $mpdf->WriteHTML(view($view, array_merge($data, ['part' => 'table', 'rows' => array_slice($rows, -$pindah), 'start' => count($awal), 'showTotal' => true, 'total' => $total]))->render());
+            }
+            $halTabel = $mpdf->page;
+            $mpdf->WriteHTML(view($view, array_merge($data, ['part' => 'sign']))->render());
+            $sendiri = $mpdf->page > $halTabel; // tanda tangan terlempar sendirian ke halaman baru
+
+            return $mpdf;
+        };
+
+        $mpdf = $build(0);
+        if ($sendiri && count($rows) > 1) {
+            // Jangan ada halaman yang isinya cuma tanda tangan: 3 baris terakhir ikut pindah ke halaman terakhir
+            $mpdf = $build(min(3, count($rows) - 1));
+        }
+
+        return response($mpdf->Output('', 'S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . preg_replace('/[^A-Za-z0-9]/', '_', $trans->trans_no ?? $bppbno) . '.pdf"',
+        ]);
+    }
+
+    // List index: 1 baris per BPPB, qty dijumlah; PO & WS digabung (style/color/size per item tidak ditampilkan).
+    // Dikelompokkan dari getList supaya PO (fg_fg_out) tetap sama dengan export.
+    private function getListBppb($from, $to)
+    {
+        $gab = fn ($items, $f) => $items->pluck($f)->filter(fn ($v) => $v !== null && $v !== '' && $v !== '-')
+            ->flatMap(fn ($v) => explode(', ', $v))->unique()->sort()->implode(', ') ?: '-';
+
+        return collect($this->getList($from, $to))
+            ->groupBy('bppbno')
+            ->map(function ($items) use ($gab) {
+                $r = clone $items->first();
+                unset($r->styleno, $r->color, $r->size);
+                $r->po = $gab($items, 'po');
+                $r->ws = $gab($items, 'ws');
+                $r->qty = $items->sum('qty');
+                $r->dateinput = $items->max('dateinput');
+                if ($r->cancel == 'Y') {
+                    $r->status = 'Cancelled';
+                } elseif ($r->confirm == 'Y') {
+                    $r->status = trim("{$r->confirm_by} {$r->confirm_date}"); 
+                } else {
+                    $r->status = '-';
+                }
+                $r->can_print = $r->cancel != 'Y' && ($r->out_to == 'INTERNAL' || $r->confirm == 'Y');
+
+                return $r;
+            })
+            ->values()
+            ->all();
+    }
+
     // bppb SJ-FG per tanggal. PO dari fg_fg_out (no_sb = bppbno_int, atau bppbno kalau bppbno_int kosong; sama dengan store).
     // PO diambil terpisah lewat koneksi laravel_nds dengan no_sb sebagai parameter (bukan subquery antar database,
     // yang membuat index no_sb tidak terpakai -> full scan fg_fg_out per baris), lalu dipasangkan di PHP.
@@ -96,7 +241,12 @@ class PengeluaranBarangJadiSoController extends Controller
                 a.unit,
                 a.grade,
                 a.username,
-                a.dateinput
+                a.dateinput,
+                a.confirm,
+                a.confirm_by,
+                a.confirm_date,
+                a.cancel,
+                if(s.area = 'F' or s.area = 'LINE', 'INTERNAL', 'EXTERNAL') as out_to
             from bppb a
             left join mastersupplier s on s.id_supplier = a.id_supplier
             left join mastersupplier b on b.id_supplier = a.id_buyer
