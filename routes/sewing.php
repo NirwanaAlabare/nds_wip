@@ -222,6 +222,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/undo-output-submit', 'undoOutputSubmit')->name("undo-output-submit");
         Route::get('/restore-undo', 'restoreUndo')->name("restore-undo");
         Route::post('/restore-undo-submit', 'restoreUndoSubmit')->name("restore-undo-submit");
+        Route::post('/change-output-date-submit', 'changeOutputDateSubmit')->name("change-output-date-submit");
 
         // Undo Output List
         Route::get('/undo-output-list', 'undoOutputList')->name("undo-output-list");
