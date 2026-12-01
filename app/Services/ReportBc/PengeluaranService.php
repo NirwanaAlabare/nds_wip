@@ -609,6 +609,150 @@ class PengeluaranService
     //     return collect($result);
     // }
 
+    // Kategori tambahan "Sparepart & Mesin", "Peralatan Kantor" dan "Scrap" - padanan kategori yang sama di
+    // Laporan Pemasukan (daftar kategori mapping-nya diambil dari PemasukanService). Sumber data sama dengan
+    // Detail Pengeluaran signalbit (mod 711 Detail_Out): Item General = bppb SJ-N (GEN) dipilah per kategori
+    // mapping, Scrap = bppb SCR. Barang-barang ini tidak punya id content, jadi kode barangnya = id_item masteritem.
+    private const SYARAT_GEN = "MID(a.bppbno, 4, 1) = 'N'";
+    private const SYARAT_SCRAP = "IFNULL(a.bppbno_int, '') LIKE 'SCR%'";
+
+    // [ekspresi kolom kategori, syarat] untuk kategori tambahan yang dipilih ('all' = semuanya)
+    private function daftarKategoriTambahan($kategori)
+    {
+        $daftar = [];
+        if (in_array($kategori, ['all', 'sparepart_mesin'])) {
+            $mesin = "'" . implode("', '", PemasukanService::KATEGORI_MESIN) . "'";
+            $daftar[] = [
+                "IF(m.description = '" . PemasukanService::KATEGORI_SPAREPART . "', 'SPAREPART', 'MESIN')",
+                self::SYARAT_GEN . " AND m.description IN ('" . PemasukanService::KATEGORI_SPAREPART . "', $mesin)",
+            ];
+        }
+        if (in_array($kategori, ['all', 'peralatan_kantor'])) {
+            $daftar[] = [
+                "'PERALATAN KANTOR'",
+                self::SYARAT_GEN . " AND m.description = '" . PemasukanService::KATEGORI_PERALATAN_KANTOR . "'",
+            ];
+        }
+        if (in_array($kategori, ['all', 'scrap'])) {
+            $daftar[] = ["'SCRAP'", self::SYARAT_SCRAP];
+        }
+
+        return $daftar;
+    }
+
+    // Barang kategori tambahan dulu ikut terbawa query Bahan Penolong yang memakai LEFT JOIN id content
+    // (Rekap, BC 2.5, BC 4.1). Syarat ini mengeluarkannya dari sana supaya tidak terhitung dua kali.
+    // Dipakai pada query dengan alias bppb = a dan masteritem = s.
+    private function syaratBukanKategoriTambahan()
+    {
+        $deskripsi = array_merge(
+            [PemasukanService::KATEGORI_SPAREPART],
+            PemasukanService::KATEGORI_MESIN,
+            [PemasukanService::KATEGORI_PERALATAN_KANTOR]
+        );
+        $deskripsi = "'" . implode("', '", $deskripsi) . "'";
+
+        return "NOT (" . self::SYARAT_SCRAP . "
+                    OR (" . self::SYARAT_GEN . "
+                        AND IFNULL((SELECT mc.description FROM mapping_category mc WHERE mc.n_id = s.n_code_category), '') IN ($deskripsi)))";
+    }
+
+    /**
+     * Query kategori tambahan. Kolom & urutannya sama dengan query lain di UNION Rekap.
+     * $syaratDok    : filter jenis dokumen, mis. "AND a.jenis_dok = 'BC 3.0'"
+     * $jenisDokExpr : ekspresi kolom jenis dokumen (BC 4.1 dipecah SEWA / SUBKON / LOKAL)
+     */
+    private function queryKategoriTambahan($kategori, $fromDate, $toDate, $syaratDok, $jenisDokExpr = 'a.jenis_dok')
+    {
+        $queries = [];
+        foreach ($this->daftarKategoriTambahan($kategori) as [$label, $syarat]) {
+            $queries[] = "
+                SELECT
+                    '' as kode_kantor,
+                    MAX($jenisDokExpr) as jenis_dokumen,
+                    NULL as ws,
+                    MAX($label) as kategori_barang,
+                    MAX(LPAD(a.bcno, 6, '0')) as nomor_daftar,
+                    MIN(a.bcdate) as tanggal_daftar,
+                    MAX(d.supplier) as nama_pengirim,
+                    IF(a.bppbno_int != '', a.bppbno_int, a.bppbno) as nomor_bpb,
+                    MIN(a.bppbdate) as tanggal_bpb,
+                    s.id_item as id_item,
+                    MAX(s.itemdesc) as uraian_barang,
+                    a.unit as jenis_satuan,
+                    SUM(IFNULL(a.qty, 0)) as jumlah_satuan,
+                    GROUP_CONCAT(DISTINCT IFNULL(NULLIF(TRIM(a.curr), ''), a.curr)) as kode_valuta,
+                    SUM(ROUND(IFNULL(a.price, 0) * IFNULL(a.qty, 0), 2)) as nilai_barang
+                FROM bppb a
+                INNER JOIN masteritem s ON a.id_item = s.id_item
+                INNER JOIN mastersupplier d ON a.id_supplier = d.id_supplier
+                LEFT JOIN mapping_category m ON s.n_code_category = m.n_id
+                WHERE a.cancel = 'N'
+                AND $syarat
+                AND a.bppbdate BETWEEN '$fromDate' AND '$toDate'
+                $syaratDok
+                GROUP BY IF(a.bppbno_int != '', a.bppbno_int, a.bppbno), a.unit, s.id_item
+            ";
+        }
+
+        return $queries;
+    }
+
+    // Kategori tambahan untuk laporan per jenis BC: kolomnya mengikuti hasil method getDataBc* lainnya.
+    private function dataKategoriTambahan($kategori, $fromDate, $toDate, $syaratDok, $jenisDokExpr = 'a.jenis_dok')
+    {
+        $queries = $this->queryKategoriTambahan($kategori, $fromDate, $toDate, $syaratDok, $jenisDokExpr);
+        if (empty($queries)) {
+            return collect();
+        }
+
+        $unionSql = implode("\n UNION ALL \n", $queries);
+
+        return collect(DB::connection('mysql_sb')->select("
+            WITH mr AS (
+                SELECT tanggal, curr, rate
+                FROM masterrate
+                WHERE TRIM(UPPER(v_codecurr)) = 'PAJAK'
+                GROUP BY tanggal, curr
+            )
+            SELECT
+                a.kode_kantor,
+                a.jenis_dokumen,
+                a.kategori_barang as matclass,
+                a.kategori_barang,
+                a.ws,
+                NULL as no_ws,
+                a.nomor_daftar as bcno,
+                a.nomor_daftar,
+                a.tanggal_daftar as bcdate,
+                a.tanggal_daftar,
+                a.nama_pengirim as supplier,
+                a.nama_pengirim,
+                a.nomor_bpb as trans_no,
+                a.nomor_bpb,
+                a.tanggal_bpb,
+                a.id_item,
+                a.id_item as kode_brg,
+                a.uraian_barang as itemdesc,
+                a.uraian_barang,
+                a.jenis_satuan as unit,
+                a.jenis_satuan,
+                a.jumlah_satuan as qty,
+                a.jumlah_satuan,
+                a.kode_valuta as curr,
+                a.kode_valuta,
+                a.nilai_barang,
+                COALESCE(mr.rate, 1) as rate,
+                COALESCE(mr.rate, 1) as kurs,
+                (a.nilai_barang * COALESCE(mr.rate, 1)) as nilai_barang_idr
+            FROM (
+                $unionSql
+            ) a
+            LEFT JOIN mr ON mr.tanggal = a.tanggal_daftar AND mr.curr = a.kode_valuta
+            ORDER BY a.tanggal_daftar ASC, a.nomor_daftar ASC, a.nomor_bpb ASC
+        "));
+    }
+
     public function getDataRekap($fromDate, $toDate, $filterBy, $jenis, $kategoriBarang)
     {
         $kategori = strtolower(trim($kategoriBarang));
@@ -772,6 +916,9 @@ class PengeluaranService
                     LEFT JOIN so ON tmpjod.id_so = so.id
                     LEFT JOIN act_costing ac ON so.id_cost = ac.id
                     WHERE LEFT(a.no_bppb, 2) = 'GK'
+                    -- Retur fabric (GK/RO) tanpa dokumen pabean (INHOUSE) tidak masuk laporan pengeluaran;
+                    -- GK/RO yang memakai BC (4.1, 2.7, dll) tetap tampil.
+                    AND NOT (a.no_bppb LIKE 'GK/RO/%' AND IFNULL(a.dok_bc, '') = 'INHOUSE')
                     AND b.status != 'N'
                     AND a.status != 'cancel'
                     AND a.tgl_bppb BETWEEN '$fromDate' AND '$toDate'
@@ -846,6 +993,7 @@ class PengeluaranService
                     AND a.bppbno_int NOT LIKE 'OFC%'
                     AND a.bppbno_int NOT LIKE 'GK%'
                     AND a.bppbno_int NOT LIKE 'WIP%'
+                    AND " . $this->syaratBukanKategoriTambahan() . "
                     AND a.cancel = 'N'
                     AND a.bppbdate BETWEEN '$fromDate' AND '$toDate'
                     {$whereMatclass}
@@ -854,6 +1002,11 @@ class PengeluaranService
                 GROUP BY a.trans_no, a.unit, a.id_contents
             ";
         }
+
+        // Sparepart & Mesin, Peralatan Kantor, Scrap (jenis dokumen sama dengan Barang Jadi di atas)
+        $queries = array_merge($queries, $this->queryKategoriTambahan($kategori, $fromDate, $toDate, "
+                AND a.jenis_dok IN ('BC 3.0', 'BC 2.6.1', 'BC 2.6.2', 'BC 2.7', 'BC 3.3', 'BC 4.1', 'INHOUSE', 'BC 2.5')
+                AND (a.jenis_dok != 'BC 2.7' OR a.tujuan NOT IN ('DIKEMBALIKAN', 'DISUBKONTRAKKAN'))"));
 
         if (empty($queries)) {
             return collect([]);
@@ -1107,6 +1260,9 @@ class PengeluaranService
             $result = $result->concat($detailRows);
         }
 
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
+        $result = $result->concat($this->dataKategoriTambahan($kategori, $fromDate, $toDate, "AND a.jenis_dok = 'BC 3.3'"));
+
         return $result;
     }
 
@@ -1321,6 +1477,9 @@ class PengeluaranService
             $result = $result->concat($detailRows);
         }
 
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
+        $result = $result->concat($this->dataKategoriTambahan($kategori, $fromDate, $toDate, "AND a.jenis_dok = 'BC 3.0'"));
+
         return $result;
     }
 
@@ -1500,6 +1659,9 @@ class PengeluaranService
 
             $result = $result->concat($bahanBaku);
         }
+
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
+        $result = $result->concat($this->dataKategoriTambahan($kategori, $fromDate, $toDate, "AND a.jenis_dok = 'BC 2.6.1'"));
 
         return $result;
     }
@@ -1681,6 +1843,9 @@ class PengeluaranService
             $result = $result->concat($bahanBaku);
         }
 
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
+        $result = $result->concat($this->dataKategoriTambahan($kategori, $fromDate, $toDate, "AND a.jenis_dok = 'BC 2.6.2'"));
+
         return $result;
     }
 
@@ -1860,6 +2025,9 @@ class PengeluaranService
             $result = $result->concat($bahanBaku);
         }
 
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
+        $result = $result->concat($this->dataKategoriTambahan($kategori, $fromDate, $toDate, "AND a.jenis_dok = 'BC 2.7' AND a.tujuan NOT IN ('DIKEMBALIKAN', 'DISUBKONTRAKKAN')"));
+
         return $result;
     }
 
@@ -1899,8 +2067,11 @@ class PengeluaranService
 
         $kategori = strtolower($kategoriBarang);
 
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
+        $tambahan = $this->dataKategoriTambahan($kategori, $fromDate, $toDate, "AND a.jenis_dok = 'BC 2.5'");
+
         if (!in_array($kategori, ['all', 'fabric', 'accesories'])) {
-            return collect();
+            return $tambahan;
         }
 
         $queryScrap = $mysql_sb->table('bppb as a')
@@ -1914,6 +2085,7 @@ class PengeluaranService
             ->join('mastersupplier as d', 'a.id_supplier', '=', 'd.id_supplier')
             ->where($baseFilter)
             ->whereRaw("a.bppbno_int NOT LIKE 'FG%'")
+            ->whereRaw($this->syaratBukanKategoriTambahan())
             ->whereBetween($dateField, [$fromDate, $toDate]);
 
         if ($kategori !== 'all') {
@@ -1975,7 +2147,8 @@ class PengeluaranService
             ->groupBy('a.id_contents', 'a.trans_no')
             ->orderBy('a.bcdate', 'ASC')
             ->orderBy('a.bcno', 'ASC')
-            ->get();
+            ->get()
+            ->concat($tambahan);
     }
 
     public function getDataBc41($fromDate, $toDate, $filterBy, $jenis, $kategoriBarang)
@@ -2040,7 +2213,8 @@ class PengeluaranService
                 ->join('mastersupplier as d', 'a.id_supplier', '=', 'd.id_supplier')
                 ->where($baseFilter)
                 ->whereBetween($dateField, [$fromDate, $toDate])
-                ->whereRaw("a.bppbno_int NOT LIKE 'FG%'");
+                ->whereRaw("a.bppbno_int NOT LIKE 'FG%'")
+                ->whereRaw($this->syaratBukanKategoriTambahan());
 
             if ($kategori !== 'all') {
                 $searchTerm = '%' . $kategori . '%';
@@ -2162,6 +2336,9 @@ class PengeluaranService
 
             $result = $result->concat($barangJadiDetail);
         }
+
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
+        $result = $result->concat($this->dataKategoriTambahan($kategori, $fromDate, $toDate, "AND a.jenis_dok = 'BC 4.1'", $jenisDokExpr));
 
         return $result;
     }

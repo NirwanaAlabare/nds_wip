@@ -18,13 +18,15 @@ class PemasukanService
     // Kategori "Sparepart & Mesin" = Item General (bpb GEN) dengan kategori mapping berikut,
     // sama seperti Detail Pemasukan "Item General" di signalbit. Kolom kategori di laporan:
     // spareparts -> SPAREPART, aset mesin & sewa mesin -> MESIN
-    private const KATEGORI_SPAREPART = 'PERSEDIAAN SPAREPARTS - FACTORY SUPPLIES';
-    private const KATEGORI_MESIN = ['ASET TETAP - MESIN', 'SEWA MESIN'];
+    public const KATEGORI_SPAREPART = 'PERSEDIAAN SPAREPARTS - FACTORY SUPPLIES';
+    public const KATEGORI_MESIN = ['ASET TETAP - MESIN', 'SEWA MESIN'];
+    // Kategori "Peralatan Kantor" = Item General (bpb GEN) dengan kategori mapping berikut -> PERALATAN KANTOR
+    public const KATEGORI_PERALATAN_KANTOR = 'ASET TETAP - PERALATAN IT';
 
     /**
-     * Query pemasukan untuk kategori barang "Sparepart & Mesin" dan "Scrap" (ikut juga di "Semua Kategori").
-     * Sumber data sama dengan Detail Pemasukan signalbit: Sparepart & Mesin = bpb GEN dengan kategori di atas,
-     * Scrap = bpb SCR. Barang-barang ini tidak punya id content, jadi kode barangnya = id_item masteritem.
+     * Query pemasukan untuk kategori barang "Sparepart & Mesin", "Peralatan Kantor" dan "Scrap" (ikut juga di
+     * "Semua Kategori"). Sumber data sama dengan Detail Pemasukan signalbit: Sparepart & Mesin dan Peralatan
+     * Kantor = bpb GEN dengan kategori di atas, Scrap = bpb SCR. Barang-barang ini tidak punya id content, jadi kode barangnya = id_item masteritem.
      *
      * $syaratDok : filter tambahan per jenis BC, mis. "AND a.jenis_dok = 'BC 4.0'" (kosong = rekap semua)
      * $currDulu  : urutan kolom harus sama dengan query lain di UNION yang sama - rekap memakai
@@ -39,6 +41,12 @@ class PemasukanService
             $daftar[] = [
                 "IF(m.description = '" . self::KATEGORI_SPAREPART . "', 'SPAREPART', 'MESIN')",
                 "a.bpbno_int LIKE '%GEN%' AND m.description IN ('" . self::KATEGORI_SPAREPART . "', $mesin)",
+            ];
+        }
+        if (in_array($kategori, ['all', 'peralatan_kantor'])) {
+            $daftar[] = [
+                "'PERALATAN KANTOR'",
+                "a.bpbno_int LIKE '%GEN%' AND m.description = '" . self::KATEGORI_PERALATAN_KANTOR . "'",
             ];
         }
         if (in_array($kategori, ['all', 'scrap'])) {
@@ -565,7 +573,7 @@ class PemasukanService
             ";
         }
 
-        // Sparepart & Mesin, Scrap
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
         $queries = array_merge($queries, $this->queryKategoriTambahan($kategori, $fromDate, $toDate));
 
         if (empty($queries)) {
@@ -772,7 +780,7 @@ class PemasukanService
             ";
         }
 
-        // Sparepart & Mesin, Scrap
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
         $queries = array_merge($queries, $this->queryKategoriTambahan($kategori, $fromDate, $toDate,
             "AND a.jenis_dok = 'BC 2.3' AND a.invno NOT LIKE '%PJT%' AND a.invno NOT LIKE '%PIB%' AND a.invno NOT LIKE '%PIBK%'", true));
 
@@ -977,7 +985,7 @@ class PemasukanService
             ";
         }
 
-        // Sparepart & Mesin, Scrap
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
         $queries = array_merge($queries, $this->queryKategoriTambahan($kategori, $fromDate, $toDate,
             "AND a.jenis_dok = 'BC 2.6.2'", true));
 
@@ -1182,7 +1190,7 @@ class PemasukanService
             ";
         }
 
-        // Sparepart & Mesin, Scrap
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
         $queries = array_merge($queries, $this->queryKategoriTambahan($kategori, $fromDate, $toDate,
             "AND a.jenis_dok = 'BC 4.0'", true));
 
@@ -1387,7 +1395,7 @@ class PemasukanService
             ";
         }
 
-        // Sparepart & Mesin, Scrap
+        // Sparepart & Mesin, Peralatan Kantor, Scrap
         $queries = array_merge($queries, $this->queryKategoriTambahan($kategori, $fromDate, $toDate,
             "AND a.jenis_dok = 'BC 2.7'", true));
 
