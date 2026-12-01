@@ -24,7 +24,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Modify Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('modify-output') }}" class="home-item">
+                    <a type="button" onclick="chooseModify('Modify Output', '{{ route('modify-output') }}', '{{ route('undo-output') }}')" class="home-item">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-shirt"></i> Modify Output</h5>
@@ -33,7 +33,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('modify-defect-in-out') }}" class="home-item">
+                    <a type="button" onclick="chooseModify('Modify Defect In Out', '{{ route('modify-defect-in-out') }}', '{{ route('undo-defect-in-out') }}')" class="home-item">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-rotate"></i> Modify Defect In Out</h5>
@@ -42,7 +42,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('modify-reject-in-out') }}" class="home-item">
+                    <a type="button" onclick="chooseModify('Modify Reject In Out', '{{ route('modify-reject-in-out') }}', '{{ route('undo-reject') }}')" class="home-item">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-ban"></i> Modify Reject In Out</h5>
@@ -73,36 +73,6 @@
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-edit"></i> Inject Mutasi Sewing</h5>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-md-12">
-                    <h5 class="text-sb-secondary fw-bold mt-3">Undo Data</h5>
-                </div>
-                <div class="col-md-4">
-                    <a href="{{ route('undo-output') }}" class="home-item">
-                        <div class="card">
-                            <div class="card-body">
-                                <h5 class="text-sb mb-0"><i class="fa-solid fa-arrows-rotate"></i> Undo Output</h5>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-md-4">
-                    <a href="{{ route('undo-defect-in-out') }}" class="home-item">
-                        <div class="card">
-                            <div class="card-body">
-                                <h5 class="text-sb mb-0"><i class="fa-solid fa-rotate"></i> Undo Defect In Out</h5>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-md-4">
-                    <a href="{{ route('undo-reject') }}" class="home-item">
-                        <div class="card">
-                            <div class="card-body">
-                                <h5 class="text-sb mb-0"><i class="fa-solid fa-rotate"></i> Undo QC Reject</h5>
                             </div>
                         </div>
                     </a>
@@ -298,9 +268,14 @@
         });
 
         function chooseModifySecondary() {
+            chooseModify('Modify Secondary', "{{ route('modify-secondary-in-out') }}", "{{ route('modify-secondary-type') }}");
+        }
+
+        // Pilih Manual (tanpa QR) / QR (kode numbering)
+        function chooseModify(title, manualUrl, qrUrl) {
             Swal.fire({
-                title: 'Modify Secondary',
-                html: 'Pilih jenis modify secondary :<br><small><b>Manual</b> : data tanpa QR (kode numbering)<br><b>QR</b> : data berdasarkan kode numbering</small>',
+                title: title,
+                html: 'Pilih jenis modify :<br><small><b>Manual</b> : data tanpa QR (kode numbering)<br><b>QR</b> : data berdasarkan kode numbering</small>',
                 icon: 'question',
                 showDenyButton: true,
                 showCancelButton: true,
@@ -311,9 +286,9 @@
                 cancelButtonText: 'Batal',
             }).then((result) => {
                 if (result.isConfirmed) {
-                    window.location.href = "{{ route('modify-secondary-in-out') }}";
+                    window.location.href = manualUrl;
                 } else if (result.isDenied) {
-                    window.location.href = "{{ route('modify-secondary-type') }}";
+                    window.location.href = qrUrl;
                 }
             });
         }

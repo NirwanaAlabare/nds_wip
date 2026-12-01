@@ -3199,6 +3199,107 @@ class SewingToolsController extends Controller
         }
     }
 
+    public function changeOutputDateSubmit(Request $request) {
+        $request->validate([
+            'kode_numbering' => 'required',
+            'department' => 'required|in:qc,packing,packing_po',
+            'tanggal' => 'required|date_format:Y-m-d',
+        ]);
+
+        $kodeNumberingList = collect(preg_split('/\r\n|\r|\n/', $request->kode_numbering))
+            ->map(function ($item) { return trim($item); })
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($kodeNumberingList->isEmpty()) {
+            return ["status" => 400, "message" => "Kode numbering tidak boleh kosong."];
+        }
+
+        $department = ($request->department == "packing_po" ? "_packing_po" : ($request->department == "packing" ? "_packing" : ""));
+        $newDate = $request->tanggal;
+
+        if (checkClosingDate($newDate)) {
+            return ["status" => 400, "message" => "Tanggal tujuan ".$newDate." sudah masuk periode closing.", "additional" => "Closing"];
+        }
+
+        $connection = DB::connection("mysql_sb");
+
+        // Kumpulkan data per table : [table => [rows, kolom tanggal]]
+        // packing_po hanya punya output_rfts_packing_po (reject juga disimpan di sana)
+        $dateColumns = ["created_at", "updated_at"];
+        $dateReworkColumns = ["created_at", "updated_at", "reworked_at"];
+
+        $targets = [];
+        $targets["output_rfts".$department] = [$connection->table("output_rfts".$department)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateColumns];
+
+        if ($department != "_packing_po") {
+            $targets["output_defects".$department] = [$connection->table("output_defects".$department)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateColumns];
+            $targets["output_rejects".$department] = [$connection->table("output_rejects".$department)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateColumns];
+
+            $defectIds = $targets["output_defects".$department][0]->pluck("id");
+            $targets["output_reworks".$department] = [
+                $defectIds->isNotEmpty() ? $connection->table("output_reworks".$department)->whereIn("defect_id", $defectIds)->get() : collect(),
+                $dateColumns
+            ];
+
+            // Defect In Out & QC Reject (Reject In), output_type : qc / packing (finishing)
+            $outputType = $department == "_packing" ? "packing" : "qc";
+
+            $targets["output_defect_in_out"] = [$connection->table("output_defect_in_out")->where("output_type", $outputType)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateReworkColumns];
+            $targets["output_reject_in"] = [$connection->table("output_reject_in")->where("output_type", $outputType)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateReworkColumns];
+        }
+
+        $totalRows = collect($targets)->sum(function ($target) { return $target[0]->count(); });
+        if ($totalRows < 1) {
+            return ["status" => 400, "message" => "Data output tidak ditemukan."];
+        }
+
+        // Check Closing tanggal asal
+        foreach ($targets as $target) {
+            [$rows, $columns] = $target;
+
+            foreach ($rows as $row) {
+                foreach ($columns as $column) {
+                    if (isset($row->$column) && checkClosingDate($row->$column)) {
+                        return ["status" => 400, "message" => "Data tidak dapat diubah karena tanggal asal sudah masuk periode closing.", "additional" => "Closing"];
+                    }
+                }
+            }
+        }
+
+        $labels = [
+            "output_rfts" => "RFT",
+            "output_defects" => "DEFECT",
+            "output_rejects" => "REJECT",
+            "output_reworks" => "REWORK",
+            "output_defect_in_out" => "DEFECT IN OUT",
+            "output_reject_in" => "QC REJECT",
+        ];
+
+        $result = [];
+        $connection->transaction(function () use ($targets, $newDate, $department, $request, $labels, &$result) {
+            foreach ($targets as $table => $target) {
+                [$rows, $columns] = $target;
+
+                if ($rows->isEmpty()) {
+                    continue;
+                }
+
+                // Ubah tanggal saja, jam tetap (+ log output_modify_logs)
+                $affected = $this->shiftRowsDate($table, $rows->pluck("id")->toArray(), $newDate, "change_output_date", $request->department, $columns);
+
+                $baseTable = $department ? str_replace($department, "", $table) : $table;
+                $result[] = ($labels[$baseTable] ?? strtoupper($table))." : ".$affected." data";
+            }
+        });
+
+        return [
+            "status" => 200,
+            "message" => "Tanggal berhasil diubah ke ".$newDate."<br>".implode("<br>", $result),
+        ];
+    }
+
     public function lineMigration() {
         $lines = UserLine::select('line_id', "username")->where('Groupp', 'SEWING')->whereRaw("(Locked != 1 || Locked IS NULL)")->orderBy('line_id', 'asc')->get();
 
