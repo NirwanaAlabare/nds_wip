@@ -77,6 +77,9 @@
                     <label class="form-label">Update PO</label>
                     <select class="form-select form-select-sm select2bs4" name="edit_packing_po" id="edit_packing_po">
                     </select>
+                    <label class="form-label mt-3">Update Tanggal</label>
+                    <input type="date" class="form-control form-control-sm" name="edit_tanggal" id="edit_tanggal" min="{{ periodeClosingMinDate() }}" max="{{ date('Y-m-d') }}">
+                    <div class="form-text">Tidak boleh sebelum tanggal QC Finishing. Jam tetap. Kosongkan jika tidak diubah.</div>
                 </div>
                 <div class="card-footer border-1">
                     <button type="button" class="btn btn-primary btn-block" onclick="updatePackingPO()"><i class="fa fa-save"></i> SIMPAN</button>
@@ -189,21 +192,40 @@
         }
 
         function updatePackingPO() {
+            let editPo = $("#edit_packing_po").val();
+            let editTanggal = $("#edit_tanggal").val();
+
+            if (!$("#kode_numbering").val() || (!editPo && !editTanggal)) {
+                Swal.fire({
+                    icon: "warning",
+                    html: "Harap isi kode numbering dan PO / tanggal.",
+                });
+
+                return;
+            }
+
             Swal.fire({
                 title: 'Update Packing PO?',
-                html: '<span class="text-danger"><b>Critical</b></span> <br> Yakin akan Update Packing PO ini?',
+                html: '<span class="text-danger"><b>Critical</b></span> <br> Yakin akan Update Packing PO ini?'+(editPo ? '<br>PO ke <b>'+editPo+'</b>' : '')+(editTanggal ? '<br>Tanggal ke <b>'+editTanggal+'</b>' : ''),
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'UPDATE',
                 cancelButtonText: 'BATAL',
                 confirmButtonColor: "#082149"
             }).then((result) => {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                document.getElementById("loading").classList.remove("d-none");
+
                 $.ajax({
                     type: "PUT",
                     url: "{{ route('modify-packing-po-update') }}",
                     data: {
                         kode_numbering: $("#kode_numbering").val(),
-                        edit_packing_po: $("#edit_packing_po").val(),
+                        edit_packing_po: editPo,
+                        tanggal: editTanggal,
                     },
                     dataType: "json",
                     success: function (res) {
@@ -222,6 +244,16 @@
                         });
 
                         listTableReload();
+                    },
+                    error: function (jqXHR) {
+                        document.getElementById("loading").classList.add("d-none");
+
+                        console.error(jqXHR);
+
+                        Swal.fire({
+                            icon: "error",
+                            html: "Terjadi kesalahan.",
+                        });
                     }
                 });
             });

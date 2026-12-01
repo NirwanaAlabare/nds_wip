@@ -1033,7 +1033,7 @@ class PartController extends Controller
                 $validatedRequest = $validator->validated();
 
                 // Check Part Detail
-                $checkPartDetail = PartDetail::where("part_id", $request->id)->where('master_part_id', $request->txtpart)->first();
+                $checkPartDetail = PartDetail::where("part_id", $request->id)->where('master_part_id', $request->txtpart)->whereRaw("(status != 'inactive' OR status IS NULL)")->first();
                 if ($checkPartDetail) {
                     DB::rollBack();
 
@@ -1394,7 +1394,9 @@ class PartController extends Controller
                 $partDetail = PartDetail::where("id", $validatedRequest['edit_id'])->first();
                 if ($request->edit_master_part_id && $request->edit_master_part_id != $partDetail->master_part_id) {
                     // Check Part Detail with same master_part_id on same part_id
-                    $checkPartDetail = PartDetail::where("id", "!=", $partDetail->id)->where("part_id", $partDetail->part_id)->where("master_part_id", $request->edit_master_part_id)->count();
+                    $checkPartDetail = PartDetail::where("id", "!=", $partDetail->id)->where("part_id", $partDetail->part_id)->where("master_part_id", $request->edit_master_part_id)->whereRaw("(status != 'inactive' OR status IS NULL)")->count();
+
+                    dd($checkPartDetail);
 
                     if ($checkPartDetail > 0) {
                         $masterPart = MasterPart::where("id", $request->edit_master_part_id)->first();
@@ -1577,7 +1579,7 @@ class PartController extends Controller
             $currentPartDetail = PartDetail::where("id", $validatedRequest['edit_com_id'])->first();
             if ($currentPartDetail) {
                 // Check Part Detail with same master_part_id on same part_id
-                $checkPartDetail = PartDetail::where("id", "!=", $currentPartDetail->id)->where("part_id", $currentPartDetail->part_id)->where("master_part_id", $request->edit_com_master_part_id)->count();
+                $checkPartDetail = PartDetail::where("id", "!=", $currentPartDetail->id)->where("part_id", $currentPartDetail->part_id)->where("master_part_id", $request->edit_com_master_part_id)->whereRaw("(status != 'inactive' OR status IS NULL)")->count();
                 if ($checkPartDetail > 0) {
                     $masterPart = MasterPart::where("id", $request->edit_com_master_part_id)->first();
                     return array(

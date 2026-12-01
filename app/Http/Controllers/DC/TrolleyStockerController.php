@@ -989,7 +989,15 @@ class TrolleyStockerController extends Controller
         $lastLoadingLine = LoadingLine::select('kode')->orderBy("id", "desc")->first();
         $lastLoadingLineNumber = $lastLoadingLine ? intval(substr($lastLoadingLine->kode, -5)) + 1 : 1;
 
-        $lineData = UserLine::where("line_id", $request->line_id)->first();
+        // Jangan query jika line_id kosong: where("line_id", null) otomatis menjadi "line_id IS NULL"
+        $lineData = $request->filled("line_id") ?
+            UserLine::where("line_id", $request->line_id)->
+                where("Groupp", "SEWING")->
+                whereRaw("(Locked != 1 || Locked is NULL)")->
+                whereNotNull("line_id")->
+                whereRaw("TRIM(COALESCE(username, '')) != ''")->
+                first() :
+            null;
 
         // Get costing Data function
         function getCostingDataTrolley($data, $field) {
@@ -1019,284 +1027,302 @@ class TrolleyStockerController extends Controller
             return null;
         }
 
-        // When Loading to Line
-        if ($request->destination != "trolley") {
-            // Check Line Data
-            if (!$lineData) {
-                return array(
-                    'status' => 400,
-                    'message' => "Line tidak ditemukan. Harap tentukan Line"
-                );
-            }
+        DB::beginTransaction();
+        try {
+            // When Loading to Line
+            if ($request->destination != "trolley") {
+                // Check Line Data
+                if (!$lineData) {
+                    DB::rollBack();
 
-            foreach ($request->selectedStocker as $req) {
-                $loadingStockArr = [];
-
-                $stockerIds = explode(',', $req['stocker_ids']);
-                $stockerIdsStr = addQuotesAround(str_replace(', ', ' \n ', $req['stocker_ids']));
-
-                // Current Selected Stockers
-                $stockerData = Stocker::selectRaw("stocker_input.*, COALESCE(multi_secondary.tujuan, master_secondary.tujuan) as tujuan, dc_in_input.id dc_id, secondary_in_input.id secondary_id, secondary_inhouse_input.id secondary_inhouse_id, multi_secondary.max_urutan, multi_secondary.last_in_id as last_in_id")->
-                    leftJoin("part_detail", "part_detail.id", "=", "stocker_input.part_detail_id")->
-                    leftJoin("master_secondary", "master_secondary.id", "=", "part_detail.master_secondary_id")->
-                    leftJoin("dc_in_input", "dc_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    leftJoin("secondary_in_input", "secondary_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    leftJoin("secondary_inhouse_input", "secondary_inhouse_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    leftJoin(DB::raw("
-                        (
-                            SELECT
-                                multi_secondary.id_qr_stocker,
-                                multi_secondary.max_urutan,
-                                master_secondary.tujuan,
-                                master_secondary.proses,
-                                COALESCE(secondary_in_input.id, dc_in_input.id) as last_in_id
-                            FROM
-                            (
-                                SELECT
-                                    stocker_input.id_qr_stocker,
-                                    part_detail.id as part_detail_id,
-                                    MAX(part_detail_secondary.urutan) as max_urutan
-                                FROM stocker_input
-                                LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
-                                LEFT JOIN part_detail_secondary ON part_detail_secondary.part_detail_id = stocker_input.part_detail_id
-                                WHERE
-                                    stocker_input.id is not null
-                                    ".(strlen($stockerIdsStr) > 0 ? " and stocker_input.id in (".$stockerIdsStr.") " : "")."
-                                GROUP BY
-                                    id_qr_stocker
-                                HAVING
-                                    MAX(part_detail_secondary.urutan) is not null
-                            ) as multi_secondary
-                            left join part_detail_secondary on part_detail_secondary.urutan = multi_secondary.max_urutan and part_detail_secondary.part_detail_id = multi_secondary.part_detail_id
-                            left join master_secondary on master_secondary.id = part_detail_secondary.master_secondary_id
-                            left join secondary_in_input on secondary_in_input.id_qr_stocker = multi_secondary.id_qr_stocker and secondary_in_input.urutan = multi_secondary.max_urutan and master_secondary.tujuan != 'NON SECONDARY'
-                            left join dc_in_input on dc_in_input.id_qr_stocker = multi_secondary.id_qr_stocker and master_secondary.tujuan = 'NON SECONDARY'
-                        ) as multi_secondary
-                    "), "multi_secondary.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    whereIn("stocker_input.id", $stockerIds)->
-                    whereRaw("(part_detail.status IS NULL OR part_detail.status = 'active')")->
-                    groupBy("stocker_input.id")->
-                    get();
-
-                // Get similar stockers
-                $similarStockerData = Stocker::selectRaw("stocker_input.*, COALESCE(master_secondary.tujuan, master_secondary_multi.tujuan) as tujuan, dc_in_input.id dc_id, secondary_in_input.id secondary_id, secondary_inhouse_input.id secondary_inhouse_id, loading_line.id as loading_line_id, loading_line.nama_line as loading_line_name")->
-                    where(($stockerData->first()->form_piece_id > 0 ? "form_piece_id" : ($stockerData->first()->form_reject_id > 0 ? "form_reject_id" : "form_cut_id")), ($stockerData->first()->form_piece_id > 0 ? $stockerData->first()->form_piece_id : ($stockerData->first()->form_reject_id > 0 ? $stockerData->first()->form_reject_id : $stockerData->first()->form_cut_id)))->
-                    leftJoin("part_detail", "part_detail.id", "=", "stocker_input.part_detail_id")->
-                    leftJoin("master_secondary", "master_secondary.id", "=", "part_detail.master_secondary_id")->
-                    leftJoin(DB::raw("
-                        (
-                            SELECT
-                                stocker_input.id_qr_stocker,
-                                MAX( part_detail_secondary.urutan ) AS max_urutan
-                            FROM
-                                stocker_input
-                                LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
-                                LEFT JOIN part_detail_secondary ON part_detail_secondary.part_detail_id = stocker_input.part_detail_id
-                                LEFT JOIN master_secondary ON master_secondary.id = part_detail_secondary.master_secondary_id
-                            GROUP BY
-                                id_qr_stocker
-                            HAVING
-                                MAX( part_detail_secondary.urutan ) IS NOT NULL
-                        ) as pds
-                    "), "pds.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    leftJoin("part_detail_secondary", function ($join) {
-                        $join->on("part_detail_secondary.part_detail_id", "=", "stocker_input.part_detail_id");
-                        $join->on("part_detail_secondary.urutan", "=", "pds.max_urutan");
-                    })->
-                    leftJoin(DB::raw("master_secondary as master_secondary_multi"), "master_secondary_multi.id", "=", "part_detail_secondary.master_secondary_id")->
-                    leftJoin("dc_in_input", "dc_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    leftJoin("secondary_in_input", "secondary_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    leftJoin("secondary_inhouse_input", "secondary_inhouse_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
-                    leftJoin("loading_line", "loading_line.stocker_id", "=", "stocker_input.id")->
-                    where("stocker_input.so_det_id", $stockerData->first()->so_det_id)->
-                    where("stocker_input.size", $stockerData->first()->size)->
-                    where("group_stocker", $stockerData->first()->group_stocker)->
-                    where("ratio", $stockerData->first()->ratio)->
-                    where("stocker_reject", $stockerData->first()->stocker_reject)->
-                    whereRaw("(part_detail.status IS NULL OR part_detail.status = 'active')")->
-                    get();
-
-                // Check Stocker Processes
-                $incompleteNonSecondary = collect([]);
-                $incompleteSecondary = collect([]);
-                $incompleteMultiMsg = "";
-                foreach($similarStockerData as $stocker) {
-                    if ($stocker->max_urutan == null) {
-                        if (($stocker->tujuan == "NON SECONDARY" || $stocker->tujuan == NULL) && $stocker->dc_id == null) {
-                            $incompleteNonSecondary->push($stocker);
-                        }
-
-                        if ($stocker->tujuan == "SECONDARY" && $stocker->secondary_id == null) {
-                            $incompleteSecondary->push($stocker);
-                        }
-                    } else {
-                        if ($stocker->tujuan != "NON SECONDARY" && $stocker->tujuan != NULL) {
-                            if ($stocker->urutan < $stocker->max_urutan) {
-                                $incompleteMultiMsg .= "<br><br> Stocker <b>".$stocker->id_qr_stocker."</b> masih di proses ke <b>".($stocker->urutan ?? 1)."/".$stocker->max_urutan."</b> <br> <u><a href='".route("secondary-inhouse")."' class='text-sb' target='_blank'>Ke Secondary Inhouse</a></u> <br> <u><a href='".route("secondary-in")."' class='text-sb' target='_blank'>Ke Secondary In</a></u>";
-                            } else {
-                                if (!$stocker->last_in_id) {
-                                    $incompleteMultiMsg .= "<br><br> Stocker <b>".$stocker->id_qr_stocker."</b> sudah di proses ke <b>".($stocker->urutan ?? 1)."/".$stocker->max_urutan."</b> belum masuk Secondary IN. <br> <u><a href='".route("secondary-in")."' class='text-sb' target='_blank'>Ke Secondary In</a></u>";
-                                }
-                            }
-                        } else {
-                            if (!$stocker->last_in_id) {
-                                $incompleteNonSecondary->push($stocker);
-                            }
-                        }
-                    }
-                }
-
-                if ($incompleteNonSecondary->count() > 0 || $incompleteSecondary->count() > 0 || strlen($incompleteMultiMsg) > 0) {
                     return array(
                         'status' => 400,
-                        'message' =>
-                            "Stocker tidak bisa dialokasikan".
-                            ($incompleteNonSecondary->count() > 0 ? "<br><br> Stocker Non Secondary belum masuk DC In : <br> <b>".$incompleteNonSecondary->pluck("id_qr_stocker")->implode(", ")."</b> <br> <u><a href='".route("create-dc-in")."' class='text-sb' target='_blank'>Ke DC In</a></u>" : "").
-                            ($incompleteSecondary->count() > 0 ? "<br><br> Stocker Secondary belum masuk Secondary In : <br> <b>".$incompleteSecondary->pluck("id_qr_stocker")->implode(", ")."</b> <br> <u><a href='".route("secondary-in")."' class='text-sb' target='_blank'>Ke Secondary In</a></u>" : "").
-                            ($incompleteMultiMsg),
-                        'redirect' => '',
-                        'table' => 'trolley-stock-datatable',
-                        'callback' => 'clearAll()',
-                        'additional' => [],
+                        'message' => "Line tidak ditemukan. Harap tentukan Line"
                     );
                 }
 
-                // BatchId
-                $batchId = Str::uuid()->toString();
+                foreach ($request->selectedStocker as $req) {
+                    $loadingStockArr = [];
 
-                // Take smallest qty
-                $stockers = [];
-                $smallestQty = null;
-                for ($i = 0; $i < count($stockerIds); $i++) {
-                    $thisStockerData = Stocker::with(Stocker::CURRENT_QTY_RELATIONS)->where('id', $stockerIds[$i])->first();
-                    $stockers[] = $thisStockerData;
+                    $stockerIds = explode(',', $req['stocker_ids']);
+                    $stockerIdsStr = addQuotesAround(str_replace(', ', ' \n ', $req['stocker_ids']));
 
-                    // Qty, logika sama dengan tampilan send() : accessor 'getCurrentQtyAttribute' di 'App/Models/Stocker/Stocker.php'
-                    $currentQty = $thisStockerData->current_qty;
+                    // Current Selected Stockers
+                    $stockerData = Stocker::selectRaw("stocker_input.*, COALESCE(multi_secondary.tujuan, master_secondary.tujuan) as tujuan, dc_in_input.id dc_id, secondary_in_input.id secondary_id, secondary_inhouse_input.id secondary_inhouse_id, multi_secondary.max_urutan, multi_secondary.last_in_id as last_in_id")->
+                        leftJoin("part_detail", "part_detail.id", "=", "stocker_input.part_detail_id")->
+                        leftJoin("master_secondary", "master_secondary.id", "=", "part_detail.master_secondary_id")->
+                        leftJoin("dc_in_input", "dc_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        leftJoin("secondary_in_input", "secondary_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        leftJoin("secondary_inhouse_input", "secondary_inhouse_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        leftJoin(DB::raw("
+                            (
+                                SELECT
+                                    multi_secondary.id_qr_stocker,
+                                    multi_secondary.max_urutan,
+                                    master_secondary.tujuan,
+                                    master_secondary.proses,
+                                    COALESCE(secondary_in_input.id, dc_in_input.id) as last_in_id
+                                FROM
+                                (
+                                    SELECT
+                                        stocker_input.id_qr_stocker,
+                                        part_detail.id as part_detail_id,
+                                        MAX(part_detail_secondary.urutan) as max_urutan
+                                    FROM stocker_input
+                                    LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
+                                    LEFT JOIN part_detail_secondary ON part_detail_secondary.part_detail_id = stocker_input.part_detail_id
+                                    WHERE
+                                        stocker_input.id is not null
+                                        ".(strlen($stockerIdsStr) > 0 ? " and stocker_input.id in (".$stockerIdsStr.") " : "")."
+                                    GROUP BY
+                                        id_qr_stocker
+                                    HAVING
+                                        MAX(part_detail_secondary.urutan) is not null
+                                ) as multi_secondary
+                                left join part_detail_secondary on part_detail_secondary.urutan = multi_secondary.max_urutan and part_detail_secondary.part_detail_id = multi_secondary.part_detail_id
+                                left join master_secondary on master_secondary.id = part_detail_secondary.master_secondary_id
+                                left join secondary_in_input on secondary_in_input.id_qr_stocker = multi_secondary.id_qr_stocker and secondary_in_input.urutan = multi_secondary.max_urutan and master_secondary.tujuan != 'NON SECONDARY'
+                                left join dc_in_input on dc_in_input.id_qr_stocker = multi_secondary.id_qr_stocker and master_secondary.tujuan = 'NON SECONDARY'
+                            ) as multi_secondary
+                        "), "multi_secondary.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        whereIn("stocker_input.id", $stockerIds)->
+                        whereRaw("(part_detail.status IS NULL OR part_detail.status = 'active')")->
+                        groupBy("stocker_input.id")->
+                        get();
 
-                    if ($smallestQty === null || $currentQty < $smallestQty) {
-                        $smallestQty = $currentQty;
-                        $smallestStocker = $thisStockerData;
-                    }
-                }
+                    // Get similar stockers
+                    $similarStockerData = Stocker::selectRaw("stocker_input.*, COALESCE(master_secondary.tujuan, master_secondary_multi.tujuan) as tujuan, dc_in_input.id dc_id, secondary_in_input.id secondary_id, secondary_inhouse_input.id secondary_inhouse_id, loading_line.id as loading_line_id, loading_line.nama_line as loading_line_name")->
+                        where(($stockerData->first()->form_piece_id > 0 ? "form_piece_id" : ($stockerData->first()->form_reject_id > 0 ? "form_reject_id" : "form_cut_id")), ($stockerData->first()->form_piece_id > 0 ? $stockerData->first()->form_piece_id : ($stockerData->first()->form_reject_id > 0 ? $stockerData->first()->form_reject_id : $stockerData->first()->form_cut_id)))->
+                        leftJoin("part_detail", "part_detail.id", "=", "stocker_input.part_detail_id")->
+                        leftJoin("master_secondary", "master_secondary.id", "=", "part_detail.master_secondary_id")->
+                        leftJoin(DB::raw("
+                            (
+                                SELECT
+                                    stocker_input.id_qr_stocker,
+                                    MAX( part_detail_secondary.urutan ) AS max_urutan
+                                FROM
+                                    stocker_input
+                                    LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
+                                    LEFT JOIN part_detail_secondary ON part_detail_secondary.part_detail_id = stocker_input.part_detail_id
+                                    LEFT JOIN master_secondary ON master_secondary.id = part_detail_secondary.master_secondary_id
+                                GROUP BY
+                                    id_qr_stocker
+                                HAVING
+                                    MAX( part_detail_secondary.urutan ) IS NOT NULL
+                            ) as pds
+                        "), "pds.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        leftJoin("part_detail_secondary", function ($join) {
+                            $join->on("part_detail_secondary.part_detail_id", "=", "stocker_input.part_detail_id");
+                            $join->on("part_detail_secondary.urutan", "=", "pds.max_urutan");
+                        })->
+                        leftJoin(DB::raw("master_secondary as master_secondary_multi"), "master_secondary_multi.id", "=", "part_detail_secondary.master_secondary_id")->
+                        leftJoin("dc_in_input", "dc_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        leftJoin("secondary_in_input", "secondary_in_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        leftJoin("secondary_inhouse_input", "secondary_inhouse_input.id_qr_stocker", "=", "stocker_input.id_qr_stocker")->
+                        leftJoin("loading_line", "loading_line.stocker_id", "=", "stocker_input.id")->
+                        where("stocker_input.so_det_id", $stockerData->first()->so_det_id)->
+                        where("stocker_input.size", $stockerData->first()->size)->
+                        where("group_stocker", $stockerData->first()->group_stocker)->
+                        where("ratio", $stockerData->first()->ratio)->
+                        where("stocker_reject", $stockerData->first()->stocker_reject)->
+                        whereRaw("(part_detail.status IS NULL OR part_detail.status = 'active')")->
+                        get();
 
-                // Generate Loading Line Array
-                foreach ($stockers as $i => $thisStockerData) {
+                    // Check Stocker Processes
+                    $incompleteNonSecondary = collect([]);
+                    $incompleteSecondary = collect([]);
+                    $incompleteMultiMsg = "";
+                    foreach($similarStockerData as $stocker) {
+                        if ($stocker->max_urutan == null) {
+                            if (($stocker->tujuan == "NON SECONDARY" || $stocker->tujuan == NULL) && $stocker->dc_id == null) {
+                                $incompleteNonSecondary->push($stocker);
+                            }
 
-                    $loadingLinePlan = LoadingLinePlan::where("act_costing_ws", $thisStockerData->act_costing_ws)->where("color", $thisStockerData->color)->where("line_id", $lineData['line_id'])->where("tanggal", $request['tanggal_loading'])->first();
-
-                    $isExist = LoadingLine::where("stocker_id", $thisStockerData['id'])->count();
-                    if ($isExist < 1) {
-                        if ($loadingLinePlan) {
-                            array_push($loadingStockArr, [
-                                "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
-                                "line_id" => $lineData['line_id'],
-                                "loading_plan_id" => $loadingLinePlan['id'],
-                                "nama_line" => $lineData['username'],
-                                "stocker_id" => $thisStockerData['id'],
-                                "qty" => $smallestQty,
-                                "status" => "active",
-                                "tanggal_loading" => $request['tanggal_loading'],
-                                "no_bon" => $request['no_bon'],
-                                "batch" => $batchId,
-                                "created_at" => Carbon::now(),
-                                "updated_at" => Carbon::now(),
-                                "created_by" => Auth::user()->id,
-                                "created_by_username" => Auth::user()->username,
-                            ]);
+                            if ($stocker->tujuan == "SECONDARY" && $stocker->secondary_id == null) {
+                                $incompleteSecondary->push($stocker);
+                            }
                         } else {
-                            $lastLoadingPlan = LoadingLinePlan::selectRaw("MAX(kode) latest_kode")->first();
-                            $lastLoadingPlanNumber = intval(substr($lastLoadingPlan->latest_kode, -5)) + 1;
-                            $kodeLoadingPlan = 'LLP'.sprintf('%05s', $lastLoadingPlanNumber);
-
-                            $storeLoadingPlan = LoadingLinePlan::create([
-                                "line_id" => $lineData['line_id'],
-                                "kode" => $kodeLoadingPlan,
-                                "act_costing_id" => getCostingDataTrolley($thisStockerData, "act_costing_id"),
-                                "act_costing_ws" => getCostingDataTrolley($thisStockerData, "act_costing_ws"),
-                                "buyer" => getCostingDataTrolley($thisStockerData, "buyer"),
-                                "style" => getCostingDataTrolley($thisStockerData, "style"),
-                                "color" => getCostingDataTrolley($thisStockerData, "color"),
-                                "tanggal" => $request['tanggal_loading'],
-                                "created_by" => Auth::user()->id,
-                                "created_by_username" => Auth::user()->username,
-                            ]);
-
-                            array_push($loadingStockArr, [
-                                "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
-                                "line_id" => $lineData['line_id'],
-                                "loading_plan_id" => $storeLoadingPlan['id'],
-                                "nama_line" => $lineData['username'],
-                                "stocker_id" => $thisStockerData['id'],
-                                "qty" => $smallestQty,
-                                "status" => "active",
-                                "tanggal_loading" => $request['tanggal_loading'],
-                                "no_bon" => $request['no_bon'],
-                                "batch" => $batchId,
-                                "created_at" => Carbon::now(),
-                                "updated_at" => Carbon::now(),
-                                "created_by" => Auth::user()->id,
-                                "created_by_username" => Auth::user()->username,
-                            ]);
+                            if ($stocker->tujuan != "NON SECONDARY" && $stocker->tujuan != NULL) {
+                                if ($stocker->urutan < $stocker->max_urutan) {
+                                    $incompleteMultiMsg .= "<br><br> Stocker <b>".$stocker->id_qr_stocker."</b> masih di proses ke <b>".($stocker->urutan ?? 1)."/".$stocker->max_urutan."</b> <br> <u><a href='".route("secondary-inhouse")."' class='text-sb' target='_blank'>Ke Secondary Inhouse</a></u> <br> <u><a href='".route("secondary-in")."' class='text-sb' target='_blank'>Ke Secondary In</a></u>";
+                                } else {
+                                    if (!$stocker->last_in_id) {
+                                        $incompleteMultiMsg .= "<br><br> Stocker <b>".$stocker->id_qr_stocker."</b> sudah di proses ke <b>".($stocker->urutan ?? 1)."/".$stocker->max_urutan."</b> belum masuk Secondary IN. <br> <u><a href='".route("secondary-in")."' class='text-sb' target='_blank'>Ke Secondary In</a></u>";
+                                    }
+                                }
+                            } else {
+                                if (!$stocker->last_in_id) {
+                                    $incompleteNonSecondary->push($stocker);
+                                }
+                            }
                         }
-                    } else {
-                        $currentLoadingLine = LoadingLine::where("stocker_id", $thisStockerData['id'])->first();
-                        array_push($exist, ['stocker' => $thisStockerData['id'], "line" => $currentLoadingLine->nama_line, "additional" => "BON : ".$currentLoadingLine->no_bon." | Pada : ".$currentLoadingLine->created_at." | Oleh : ".$currentLoadingLine->created_by_username]);
+                    }
+
+                    if ($incompleteNonSecondary->count() > 0 || $incompleteSecondary->count() > 0 || strlen($incompleteMultiMsg) > 0) {
+                        // Batalkan juga kelompok stocker sebelumnya yang sudah tersimpan di request ini
+                        DB::rollBack();
+
+                        return array(
+                            'status' => 400,
+                            'message' =>
+                                "Stocker tidak bisa dialokasikan".
+                                ($incompleteNonSecondary->count() > 0 ? "<br><br> Stocker Non Secondary belum masuk DC In : <br> <b>".$incompleteNonSecondary->pluck("id_qr_stocker")->implode(", ")."</b> <br> <u><a href='".route("create-dc-in")."' class='text-sb' target='_blank'>Ke DC In</a></u>" : "").
+                                ($incompleteSecondary->count() > 0 ? "<br><br> Stocker Secondary belum masuk Secondary In : <br> <b>".$incompleteSecondary->pluck("id_qr_stocker")->implode(", ")."</b> <br> <u><a href='".route("secondary-in")."' class='text-sb' target='_blank'>Ke Secondary In</a></u>" : "").
+                                ($incompleteMultiMsg),
+                            'redirect' => '',
+                            'table' => 'trolley-stock-datatable',
+                            'callback' => 'clearAll()',
+                            'additional' => [],
+                        );
+                    }
+
+                    // BatchId
+                    $batchId = Str::uuid()->toString();
+
+                    // Take smallest qty
+                    $stockers = [];
+                    $smallestQty = null;
+                    for ($i = 0; $i < count($stockerIds); $i++) {
+                        $thisStockerData = Stocker::with(Stocker::CURRENT_QTY_RELATIONS)->where('id', $stockerIds[$i])->first();
+                        $stockers[] = $thisStockerData;
+
+                        // Qty, logika sama dengan tampilan send() : accessor 'getCurrentQtyAttribute' di 'App/Models/Stocker/Stocker.php'
+                        $currentQty = $thisStockerData->current_qty;
+
+                        if ($smallestQty === null || $currentQty < $smallestQty) {
+                            $smallestQty = $currentQty;
+                            $smallestStocker = $thisStockerData;
+                        }
+                    }
+
+                    // Generate Loading Line Array
+                    foreach ($stockers as $i => $thisStockerData) {
+
+                        $loadingLinePlan = LoadingLinePlan::where("act_costing_ws", $thisStockerData->act_costing_ws)->where("color", $thisStockerData->color)->where("line_id", $lineData['line_id'])->where("tanggal", $request['tanggal_loading'])->first();
+
+                        $isExist = LoadingLine::where("stocker_id", $thisStockerData['id'])->count();
+                        if ($isExist < 1) {
+                            if ($loadingLinePlan) {
+                                array_push($loadingStockArr, [
+                                    "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
+                                    "line_id" => $lineData['line_id'],
+                                    "loading_plan_id" => $loadingLinePlan['id'],
+                                    "nama_line" => $lineData['username'],
+                                    "stocker_id" => $thisStockerData['id'],
+                                    "qty" => $smallestQty,
+                                    "status" => "active",
+                                    "tanggal_loading" => $request['tanggal_loading'],
+                                    "no_bon" => $request['no_bon'],
+                                    "batch" => $batchId,
+                                    "created_at" => Carbon::now(),
+                                    "updated_at" => Carbon::now(),
+                                    "created_by" => Auth::user()->id,
+                                    "created_by_username" => Auth::user()->username,
+                                ]);
+                            } else {
+                                $lastLoadingPlan = LoadingLinePlan::selectRaw("MAX(kode) latest_kode")->first();
+                                $lastLoadingPlanNumber = intval(substr($lastLoadingPlan->latest_kode, -5)) + 1;
+                                $kodeLoadingPlan = 'LLP'.sprintf('%05s', $lastLoadingPlanNumber);
+
+                                $storeLoadingPlan = LoadingLinePlan::create([
+                                    "line_id" => $lineData['line_id'],
+                                    "kode" => $kodeLoadingPlan,
+                                    "act_costing_id" => getCostingDataTrolley($thisStockerData, "act_costing_id"),
+                                    "act_costing_ws" => getCostingDataTrolley($thisStockerData, "act_costing_ws"),
+                                    "buyer" => getCostingDataTrolley($thisStockerData, "buyer"),
+                                    "style" => getCostingDataTrolley($thisStockerData, "style"),
+                                    "color" => getCostingDataTrolley($thisStockerData, "color"),
+                                    "tanggal" => $request['tanggal_loading'],
+                                    "created_by" => Auth::user()->id,
+                                    "created_by_username" => Auth::user()->username,
+                                ]);
+
+                                array_push($loadingStockArr, [
+                                    "kode" => "LOAD".sprintf('%05s', ($lastLoadingLineNumber+$i)),
+                                    "line_id" => $lineData['line_id'],
+                                    "loading_plan_id" => $storeLoadingPlan['id'],
+                                    "nama_line" => $lineData['username'],
+                                    "stocker_id" => $thisStockerData['id'],
+                                    "qty" => $smallestQty,
+                                    "status" => "active",
+                                    "tanggal_loading" => $request['tanggal_loading'],
+                                    "no_bon" => $request['no_bon'],
+                                    "batch" => $batchId,
+                                    "created_at" => Carbon::now(),
+                                    "updated_at" => Carbon::now(),
+                                    "created_by" => Auth::user()->id,
+                                    "created_by_username" => Auth::user()->username,
+                                ]);
+                            }
+                        } else {
+                            $currentLoadingLine = LoadingLine::where("stocker_id", $thisStockerData['id'])->first();
+                            array_push($exist, ['stocker' => $thisStockerData['id'], "line" => $currentLoadingLine->nama_line, "additional" => "BON : ".$currentLoadingLine->no_bon." | Pada : ".$currentLoadingLine->created_at." | Oleh : ".$currentLoadingLine->created_by_username]);
+                        }
+                    }
+
+                    // Store Loading Stock
+                    $storeLoadingStock = LoadingLine::insert($loadingStockArr);
+                    // Get Stored Loading Stock
+                    $storedLoadingStock = LoadingLine::where('batch', $batchId)->pluck("stocker_id")->toArray();
+                    $storedLoadingStockQr = LoadingLine::select("stocker_input.id_qr_stocker")->leftJoin("stocker_input", "stocker_input.id", "=", "loading_line.stocker_id")->where('loading_line.batch', $batchId)->pluck("id_qr_stocker")->toArray();
+
+                    if (count($storedLoadingStock) > 0) {
+                        $updateStocker = Stocker::whereIn("id", $storedLoadingStock)->
+                            update([
+                                "status" => "line",
+                                "latest_alokasi" => Carbon::now()
+                            ]);
+
+                        $updateTrolleyStocker = TrolleyStocker::whereIn("stocker_id", $storedLoadingStock)->
+                            update([
+                                "status" => "not active"
+                            ]);
+
+                        $updateRackStocker = RackDetailStocker::whereIn("stocker_id", $storedLoadingStockQr)->
+                            update([
+                                "status" => "not active"
+                            ]);
+
+                        if ($updateStocker) {
+                            array_push($success, ['stocker' => $storedLoadingStock]);
+                        } else {
+                            array_push($fail, ['stocker' => $storedLoadingStock]);
+                        }
                     }
                 }
+            }
+            // When Moving to another Trolley
+            else {
+                foreach ($request->selectedStocker as $req) {
+                    $stockerIds = explode(',', $req['stocker_ids']);
 
-                // Store Loading Stock
-                $storeLoadingStock = LoadingLine::insert($loadingStockArr);
-                // Get Stored Loading Stock
-                $storedLoadingStock = LoadingLine::where('batch', $batchId)->pluck("stocker_id")->toArray();
-                $storedLoadingStockQr = LoadingLine::select("stocker_input.id_qr_stocker")->leftJoin("stocker_input", "stocker_input.id", "=", "loading_line.stocker_id")->where('loading_line.batch', $batchId)->pluck("id_qr_stocker")->toArray();
-
-                if (count($storedLoadingStock) > 0) {
-                    $updateStocker = Stocker::whereIn("id", $storedLoadingStock)->
+                    $updateStocker = Stocker::whereIn("id", $stockerIds)->
                         update([
-                            "status" => "line",
                             "latest_alokasi" => Carbon::now()
                         ]);
 
-                    $updateTrolleyStocker = TrolleyStocker::whereIn("stocker_id", $storedLoadingStock)->
+                    $updateTrolleyStocker = TrolleyStocker::whereIn("stocker_id", $stockerIds)->
                         update([
-                            "status" => "not active"
+                            "trolley_id" => $request->destination_trolley_id
                         ]);
 
-                    $updateRackStocker = RackDetailStocker::whereIn("stocker_id", $storedLoadingStockQr)->
-                        update([
-                            "status" => "not active"
-                        ]);
-
-                    if ($updateStocker) {
-                        array_push($success, ['stocker' => $storedLoadingStock]);
+                    if ($updateStocker && $updateTrolleyStocker) {
+                        array_push($success, ['stocker' => $stockerIds]);
                     } else {
-                        array_push($fail, ['stocker' => $storedLoadingStock]);
+                        array_push($fail, ['stocker' => $stockerIds]);
                     }
                 }
             }
-        }
-        // When Moving to another Trolley
-        else {
-            foreach ($request->selectedStocker as $req) {
-                $stockerIds = explode(',', $req['stocker_ids']);
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
 
-                $updateStocker = Stocker::whereIn("id", $stockerIds)->
-                    update([
-                        "latest_alokasi" => Carbon::now()
-                    ]);
-
-                $updateTrolleyStocker = TrolleyStocker::whereIn("stocker_id", $stockerIds)->
-                    update([
-                        "trolley_id" => $request->destination_trolley_id
-                    ]);
-
-                if ($updateStocker && $updateTrolleyStocker) {
-                    array_push($success, ['stocker' => $stockerIds]);
-                } else {
-                    array_push($fail, ['stocker' => $stockerIds]);
-                }
-            }
+            return array(
+                'status' => 400,
+                'message' => "Terjadi kesalahan, tidak ada data yang disimpan. <br> ".$e->getMessage(),
+                'redirect' => '',
+                'additional' => ["success" => [], "fail" => [], "exist" => []],
+            );
         }
 
         if (count($success) > 0) {

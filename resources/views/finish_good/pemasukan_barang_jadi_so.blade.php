@@ -5,6 +5,11 @@
     <link rel="stylesheet" href="{{ asset('plugins/datatables-bs4/css/dataTables.bootstrap4.min.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/datatables-responsive/css/responsive.bootstrap4.min.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/datatables-buttons/css/buttons.bootstrap4.min.css') }}">
+    <style>
+        #datatable_processing {
+            display: none !important;
+        }
+    </style>
 @endsection
 
 @section('content')
@@ -61,22 +66,20 @@
                             <th>No. Reff</th>
                             <th>PO</th>
                             <th>WS</th>
-                            <th>Style</th>
-                            <th>Color</th>
-                            <th>Size</th>
                             <th>Qty</th>
                             <th>Unit</th>
                             <th>Grade</th>
                             <th>User</th>
                             <th>Tgl. Input</th>
+                            <th>Aksi</th>
                         </tr>
                     </thead>
                     <tfoot>
                         <tr>
-                            <th colspan="13"></th>
+                            <th colspan="10"></th>
                             <th></th>
                             <th>PCS</th>
-                            <th colspan="3"></th>
+                            <th colspan="4"></th>
                         </tr>
                     </tfoot>
                 </table>
@@ -98,6 +101,7 @@
 
         $('#datatable thead tr').clone(true).appendTo('#datatable thead');
         $('#datatable thead tr:eq(1) th').each(function(i) {
+            if (i === 15) { $(this).html(''); return; } // kolom Aksi tanpa filter
             $(this).html('<input type="text" class="form-control form-control-sm"/>');
             $('input', this).on('keyup change', function() {
                 if (datatable.column(i).search() !== this.value) {
@@ -106,14 +110,30 @@
             });
         });
 
+        $('#datatable').on('processing.dt', function(e, settings, show) {
+            if (show) {
+                Swal.fire({
+                    title: 'Loading...',
+                    text: 'Please wait while data is loading.',
+                    allowOutsideClick: false,
+                    didOpen: () => Swal.showLoading()
+                });
+            } else {
+                Swal.close();
+            }
+        });
+
         let datatable = $("#datatable").DataTable({
+            language: {
+                loadingRecords: '&nbsp;',
+            },
             footerCallback: function(row, data, start, end, display) {
                 let api = this.api();
                 // Total qty dari semua baris hasil filter (bukan cuma halaman yang tampil)
-                let total = api.column(13, {search: 'applied'}).data()
+                let total = api.column(10, {search: 'applied'}).data()
                     .reduce((a, b) => a + (parseInt(b) || 0), 0);
                 $(api.column(0).footer()).html('Total');
-                $(api.column(13).footer()).html(total.toLocaleString('id-ID'));
+                $(api.column(10).footer()).html(total.toLocaleString('id-ID'));
             },
             ordering: false,
             paging: true,
@@ -145,21 +165,29 @@
                 {data: 'reffno'},
                 {data: 'po'},
                 {data: 'ws'},
-                {data: 'styleno'},
-                {data: 'color'},
-                {data: 'size'},
                 {data: 'qty'},
                 {data: 'unit'},
                 {data: 'grade'},
                 {data: 'username'},
                 {data: 'dateinput'},
+                {
+                    data: null,
+                    // Aksi: cetak Bukti Penerimaan Barang per BPB (sama dengan cetak ERP)
+                    render: function(data, type, row) {
+                        let url = '{{ route('pbj_so_export_pdf') }}?bpbno=' + encodeURIComponent(row.bpbno);
+                        return `<a href="${url}" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf fa-sm"></i></a>`;
+                    }
+                },
             ],
             columnDefs: [{
                 className: "align-left",
                 targets: "_all"
             }, {
                 className: "text-end",
-                targets: [13]
+                targets: [10]
+            }, {
+                className: "text-center",
+                targets: [15]
             }]
         });
 

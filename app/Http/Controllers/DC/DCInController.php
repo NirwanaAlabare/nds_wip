@@ -849,6 +849,20 @@ class DCInController extends Controller
             $tempat = '-';
         }
 
+        // Check Close Order
+        $stockerOrder = Stocker::selectRaw("master_sb_ws.id_act_cost, COALESCE(master_sb_ws.ws, stocker_input.act_costing_ws) ws")->
+            leftJoin("master_sb_ws", "master_sb_ws.id_so_det", "=", "stocker_input.so_det_id")->
+            where("stocker_input.id_qr_stocker", $request->txtqrstocker)->
+            first();
+        if ($stockerOrder && checkCloseOrder($stockerOrder->id_act_cost)) {
+            return array(
+                'status' => 400,
+                'message' => "WS '".$stockerOrder->ws."' sudah close order.",
+                'redirect' => '',
+                'table' => 'datatable-scan',
+            );
+        }
+
         $cekdata =  DB::select("
             select
                 *
@@ -911,6 +925,22 @@ class DCInController extends Controller
         $thisStocker = Stocker::selectRaw("stocker_input.id_qr_stocker, stocker_input.act_costing_ws, stocker_input.color, form_cut_input.no_cut, form_cut_piece.no_cut")->leftJoin("form_cut_input", "form_cut_input.id", "=", "stocker_input.form_cut_id")->leftJoin("form_cut_piece", "form_cut_piece.id", "=", "stocker_input.form_piece_id")->where("id_qr_stocker", $request->txtqrstocker)->whereRaw("(stocker_input.cancel is null or stocker_input.cancel != 'y')")->first();
 
         if ($thisStocker) {
+            // Check Close Order
+            $stockerOrder = Stocker::selectRaw("master_sb_ws.id_act_cost, COALESCE(master_sb_ws.ws, stocker_input.act_costing_ws) ws")->
+                leftJoin("master_sb_ws", "master_sb_ws.id_so_det", "=", "stocker_input.so_det_id")->
+                where("stocker_input.id_qr_stocker", $thisStocker->id_qr_stocker)->
+                first();
+            if ($stockerOrder && checkCloseOrder($stockerOrder->id_act_cost)) {
+                return array(
+                    'status' => 400,
+                    'message' => "WS '".$stockerOrder->ws."' sudah close order.",
+                    'redirect' => '',
+                    'table' => 'datatable-scan',
+                    'additional' => [],
+                    'callback' => 'resetCheckedStocker()'
+                );
+            }
+
             $data_header = DB::select("
                 SELECT
                     COALESCE(msb.ws, a.act_costing_ws) act_costing_ws,
@@ -1262,6 +1292,38 @@ class DCInController extends Controller
         $tgltrans = date('Y-m-d');
         $timestamp = Carbon::now();
         $user = Auth::user()->name;
+
+        // Check Close Order
+        $tmpOrder = collect(DB::select("
+            select
+                msb.id_act_cost,
+                COALESCE(msb.ws, ms.act_costing_ws) ws,
+                GROUP_CONCAT(tmp.id_qr_stocker SEPARATOR ', ') id_qr_stocker
+            from
+                tmp_dc_in_input_new tmp
+                left join stocker_input ms on tmp.id_qr_stocker = ms.id_qr_stocker
+                left join master_sb_ws msb on msb.id_so_det = ms.so_det_id
+            where
+                tmp.tujuan > '' and
+                tmp.lokasi > '' and
+                tmp.tempat > '' and
+                tmp.user = '$user'
+            group by
+                msb.id_act_cost,
+                COALESCE(msb.ws, ms.act_costing_ws)
+        "));
+        $closeOrderMessage = "";
+        foreach ($tmpOrder as $order) {
+            if ($order->id_act_cost && checkCloseOrder($order->id_act_cost)) {
+                $closeOrderMessage .= "<br> WS <b>'".$order->ws."'</b> sudah close order. <br> Stocker : <b>".$order->id_qr_stocker."</b> <br>";
+            }
+        }
+        if ($closeOrderMessage) {
+            return array(
+                'status' => 400,
+                'message' => 'Data gagal disimpan. Hapus stocker berikut dari List Data : <br>'.$closeOrderMessage,
+            );
+        }
 
         // Check DC
         $tmpDc = collect(DB::select("

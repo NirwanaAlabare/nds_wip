@@ -716,7 +716,7 @@
     <div class="card mb-3">
         <div class="card-header bg-sb d-flex align-items-center">
             <h5 class="card-title fw-bold mb-0">
-                <i class="fas fa-box-open"></i> Packing List — Baru
+                <i class="fas fa-box-open"></i> Packing List
             </h5>
             <div class="pl-head-r d-flex gap-2 ms-auto" style="margin-block: -.5rem;">
                 <button type="button" class="btn btn-light btn-sm" id="guideBtn">
