@@ -1114,6 +1114,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/get_detail_by_ws', 'get_detail_by_ws')->name('pbj_so_get_detail_by_ws');
         Route::post('/store', 'store')->name('pbj_so_store');
         Route::get('/export_excel', 'export_excel')->name('pbj_so_export_excel');
+        Route::get('/export_pdf', 'export_pdf')->name('pbj_so_export_pdf');
     });
 
     // Pengeluaran Barang Jadi SO
@@ -1121,6 +1122,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('pengeluaran_barang_jadi_so');
         Route::get('/create', 'create')->name('create_pengeluaran_barang_jadi_so');
         Route::get('/export_excel', 'export_excel')->name('pbj_out_export_excel');
+        Route::get('/export_pdf', 'export_pdf')->name('pbj_out_export_pdf');
         Route::get('/get_sent_to', 'get_sent_to')->name('pbj_out_get_sent_to');
         Route::get('/get_ref', 'get_ref')->name('pbj_out_get_ref');
         Route::get('/get_detail', 'get_detail')->name('pbj_out_get_detail');

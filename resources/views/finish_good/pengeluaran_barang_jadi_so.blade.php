@@ -67,22 +67,21 @@
                             <th>Remark</th>
                             <th>PO</th>
                             <th>WS</th>
-                            <th>Style</th>
-                            <th>Color</th>
-                            <th>Size</th>
                             <th>Qty</th>
                             <th>Unit</th>
                             <th>Grade</th>
                             <th>User</th>
                             <th>Tgl. Input</th>
+                            <th>Confirmed</th>
+                            <th>Aksi</th>
                         </tr>
                     </thead>
                     <tfoot>
                         <tr>
-                            <th colspan="14"></th>
+                            <th colspan="11"></th>
                             <th></th>
                             <th>PCS</th>
-                            <th colspan="3"></th>
+                            <th colspan="5"></th>
                         </tr>
                     </tfoot>
                 </table>
@@ -104,6 +103,7 @@
 
         $('#datatable thead tr').clone(true).appendTo('#datatable thead');
         $('#datatable thead tr:eq(1) th').each(function(i) {
+            if (i === 17) { $(this).html(''); return; } // kolom Aksi tanpa filter
             $(this).html('<input type="text" class="form-control form-control-sm"/>');
             $('input', this).on('keyup change', function() {
                 if (datatable.column(i).search() !== this.value) {
@@ -132,10 +132,10 @@
             footerCallback: function(row, data, start, end, display) {
                 let api = this.api();
                 // Total qty dari semua baris hasil filter (bukan cuma halaman yang tampil)
-                let total = api.column(14, {search: 'applied'}).data()
+                let total = api.column(11, {search: 'applied'}).data()
                     .reduce((a, b) => a + (parseInt(b) || 0), 0);
                 $(api.column(0).footer()).html('Total');
-                $(api.column(14).footer()).html(total.toLocaleString('id-ID'));
+                $(api.column(11).footer()).html(total.toLocaleString('id-ID'));
             },
             ordering: false,
             paging: true,
@@ -168,21 +168,31 @@
                 {data: 'remark'},
                 {data: 'po'},
                 {data: 'ws'},
-                {data: 'styleno'},
-                {data: 'color'},
-                {data: 'size'},
                 {data: 'qty'},
                 {data: 'unit'},
                 {data: 'grade'},
                 {data: 'username'},
                 {data: 'dateinput'},
+                {data: 'status'},
+                {
+                    data: null,
+                    render: function(data, type, row) {
+                        if (row.cancel === 'Y') return 'Cancelled';
+                        if (!row.can_print) return '';
+                        let url = '{{ route('pbj_out_export_pdf') }}?bppbno=' + encodeURIComponent(row.bppbno);
+                        return `<a href="${url}" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf fa-sm"></i></a>`;
+                    }
+                },
             ],
             columnDefs: [{
                 className: "align-left",
                 targets: "_all"
             }, {
                 className: "text-end",
-                targets: [14]
+                targets: [11]
+            }, {
+                className: "text-center",
+                targets: [17]
             }]
         });
 

@@ -428,7 +428,7 @@
                     <aside class="side">
                         <div class="doc-id">
                             <div class="pill auto"><small>BPPB #</small><b id="bppbNo">Otomatis</b></div>
-                            <label class="pill date"><small>BPPB Date</small><input type="date" id="bppbDate" value="{{ date('Y-m-d') }}"></label>
+                            <label class="pill date"><small>BPPB Date</small><input type="date" id="bppbDate" value="{{ date('Y-m-d') }}" min="{{ periodeClosingMinDate() }}"></label>
                         </div>
                         <div class="panel">
                             <h3>Ringkasan</h3>
@@ -857,7 +857,14 @@
             ["invoice", "remark"].forEach(id => $("#" + id).addEventListener("input", e => { state[id] = e.target.value.trim(); update(); }));
             const dateEl = $("#bppbDate");
             const dateTxt = () => { const d = new Date(dateEl.value + "T00:00"); return isNaN(d) ? "" : d.toLocaleDateString("id-ID", {day: "2-digit", month: "short", year: "numeric"}); };
-            dateEl.addEventListener("change", update);
+            // Tanggal di bawah batas closing (min) diketik manual -> kembalikan ke batas minimal
+            dateEl.addEventListener("change", () => {
+                if (dateEl.min && dateEl.value && dateEl.value < dateEl.min) {
+                    iziToast.warning({title: "BPPB Date", message: "Tanggal minimal " + dateEl.min + " (periode sebelumnya sudah closing).", position: "topCenter"});
+                    dateEl.value = dateEl.min;
+                }
+                update();
+            });
             document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
 
             /* =========================================================
