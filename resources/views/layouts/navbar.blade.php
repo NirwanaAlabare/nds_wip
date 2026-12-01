@@ -758,17 +758,10 @@
                             class="nav-link dropdown-toggle {{ $subPageGroup == 'finish_good_pengeluaran' ? 'active' : '' }}">Pengeluaran</a>
                         <ul aria-labelledby="dropdownSubMenu1" class="dropdown-menu border-0 shadow">
                             <li>
-                                <a href="{{ route('finish_good_pengeluaran') }}"
+                                <a href="{{ route('pengeluaran_barang_jadi_so') }}"
                                     class="dropdown-item {{ $subPage == 'finish_good_pengeluaran' ? 'active' : '' }}">
                                     <i class="fas fa-arrow-circle-right fa-sm" style="color: blue;"></i>
                                     Pengeluaran Finish Good
-                                </a>
-                            </li>
-                            <li>
-                                <a href="{{ route('finish_good_retur') }}"
-                                    class="dropdown-item {{ $subPage == 'finish_good_retur' ? 'active' : '' }}">
-                                    <i class="fas fa-arrow-circle-left fa-sm" style="color:red;"></i>
-                                    Retur Finish Good Ekspedisi
                                 </a>
                             </li>
                         </ul>
@@ -1409,6 +1402,12 @@
                                 <a href="{{ route('general-request') }}"
                                     class="dropdown-item {{ $subPage == 'general-request' ? 'active' : '' }}">
                                     Input Request <i class="fa-solid fa-list-ul fa-sm"></i>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="{{ route('general-request-approval') }}"
+                                    class="dropdown-item {{ $subPage == 'general-request-approval' ? 'active' : '' }}">
+                                    Approval Request <i class="fa-solid fa-user-check fa-sm"></i>
                                 </a>
                             </li>
                         </ul>

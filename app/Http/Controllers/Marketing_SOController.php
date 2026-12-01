@@ -1704,7 +1704,8 @@ class Marketing_SOController extends Controller
                             dateinput,
                             id_panel,
                             posno,
-                            notes
+                            notes,
+                            id_supplier
                         )
                         SELECT
                             '$id_jo'                                                                    as id_jo,
@@ -1720,7 +1721,8 @@ class Marketing_SOController extends Controller
                             now()                                                                       as dateinput,
                             bmd.shell                                                                   as id_panel,
                             '$posno'                                                                    as posno,
-                            bmd.notes                                                                   as notes
+                            bmd.notes                                                                   as notes,
+                            NULLIF(bmd.id_supplier, 0)                                                  as id_supplier
                         FROM so_det sd
                         INNER JOIN bom_marketing_detail bmd
                             ON  bmd.id_bom_marketing = '$request->id_bom'
@@ -4069,6 +4071,16 @@ class Marketing_SOController extends Controller
                 ]);
             };
 
+            // Kunci baris: cons, unit, notes boleh berubah tanpa ganti baris
+            $makeRowKey = function ($id_so_det, $id_item, $id_panel, $rule_bom) {
+                return implode('|', [
+                    $id_so_det,
+                    $id_item,
+                    $id_panel ?? '',
+                    strtoupper(trim($rule_bom ?? '')),
+                ]);
+            };
+
             // posno key TANPA id_so_det — supaya 1 item (dgn panel/rule/notes sama) = 1 posno
             $makePosnoKey = function ($id_item, $id_panel, $rule_bom, $notes) {
                 return implode('|', [
@@ -4088,11 +4100,17 @@ class Marketing_SOController extends Controller
             // (semua sudah dinormalisasi lewat $makeKey supaya NULL vs ''
             // atau beda spasi/case tidak dianggap baris berbeda)
             $existing_map = [];
+            $row_map = [];
             $posno_map = [];
+            // Supplier milik purchasing (Signalbit), per item di JO ini
+            $supplier_map = [];
             foreach ($existing_items as $item) {
+                if (!empty($item->id_supplier) && !isset($supplier_map[$item->id_item])) {
+                    $supplier_map[$item->id_item] = [$item->id_supplier, $item->id_supplier2];
+                }
                 $key = $makeKey($item->id_so_det, $item->id_item, $item->id_panel, $item->rule_bom, $item->notes, $item->cons);
-                if (isset($existing_map[$key])) { continue; }
-                $existing_map[$key] = $item;
+                $existing_map[$key][] = $item;
+                $row_map[$makeRowKey($item->id_so_det, $item->id_item, $item->id_panel, $item->rule_bom)][] = $item;
 
                 $posnoKey = $makePosnoKey($item->id_item, $item->id_panel, $item->rule_bom, $item->notes);
                 if (!isset($posno_map[$posnoKey])) {
@@ -4102,23 +4120,51 @@ class Marketing_SOController extends Controller
 
             $posno_counter = (int) $mysql_sb->table('bom_jo_item')->where('id_jo', $id_jo)->max('posno');
 
-            // 3. Proses Komparasi (Insert / Update)
+            // 3. Pasangkan required ke existing: yang persis sama dulu, lalu per kunci baris
             $processed_ids = [];
+            $pairs = [];
+            $unmatched = [];
+
+            foreach ($required_items as $i => $req) {
+                $key = $makeKey($req->id_so_det, $req->id_item, $req->id_panel, $req->rule_bom, $req->notes, $req->cons);
+                $ext = null;
+                while (!empty($existing_map[$key])) {
+                    $cand = array_shift($existing_map[$key]);
+                    if (!isset($processed_ids[$cand->id])) { $ext = $cand; break; }
+                }
+                if ($ext) {
+                    $processed_ids[$ext->id] = true;
+                    $pairs[$i] = $ext;
+                } else {
+                    $unmatched[] = $i;
+                }
+            }
+
+            foreach ($unmatched as $i) {
+                $req = $required_items[$i];
+                $rowKey = $makeRowKey($req->id_so_det, $req->id_item, $req->id_panel, $req->rule_bom);
+                while (!empty($row_map[$rowKey])) {
+                    $cand = array_shift($row_map[$rowKey]);
+                    if (!isset($processed_ids[$cand->id])) {
+                        $processed_ids[$cand->id] = true;
+                        $pairs[$i] = $cand;
+                        break;
+                    }
+                }
+            }
+
+            // 4. Update / Insert
             $to_insert = [];
             $update_count = 0;
 
-            foreach ($required_items as $req) {
-                $key = $makeKey($req->id_so_det, $req->id_item, $req->id_panel, $req->rule_bom, $req->notes, $req->cons);
-
-                if (isset($existing_map[$key])) {
+            foreach ($required_items as $i => $req) {
+                if (isset($pairs[$i])) {
                     // ---- UPDATE EXISTING ITEM ----
-                    $ext = $existing_map[$key];
-                    $processed_ids[] = $ext->id;
+                    $ext = $pairs[$i];
 
                     if (floatval($ext->cons) != floatval($req->cons) ||
                         $ext->unit != $req->unit ||
                         $ext->rule_bom != $req->rule_bom ||
-                        $ext->id_supplier != $req->id_supplier ||
                         $ext->notes != $req->notes ||
                         $ext->cancel == 'Y'
                     ) {
@@ -4138,7 +4184,12 @@ class Marketing_SOController extends Controller
                         $posno_map[$posnoKey] = str_pad($posno_counter, 3, '0', STR_PAD_LEFT);
                     }
 
+                    // Baris baru ikut supplier item yang sama di JO ini; kalau belum ada, dari BOM
+                    $sup = $supplier_map[$req->id_item] ?? [!empty($req->id_supplier) ? $req->id_supplier : null, null];
+
                     $to_insert[] = [
+                        'id_supplier'  => $sup[0],
+                        'id_supplier2' => $sup[1],
                         'id_jo'     => $req->id_jo,
                         'id_so_det' => $req->id_so_det,
                         'status'    => $req->status,
@@ -4163,16 +4214,16 @@ class Marketing_SOController extends Controller
                 }
             }
 
-            // 4. Proses Cancel Item (Sisa di Existing) -> Soft Cancel
+            // 5. Cancel item yang sudah tidak ada di BOM -> Soft Cancel
             $cancel_count = 0;
             foreach ($existing_items as $ext) {
-                if (!in_array($ext->id, $processed_ids) && $ext->cancel != 'Y') {
+                if (!isset($processed_ids[$ext->id]) && $ext->cancel != 'Y') {
                     $mysql_sb->table('bom_jo_item')->where('id', $ext->id)->update(['cancel' => 'Y']);
                     $cancel_count++;
                 }
             }
 
-            // 5. Sync Costing Native (MAT, MFG, OTH) -- tidak diubah
+            // 6. Sync Costing Native (MAT, MFG, OTH) -- tidak diubah
             $bom = $mysql_sb->table('bom_marketing')->where('id', $id_bom)->first();
             if ($bom && $so->id_cost) {
                 $costing = $mysql_sb->table('act_costing_new')->where('id', $bom->id_costing)->first();

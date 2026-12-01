@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use \avadim\FastExcelLaravel\Excel as FastExcel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use \avadim\FastExcelLaravel\Excel as FastExcel;
+use Mpdf\Mpdf;
 
 class PemasukanBarangJadiSoController extends Controller
 {
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            return response()->json(['data' => $this->getList($request->dateFrom, $request->dateTo)]);
+            return response()->json(['data' => $this->getListBpb($request->dateFrom, $request->dateTo)]);
         }
 
         return view(
@@ -63,6 +64,145 @@ class PemasukanBarangJadiSoController extends Controller
         $excel->save($tmpFile);
 
         return response()->download($tmpFile, "Laporan Pemasukan Barang Jadi SO {$from} sampai {$to}.xlsx")->deleteFileAfterSend(true);
+    }
+
+    // Cetak Bukti Penerimaan Barang per BPB, sama dengan ERP cetaksj.php?mode=In (bagian FG)
+    public function export_pdf(Request $request)
+    {
+        $bpbno = (string) $request->bpbno;
+        $sb = DB::connection('mysql_sb');
+
+        $company = $sb->selectOne("select * from mastercompany where company != '' limit 1");
+
+        // Header BPB (No PO, SJ/Inv, Dok BC)
+        $head = $sb->selectOne("
+            select poh.pono, a.invno, a.bpbdate, a.jenis_dok, a.bcno, a.bcdate
+            from bpb a
+            left join (select id, id_po from po_item where cancel != 'Y') poi on poi.id = a.id_po_item
+            left join po_header poh on poh.id = poi.id_po
+            where a.bpbno = ?
+            limit 1
+        ", [$bpbno]);
+        abort_if(! $head, 404, 'BPB tidak ditemukan');
+
+        // No transaksi, supplier, pembuat
+        $trans = $sb->selectOne("
+            select if(a.bpbno_int <> '', a.bpbno_int, a.bpbno) as trans_no, a.bpbdate as trans_date, a.dateinput,
+                s.supplier, s.alamat, s.alamat2, a.username
+            from bpb a
+            inner join mastersupplier s on a.id_supplier = s.id_supplier
+            where a.bpbno = ?
+            limit 1
+        ", [$bpbno]);
+
+        // Detail FG: WS, Style, Nama Barang, PO (buyerno), Dest, Color, Size, Jumlah, Satuan, Keterangan
+        $rows = $sb->select("
+            select ifnull(ac.kpno, s.kpno) as ws,
+                ifnull(ac.styleno, s.styleno) as styleno,
+                concat(s.goods_code, ' - ', s.itemname) as nama_barang,
+                ifnull(so.buyerno, s.buyerno) as po,
+                ifnull(sod.dest, '-') as dest,
+                ifnull(sod.color, s.color) as color,
+                ifnull(sod.size, s.size) as size,
+                a.qty,
+                a.unit,
+                a.remark
+            from bpb a
+            inner join masterstyle s on a.id_item = s.id_item
+            left join so_det sod on sod.id = a.id_so_det
+            left join so on so.id = sod.id_so
+            left join act_costing ac on so.id_cost = ac.id
+            where a.bpbno = ?
+        ", [$bpbno]);
+
+        $tgl = fn ($d) => ($d && $d != '0000-00-00') ? date('d M Y', strtotime($d)) : '';
+        $data = [
+            'company' => $company,
+            'head' => $head,
+            'trans' => $trans,
+            'rows' => $rows,
+            'tgl' => $tgl,
+            'qr' => base64_encode(\SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(140)->margin(1)->errorCorrection('L')
+                ->generate($trans->trans_no ?? $bpbno)),
+        ];
+
+        $total = collect($rows)->sum('qty');
+
+        $build = function ($pindah) use ($data, $rows, $total, &$sendiri) {
+            $mpdf = new Mpdf([
+                'tempDir' => storage_path('app/mpdf'),
+                'format' => [215, 275],
+                'orientation' => 'P',
+                'default_font_size' => 9,
+                'default_font' => 'dejavusanscondensed', 
+                'margin_left' => 5,
+                'margin_right' => 10,
+                'margin_top' => 10,
+                'setAutoTopMargin' => 'stretch', 
+                'autoMarginPadding' => 4,
+                'margin_bottom' => 5,
+                'margin_header' => 5,
+                'margin_footer' => 1,
+            ]);
+            $mpdf->SetTitle('Laporan');
+            $mpdf->SetHTMLHeader(view('finish_good.pdf.pemasukan_barang_jadi_so_header', $data)->render());
+
+            $view = 'finish_good.pdf.pemasukan_barang_jadi_so_pdf';
+            $awal = array_slice($rows, 0, count($rows) - $pindah);
+            $mpdf->WriteHTML(view($view, array_merge($data, ['part' => 'table', 'rows' => $awal, 'start' => 0, 'showTotal' => $pindah == 0, 'total' => $total]))->render());
+            if ($pindah > 0) {
+                $mpdf->AddPage();
+                $mpdf->WriteHTML(view($view, array_merge($data, ['part' => 'table', 'rows' => array_slice($rows, -$pindah), 'start' => count($awal), 'showTotal' => true, 'total' => $total]))->render());
+            }
+            $halTabel = $mpdf->page;
+            $mpdf->WriteHTML(view($view, array_merge($data, ['part' => 'sign']))->render());
+            $sendiri = $mpdf->page > $halTabel;
+
+            return $mpdf;
+        };
+
+        $mpdf = $build(0);
+        if ($sendiri && count($rows) > 1) {
+            // Jangan ada halaman yang isinya cuma Created By: 3 baris terakhir ikut pindah ke halaman terakhir
+            $mpdf = $build(min(3, count($rows) - 1));
+        }
+
+        return response($mpdf->Output('', 'S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . preg_replace('/[^A-Za-z0-9]/', '_', $trans->trans_no ?? $bpbno) . '.pdf"',
+        ]);
+    }
+
+    // List index: 1 baris per BPB, qty dijumlah; PO & WS digabung (style/color/size per item tidak ditampilkan)
+    private function getListBpb($from, $to)
+    {
+        $from = $from ?: date('Y-m-d');
+        $to = $to ?: date('Y-m-d');
+
+        return DB::connection('mysql_sb')->select("
+            select max(a.bpbno_int) as bpbno_int,
+                a.bpbno,
+                max(a.bpbdate) as bpbdate,
+                max(s.supplier) as supplier,
+                max(a.jenis_trans) as jenis_trans,
+                max(a.jenis_dok) as jenis_dok,
+                max(a.invno) as invno,
+                max(a.reffno) as reffno,
+                group_concat(distinct coalesce(nullif(a.po_fg, ''), '-') order by a.po_fg separator ', ') as po,
+                group_concat(distinct ws.ws order by ws.ws separator ', ') as ws,
+                sum(a.qty) as qty,
+                max(a.unit) as unit,
+                max(a.grade) as grade,
+                max(a.username) as username,
+                max(a.dateinput) as dateinput
+            from bpb a
+            left join mastersupplier s on s.id_supplier = a.id_supplier
+            left join laravel_nds.master_sb_ws ws on ws.id_so_det = a.id_so_det
+            where left(a.bpbno, 2) = 'FG'
+                and a.bpbdate >= ? and a.bpbdate <= ?
+            group by a.bpbno
+            order by max(a.dateinput) desc, max(a.bpbdate) desc, a.bpbno desc
+        ", [$from, $to]);
     }
 
     private function getList($from, $to)
@@ -233,6 +373,8 @@ class PemasukanBarangJadiSoController extends Controller
                 m.curr,
                 sum(pl.qty_pl) as qty_pl,
                 coalesce(sum(pos.qty_scan), 0) as qty_scan,
+                coalesce(max(fgin.qty_in), 0) as qty_in,
+                coalesce(max(fgret.qty_retur), 0) as qty_retur,
                 coalesce(max(fgin.qty_in), 0) - coalesce(max(fgret.qty_retur), 0) as qty_masuk
             from (
                 select id_ppic_master_so, po, id_so_det, sum(qty) as qty_pl

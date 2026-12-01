@@ -2323,6 +2323,7 @@ class GeneralController extends Controller
             master_plan.color as color,
             output_defect_in_out.created_at as time_in,
             output_defect_in_out.updated_at as time_out,
+            output_defect_in_out.reworked_at as time_reworked,
             output_defects.defect_type_id,
             output_defect_types.defect_type,
             output_defect_areas.defect_area,

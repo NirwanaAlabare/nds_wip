@@ -1114,19 +1114,25 @@ Route::middleware('auth')->group(function () {
         Route::get('/get_detail_by_ws', 'get_detail_by_ws')->name('pbj_so_get_detail_by_ws');
         Route::post('/store', 'store')->name('pbj_so_store');
         Route::get('/export_excel', 'export_excel')->name('pbj_so_export_excel');
+        Route::get('/export_pdf', 'export_pdf')->name('pbj_so_export_pdf');
     });
 
     // Pengeluaran Barang Jadi SO
     Route::controller(PengeluaranBarangJadiSoController::class)->prefix("pengeluaran_barang_jadi_so")->middleware('finishgood')->group(function () {
+        Route::get('/', 'index')->name('pengeluaran_barang_jadi_so');
         Route::get('/create', 'create')->name('create_pengeluaran_barang_jadi_so');
+        Route::get('/export_excel', 'export_excel')->name('pbj_out_export_excel');
+        Route::get('/export_pdf', 'export_pdf')->name('pbj_out_export_pdf');
         Route::get('/get_sent_to', 'get_sent_to')->name('pbj_out_get_sent_to');
         Route::get('/get_ref', 'get_ref')->name('pbj_out_get_ref');
         Route::get('/get_detail', 'get_detail')->name('pbj_out_get_detail');
+        Route::get('/get_carton', 'get_carton')->name('pbj_out_get_carton');
+        Route::post('/store', 'store')->name('pbj_out_store');
     });
 
     // Pengeluaran Finish Good
     Route::controller(FinishGoodPengeluaranController::class)->prefix("finish_good_pengeluaran")->middleware('finishgood')->group(function () {
-        Route::get('/', 'index')->name('finish_good_pengeluaran');
+        // Route::get('/', 'index')->name('finish_good_pengeluaran');
         Route::post('/store', 'store')->name('store-fg-out');
         Route::get('/create', 'create')->name('create_pengeluaran_finish_good');
         Route::get('/getpo_fg_out', 'getpo_fg_out')->name('getpo_fg_out');
@@ -1148,7 +1154,7 @@ Route::middleware('auth')->group(function () {
 
     // Retur Finish Good
     Route::controller(FinishGoodReturController::class)->prefix("finish_good_retur")->middleware('finishgood')->group(function () {
-        Route::get('/', 'index')->name('finish_good_retur');
+        // Route::get('/', 'index')->name('finish_good_retur');
         Route::post('/store', 'store')->name('store-fg-retur');
         Route::get('/create', 'create')->name('create_retur_finish_good');
         Route::get('/getpo_fg_retur', 'getpo_fg_retur')->name('getpo_fg_retur');
@@ -2203,9 +2209,29 @@ Route::middleware('auth')->group(function () {
         Route::get('/get-ws-asal', 'getWsAsal')->name('booking-stock-get-ws-asal');
     });
 
-    // General Request (MOCKUP - data masih dummy)
+    // General Request (database nds: general_requests & general_request_items)
     Route::controller(GeneralRequestController::class)->prefix("general-request")->middleware('role:purchasing')->group(function () {
         Route::get('/', 'index')->name('general-request');
+        Route::post('/simpan', 'simpan')->name('general-request-simpan');
+        Route::get('/barang', 'cariBarang')->name('general-request-barang');
+        Route::get('/barang/gambar', 'gambarBarang')->name('general-request-gambar');
+        Route::post('/ajukan', 'ajukan')->name('general-request-ajukan');
+        Route::post('/batal', 'batal')->name('general-request-batal');
+        Route::get('/pdf/{id}', 'cetakPdf')->whereNumber('id')->name('general-request-pdf');
+        Route::get('/export-excel', 'exportExcel')->name('general-request-export-excel');
+        Route::get('/data', 'requestData')->name('general-request-data');
+        Route::get('/role-access', 'roleAccessData')->name('general-request-role-access');
+        Route::post('/role-access/simpan', 'roleAccessSimpan')->name('general-request-role-access-simpan');
+        Route::get('/role-department', 'roleDepartmentData')->name('general-request-role-department');
+        Route::post('/role-department/simpan', 'roleDepartmentSimpan')->name('general-request-role-department-simpan');
+    });
+
+    // Approval General Request: semua user login (approver dipilih pemohon, tidak harus role purchasing)
+    Route::controller(GeneralRequestController::class)->prefix("general-request/approval")->group(function () {
+        Route::get('/', 'approvalIndex')->name('general-request-approval');
+        Route::post('/setuju', 'approvalSetuju')->name('general-request-approval-setuju');
+        Route::post('/tolak', 'approvalTolak')->name('general-request-approval-tolak');
+        Route::get('/pdf/{id}', 'cetakPdf')->whereNumber('id')->name('general-request-approval-pdf');
     });
 
     Route::controller(PurchasingDashboardController::class)->middleware('role:purchasing')->group(function () {

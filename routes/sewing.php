@@ -222,6 +222,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/undo-output-submit', 'undoOutputSubmit')->name("undo-output-submit");
         Route::get('/restore-undo', 'restoreUndo')->name("restore-undo");
         Route::post('/restore-undo-submit', 'restoreUndoSubmit')->name("restore-undo-submit");
+        Route::post('/change-output-date-submit', 'changeOutputDateSubmit')->name("change-output-date-submit");
 
         // Undo Output List
         Route::get('/undo-output-list', 'undoOutputList')->name("undo-output-list");
@@ -238,10 +239,12 @@ Route::middleware('auth')->group(function () {
         // Reject IN OUT
         Route::get('/undo-reject', 'undoReject')->name("undo-reject");
         Route::post('/undo-reject-submit', 'undoRejectSubmit')->name("undo-reject-submit");
+        Route::post('/update-reject-in', 'updateRejectIn')->name("update-reject-in");
 
         // Defect IN OUT
         Route::get('/undo-defect-in-out', 'undoDefectInOut')->name("undo-defect-in-out");
         Route::post('/undo-defect-in-out-submit', 'undoDefectInOutSubmit')->name("undo-defect-in-out-submit");
+        Route::post('/update-defect-in-out-date', 'updateDefectInOutDate')->name("update-defect-in-out-date");
 
         // Print Line
         Route::post('/print-line-label', 'printLineLabel')->name("print-line-label");

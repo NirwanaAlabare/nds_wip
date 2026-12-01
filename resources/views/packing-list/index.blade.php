@@ -69,6 +69,10 @@
         .pl-chip:hover { border-color: #b9c2d0; }
         .pl-chip.on { background: #09244c; border-color: #09244c; color: #fff; }
         .pl-chip .n { opacity: .55; margin-left: 3px; }
+        .pl-chip-search { border: 1px solid #dfe3ea; background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 800; color: #09244c; width: 110px; outline: none; }
+        .pl-chip-search::placeholder { color: #9aa5b5; font-weight: 600; }
+        .pl-chip-search:hover { border-color: #b9c2d0; }
+        .pl-chip-search:focus { border-color: #09244c; }
 
         .carton-grid-visual {
             display: grid;
@@ -545,6 +549,7 @@
                                             <th>No.Carton</th>
                                             <th>Tipe Pack</th>
                                             <th>Qty</th>
+                                            <th>Qty Scan</th>
                                         </tr>
                                     </thead>
                                 </table>
@@ -580,6 +585,9 @@
                             <span class="fw-bold" style="font-size: 13px; color: #09244c;"><i class="fas fa-boxes"></i> Grid
                                 Karton Order:</span>
                             <div class="pl-chips" id="cartonFilters"></div>
+                            <input type="text" class="pl-chip-search" id="cartonSearch"
+                                placeholder="No. Carton"
+                                oninput="apply_carton_filter()">
                         </div>
                         <small class="text-primary">Klik salah satu kotak karton untuk melihat rincian isi &
                             kekurangan Qty</small>
@@ -1008,6 +1016,7 @@
             previewCartons = [];
             cartonFilter = 'all';
             $('#cartonFilters').empty();
+            $('#cartonSearch').val('');
             renderMeta('-', buyer_s, style_s, parseInt(tot_carton_s) || 0);
             $('#cartonGrid').html(
                 `<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Memuat data karton...</div>`);
@@ -1055,7 +1064,7 @@
                     };
 
                     let boxesHTML = previewCartons.map((c, idx) => `
-                        <div class="carton-box ${c.status === 'full' ? '' : c.status}" data-status="${c.status}" title="Detail CTN #${escHtml(c.no_carton)}"
+                        <div class="carton-box ${c.status === 'full' ? '' : c.status}" data-status="${c.status}" data-ctn="${escHtml(c.no_carton)}" title="Detail CTN #${escHtml(c.no_carton)}"
                             onclick="show_preview_carton(${idx}, this)">
                             <div>
                                 <div class="carton-header">
@@ -1104,8 +1113,16 @@
             $('#cartonFilters').html(fl.map(([k, l, n]) =>
                 `<button type="button" class="pl-chip ${cartonFilter === k ? 'on' : ''}" onclick="set_carton_filter('${k}')">${l}<span class="n">${n.toLocaleString()}</span></button>`
             ).join(''));
+            apply_carton_filter();
+        }
+
+        // terapkan filter status + pencarian no carton
+        function apply_carton_filter() {
+            let q = ($('#cartonSearch').val() || '').trim().toLowerCase();
             $('#cartonGrid .carton-box').each(function() {
-                $(this).toggle(cartonFilter === 'all' || $(this).data('status') === cartonFilter);
+                let okStatus = cartonFilter === 'all' || $(this).data('status') === cartonFilter;
+                let okCtn = !q || String($(this).attr('data-ctn')).toLowerCase().includes(q);
+                $(this).toggle(okStatus && okCtn);
             });
         }
 
@@ -1473,6 +1490,9 @@
                 {
                     data: 'qty'
                 },
+                {
+                    data: 'qty_scan'
+                },
 
             ],
             columnDefs: [{
@@ -1482,7 +1502,7 @@
                 {
                     targets: [0],
                     render: (data, type, row, meta) => {
-                        if (row.qty_fg >= '1') {
+                        if (Number(row.qty_scan) >= 1) {
                             return ``;
                         } else {
                             return `

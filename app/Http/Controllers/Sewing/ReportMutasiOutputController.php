@@ -4870,6 +4870,133 @@ class ReportMutasiOutputController extends Controller
             LEFT JOIN laravel_nds.sewing_temp ON sewing_temp.buyer = a.buyer and sewing_temp.style = a.styleno and sewing_temp.ws = a.ws and sewing_temp.color = a.color and sewing_temp.size = a.size
             $filter_final
             GROUP BY a.buyer, a.ws, a.styleno, a.color, a.size
+            -- Baris yang semua kolom tampilnya 0 / kosong tidak ditampilkan
+            HAVING
+            COALESCE(saldo_awal_sewing, 0) != 0
+            OR COALESCE(qty_loading, 0) != 0
+            OR COALESCE(terima_gudang, 0) != 0
+            OR COALESCE(qty_in_subcont, 0) != 0
+            OR COALESCE(input_rework_sewing, 0) != 0
+            OR COALESCE(input_rework_spotcleaning, 0) != 0
+            OR COALESCE(input_rework_mending, 0) != 0
+            OR COALESCE(defect_sewing, 0) != 0
+            OR COALESCE(defect_spotcleaning, 0) != 0
+            OR COALESCE(defect_mending, 0) != 0
+            OR COALESCE(qty_sew_reject, 0) != 0
+            OR COALESCE(qty_sewing, 0) != 0
+            OR COALESCE(qty_out_subcont, 0) != 0
+            OR COALESCE(sewing_adjust, 0) != 0
+            OR COALESCE(sewing_switching_in, 0) != 0
+            OR COALESCE(sewing_switching_out, 0) != 0
+            OR COALESCE(saldo_akhir_sewing, 0) != 0
+            OR COALESCE(saldo_awal_finishing, 0) != 0
+            OR COALESCE(input_rework_sewing_f, 0) != 0
+            OR COALESCE(input_rework_spotcleaning_f, 0) != 0
+            OR COALESCE(input_rework_mending_f, 0) != 0
+            OR COALESCE(defect_sewing_f, 0) != 0
+            OR COALESCE(defect_spotcleaning_f, 0) != 0
+            OR COALESCE(defect_mending_f, 0) != 0
+            OR COALESCE(qty_fin_reject, 0) != 0
+            OR COALESCE(qty_finishing, 0) != 0
+            OR COALESCE(qc_finishing_adjust, 0) != 0
+            OR COALESCE(qc_finishing_switching_in, 0) != 0
+            OR COALESCE(qc_finishing_switching_out, 0) != 0
+            OR COALESCE(saldo_akhir_finishing, 0) != 0
+            OR COALESCE(saldo_awal_secondary_proses, 0) != 0
+            OR COALESCE(total_in_sp, 0) != 0
+            OR COALESCE(rework_sp, 0) != 0
+            OR COALESCE(defect_sp, 0) != 0
+            OR COALESCE(reject_sp, 0) != 0
+            OR COALESCE(rft_sp, 0) != 0
+            OR COALESCE(finishing_adjust, 0) != 0
+            OR COALESCE(finishing_switching_in, 0) != 0
+            OR COALESCE(finishing_switching_out, 0) != 0
+            OR COALESCE(saldo_akhir_secondary_proses, 0) != 0
+            OR COALESCE(saldo_awal_finishing_pasang_kancing, 0) != 0
+            OR COALESCE(total_in_sp_pasang_kancing, 0) != 0
+            OR COALESCE(rework_sp_pasang_kancing, 0) != 0
+            OR COALESCE(defect_sp_pasang_kancing, 0) != 0
+            OR COALESCE(reject_sp_pasang_kancing, 0) != 0
+            OR COALESCE(rft_sp_pasang_kancing, 0) != 0
+            OR COALESCE(finishing_adjust_pasang_kancing, 0) != 0
+            OR COALESCE(saldo_akhir_finishing_pasang_kancing, 0) != 0
+            OR COALESCE(saldo_awal_finishing_bartack, 0) != 0
+            OR COALESCE(total_in_sp_bartack, 0) != 0
+            OR COALESCE(rework_sp_bartack, 0) != 0
+            OR COALESCE(defect_sp_bartack, 0) != 0
+            OR COALESCE(reject_sp_bartack, 0) != 0
+            OR COALESCE(rft_sp_bartack, 0) != 0
+            OR COALESCE(finishing_adjust_bartack, 0) != 0
+            OR COALESCE(saldo_akhir_finishing_bartack, 0) != 0
+            OR COALESCE(saldo_awal_finishing_heatseal, 0) != 0
+            OR COALESCE(total_in_sp_heatseal, 0) != 0
+            OR COALESCE(rework_sp_heatseal, 0) != 0
+            OR COALESCE(defect_sp_heatseal, 0) != 0
+            OR COALESCE(reject_sp_heatseal, 0) != 0
+            OR COALESCE(rft_sp_heatseal, 0) != 0
+            OR COALESCE(finishing_adjust_heatseal, 0) != 0
+            OR COALESCE(saldo_akhir_finishing_heatseal, 0) != 0
+            OR COALESCE(saldo_awal_finishing_snap, 0) != 0
+            OR COALESCE(total_in_sp_snap, 0) != 0
+            OR COALESCE(rework_sp_snap, 0) != 0
+            OR COALESCE(defect_sp_snap, 0) != 0
+            OR COALESCE(reject_sp_snap, 0) != 0
+            OR COALESCE(rft_sp_snap, 0) != 0
+            OR COALESCE(finishing_adjust_snap, 0) != 0
+            OR COALESCE(saldo_akhir_finishing_snap, 0) != 0
+            OR COALESCE(saldo_awal_finishing_embro, 0) != 0
+            OR COALESCE(total_in_sp_embro, 0) != 0
+            OR COALESCE(rework_sp_embro, 0) != 0
+            OR COALESCE(defect_sp_embro, 0) != 0
+            OR COALESCE(reject_sp_embro, 0) != 0
+            OR COALESCE(rft_sp_embro, 0) != 0
+            OR COALESCE(finishing_adjust_embro, 0) != 0
+            OR COALESCE(saldo_akhir_finishing_embro, 0) != 0
+            OR COALESCE(saldo_awal_defect_sewing, 0) != 0
+            OR COALESCE(total_defect_sewing, 0) != 0
+            OR COALESCE(total_input_rework_sewing, 0) != 0
+            OR COALESCE(defect_sewing_adjust, 0) != 0
+            OR COALESCE(defect_sewing_switching_in, 0) != 0
+            OR COALESCE(defect_sewing_switching_out, 0) != 0
+            OR COALESCE(saldo_akhir_defect_sewing, 0) != 0
+            OR COALESCE(saldo_awal_defect_spotcleaning, 0) != 0
+            OR COALESCE(total_defect_spotcleaning, 0) != 0
+            OR COALESCE(total_input_rework_spotcleaning, 0) != 0
+            OR COALESCE(defect_spotcleaning_adjust, 0) != 0
+            OR COALESCE(defect_spotcleaning_switching_in, 0) != 0
+            OR COALESCE(defect_spotcleaning_switching_out, 0) != 0
+            OR COALESCE(saldo_akhir_defect_spotcleaning, 0) != 0
+            OR COALESCE(saldo_awal_defect_mending, 0) != 0
+            OR COALESCE(total_defect_mending, 0) != 0
+            OR COALESCE(total_input_rework_mending, 0) != 0
+            OR COALESCE(defect_mending_adjust, 0) != 0
+            OR COALESCE(defect_mending_switching_in, 0) != 0
+            OR COALESCE(defect_mending_switching_out, 0) != 0
+            OR COALESCE(saldo_akhir_mending, 0) != 0
+            OR COALESCE(qty_transit_saldo_awal, 0) != 0
+            OR COALESCE(qty_transit_terima_sewing, 0) != 0
+            OR COALESCE(qty_transit_terima_qc_finishing, 0) != 0
+            OR COALESCE(qty_transit_terima_finishing, 0) != 0
+            OR COALESCE(qty_transit_keluar_qc_reject, 0) != 0
+            OR COALESCE(qty_transit_keluar_packing, 0) != 0
+            OR COALESCE(qty_transit_adjustment, 0) != 0
+            OR COALESCE(qty_transit_keluar_saldo_akhir, 0) != 0
+            OR COALESCE(saldo_awal_reject, 0) != 0
+            OR COALESCE(qty_reject_in, 0) != 0
+            OR COALESCE(qty_reworked, 0) != 0
+            OR COALESCE(qty_reworked_qc, 0) != 0
+            OR COALESCE(qty_reworked_finishing, 0) != 0
+            OR COALESCE(qty_reworked_secondary, 0) != 0
+            OR COALESCE(qty_reworked_pasang_kancing, 0) != 0
+            OR COALESCE(qty_reworked_bartack, 0) != 0
+            OR COALESCE(qty_reworked_heatseal, 0) != 0
+            OR COALESCE(qty_reworked_snap, 0) != 0
+            OR COALESCE(qty_reworked_embro, 0) != 0
+            OR COALESCE(qty_rejected, 0) != 0
+            OR COALESCE(qc_reject_adjust, 0) != 0
+            OR COALESCE(qc_reject_switching_in, 0) != 0
+            OR COALESCE(qc_reject_switching_out, 0) != 0
+            OR COALESCE(saldo_akhir_qc_reject, 0) != 0
         ";
 
         return $query;
@@ -4913,8 +5040,6 @@ class ReportMutasiOutputController extends Controller
     // {
     //     return Excel::download(new export_excel_mut_output($request->start_date, $request->end_date, $request->buyer), 'Laporan_Penerimaan FG_Stok.xlsx');
     // }
-
-
 
     public function export_excel_mut_output(Request $request)
     {

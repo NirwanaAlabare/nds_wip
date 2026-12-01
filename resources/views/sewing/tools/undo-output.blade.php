@@ -24,7 +24,7 @@
                 <select class="form-select" name="department" id="department">
                     <option value="qc">QC</option>
                     <option value="packing">FINISHING</option>
-                    <option value="packing_po">PACKING</option>
+                    {{-- <option value="packing_po">PACKING</option> --}}
                 </select>
             </div>
             <label class="form-label">Kode Numbering :</label>
@@ -68,6 +68,21 @@
         <div class="card-footer border-1">
             <button type="button" class="btn btn-sb-secondary btn-block" onclick="undoOutputSubmit()"><i class="fa fa-rotate"></i> UNDO</button>
             <button type="button" class="btn btn-success btn-block" onclick="restoreUndoOutputSubmit()"><i class="fa fa-circle"></i> RESTORE</button>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header bg-sb">
+            <h5 class="card-title text-light">
+                <i class="fa fa-calendar fa-sm"></i> Update Tanggal Output
+            </h5>
+        </div>
+        <div class="card-body">
+            <label class="form-label">Ubah Tanggal Output Ke :</label>
+            <input type="date" class="form-control" name="tanggal_baru" id="tanggal_baru" value="{{ date('Y-m-d') }}">
+            <div class="form-text">Hanya tanggal yang diubah, jam output tetap. Berlaku untuk kode numbering &amp; department di atas.</div>
+        </div>
+        <div class="card-footer border-1">
+            <button type="button" class="btn btn-primary btn-block" onclick="changeOutputDateSubmit()"><i class="fa fa-calendar"></i> UBAH TANGGAL</button>
         </div>
     </div>
 @endsection
@@ -255,6 +270,82 @@
                                 icon: 'error',
                                 title: 'Error',
                                 text: 'Terjadi kesalahan saat memproses permintaan.',
+                                showCancelButton: false,
+                                showConfirmButton: true,
+                                confirmButtonText: 'Oke',
+                                confirmButtonColor: "#082149",
+                            });
+                        }
+                    });
+                }
+            });
+        }
+
+        function changeOutputDateSubmit() {
+            let tanggalBaru = $("#tanggal_baru").val();
+
+            if (!$("#kode_numbering").val().trim() || !tanggalBaru) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Peringatan',
+                    html: 'Kode Numbering dan Tanggal harus diisi.',
+                    confirmButtonText: 'Oke',
+                    confirmButtonColor: "#082149",
+                });
+
+                return;
+            }
+
+            Swal.fire({
+                title: 'Ubah Tanggal Output',
+                html: '<span class="text-danger"><b>Critical</b></span> <br> Yakin akan mengubah tanggal output ini ke <b>' + tanggalBaru + '</b>?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'UBAH',
+                cancelButtonText: 'BATAL',
+                confirmButtonColor: "#dc3545"
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    document.getElementById("loading").classList.remove("d-none");
+
+                    $.ajax({
+                        url: "{{ route('change-output-date-submit') }}",
+                        type: "post",
+                        data: {
+                            kode_numbering: $("#kode_numbering").val(),
+                            department: $("#department").val(),
+                            tanggal: tanggalBaru
+                        },
+                        dataType: "json",
+                        success: function (res) {
+                            document.getElementById("loading").classList.add("d-none");
+
+                            Swal.fire({
+                                icon: res.status == 200 ? 'success' : 'info',
+                                title: 'Info',
+                                html: res.message,
+                                showCancelButton: false,
+                                showConfirmButton: true,
+                                confirmButtonText: 'Oke',
+                                confirmButtonColor: "#082149",
+                            });
+
+                            listTableReload();
+                        },
+                        error: function(jqXHR) {
+                            document.getElementById("loading").classList.add("d-none");
+
+                            console.log(jqXHR);
+
+                            let message = 'Terjadi kesalahan saat memproses permintaan.';
+                            if (jqXHR.responseJSON && jqXHR.responseJSON.errors) {
+                                message = Object.values(jqXHR.responseJSON.errors).flat().join('<br>');
+                            }
+
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Error',
+                                html: message,
                                 showCancelButton: false,
                                 showConfirmButton: true,
                                 confirmButtonText: 'Oke',
