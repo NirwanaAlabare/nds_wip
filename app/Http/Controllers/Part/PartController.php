@@ -2842,9 +2842,9 @@ class PartController extends Controller
         );
     }
 
-    public function getPartForms(Request $request)
+    public function partFormQuery($filterKode = null, $filterWs = null, $filterPanel = null, $status = null)
     {
-        $incompleteFormsQuery = FormCutInput::selectRaw("
+        $formsQuery = FormCutInput::selectRaw("
             form_cut_input.id,
             users.name as alokasi,
             form_cut_input.status,
@@ -2876,28 +2876,41 @@ class PartController extends Controller
         })->
         whereRaw("part.created_at >= DATE ( NOW()- INTERVAL 1 YEAR )");
         // Filter disamakan dengan pendingPartFilter() (kolom part, LIKE %...%)
-        if ($request->filter_kode) {
-            $incompleteFormsQuery->where("part.kode", "LIKE", "%".$request->filter_kode."%");
+        if ($filterKode) {
+            $formsQuery->where("part.kode", "LIKE", "%".$filterKode."%");
         }
-        if ($request->filter_ws) {
-            $incompleteFormsQuery->where("part.act_costing_ws", "LIKE", "%".$request->filter_ws."%");
+        if ($filterWs) {
+            $formsQuery->where("part.act_costing_ws", "LIKE", "%".$filterWs."%");
         }
-        if ($request->filter_panel) {
-            $incompleteFormsQuery->where("part.panel", "LIKE", "%".$request->filter_panel."%");
+        if ($filterPanel) {
+            $formsQuery->where("part.panel", "LIKE", "%".$filterPanel."%");
         }
-        if ($request->status == "incomplete") {
-            $incompleteFormsQuery->where("form_cut_input.status", "!=", "SELESAI PENGERJAAN");
+        if ($status == "incomplete") {
+            $formsQuery->where("form_cut_input.status", "!=", "SELESAI PENGERJAAN");
         }
-        if ($request->status == "pending") {
-            $incompleteFormsQuery->where("form_cut_input.status", "=", "SELESAI PENGERJAAN")->whereNull("part_form.id");
+        if ($status == "pending") {
+            $formsQuery->where("form_cut_input.status", "=", "SELESAI PENGERJAAN")->whereNull("part_form.id");
         }
-        if ($request->status == "allocated") {
-            $incompleteFormsQuery->where("form_cut_input.status", "=", "SELESAI PENGERJAAN")->whereNotNull("part_form.id");
+        if ($status == "allocated") {
+            $formsQuery->where("form_cut_input.status", "=", "SELESAI PENGERJAAN")->whereNotNull("part_form.id");
         }
-        $incompleteForms = $incompleteFormsQuery->groupBy("form_cut_input.id")->orderBy("form_cut_input.waktu_mulai", "desc")->get();
+        $forms = $formsQuery->groupBy("form_cut_input.id")->orderBy("form_cut_input.waktu_mulai", "desc");
+
+        return $forms;
+    }
+
+    public function getPartForms(Request $request)
+    {
+        $filterKode = $request->filter_kode;
+        $filterWs = $request->filter_ws;
+        $filterPanel = $request->filter_panel;
+        $status = $request->status;
+
+        $formsQuery = $this->partFormQuery($filterKode, $filterWs, $filterPanel, $status);
+        $forms = $formsQuery->get();
 
         // Total lembar dihitung dari data yang sudah terfilter (filter kolom datatable), sebelum dipotong per halaman
-        $datatable = new class($incompleteForms) extends \Yajra\DataTables\CollectionDataTable {
+        $datatable = new class($forms) extends \Yajra\DataTables\CollectionDataTable {
             protected $sumTotalLembar = 0;
 
             protected function paginate()
@@ -2916,6 +2929,19 @@ class PartController extends Controller
         };
 
         return $datatable->toJson();
+    }
+
+    public function getPartFormList(Request $request)
+    {
+        $filterKode = $request->filter_kode;
+        $filterWs = $request->filter_ws;
+        $filterPanel = $request->filter_panel;
+        $status = $request->status;
+
+        $formsQuery = $this->partFormQuery($filterKode, $filterWs, $filterPanel, $status);
+        $forms = $formsQuery->get();
+
+        return $forms;
     }
 
     /**
@@ -2956,6 +2982,28 @@ class PartController extends Controller
             ->get();
 
         return response()->json(["status" => 200, "parts" => $parts]);
+    }
+
+    public function getPartList(Request $request) 
+    {
+        $parts = Part::where('created_at', '>', now()->subYear());
+
+        if ($request->filled('act_costing_ws')) {
+            $parts->where('act_costing_ws', $request->act_costing_ws);
+        }
+
+        if ($request->filled('panel')) {
+            $parts->where('panel', $request->panel);
+        }
+
+        return response()->json($parts->orderBy('id', "desc")->get());
+    }
+
+    public function getPartInformation(Request $request)
+    {
+        $part = Part::with('partDetails')->where('kode', $request->kode)->first();
+
+        return $part;
     }
 
     /**
