@@ -29,6 +29,75 @@ class RumusCeisa
     // mulai 1 Nov, sedangkan rumus Total baru mulai 15 Nov.
     const CUTOFF_SUPPLIER = '2026-11-01';
 
+    // ---- BC 2.7 dipecah IN / OUT ----
+    // CEISA cuma punya satu kode 27 untuk dua arah. Arahnya, berurutan:
+    //   1. Sudah di-update di Signalbit: ikut Signalbit - ada di bpb = IN, ada di bppb = OUT. Kuncinya sama
+    //      dengan pencocokan Laporan Rekonsiliasi: jenis_dok 'BC 2.7', nomor daftar (bcno) & 6 digit
+    //      terakhir nomor aju.
+    //   2. Belum di-update:
+    //      - insert manual (exim_ceisa_manual, nomor INS/EXIM/...): IN. Pemasukan BC 2.7 dulu (s.d. Apr 2026)
+    //        dicatat lewat insert.
+    //      - upload (exim_header): IN kalau Nirwana penerima barangnya (kode entitas 8), selain itu OUT
+    //        (Nirwana pengirim, kode entitas 3). Sampai Apr 2026 upload isinya pengeluaran saja; sesudahnya
+    //        pemasukan ikut di-upload.
+    //   Dicek Nov 2026: aturan no. 2 cocok 100% dengan Signalbit untuk dokumen yang sudah di-update.
+    // Yang berubah cuma jenis dok yang DITAMPILKAN & disaring. Pencocokan ke Signalbit dan keterangan
+    // Update Data Ceisa tetap memakai 'BC 2.7' apa adanya.
+    const BC27 = 'BC 2.7';
+
+    // Bagian CASE untuk aturan no. 1 (Signalbit). $kolomAju boleh nomor aju lengkap atau 6 digit.
+    private static function arah27Signalbit($kolomAju, $kolomDaftar)
+    {
+        $ada = function ($tabel) use ($kolomAju, $kolomDaftar) {
+            return "EXISTS(SELECT 1 FROM ".$tabel." sb27
+                            WHERE sb27.bcno = LPAD(".$kolomDaftar.", 6, 0)
+                              AND sb27.jenis_dok = '".self::BC27."'
+                              AND RIGHT(sb27.nomor_aju, 6) = RIGHT(".$kolomAju.", 6))";
+        };
+        return "WHEN ".$ada('bpb')." THEN 'IN'
+                WHEN ".$ada('bppb')." THEN 'OUT'";
+    }
+
+    // Arah dokumen hasil upload (exim_header): 'IN' / 'OUT' untuk kode 27, NULL untuk dokumen lain.
+    public static function arah27Upload($kolomKode, $kolomAju, $kolomDaftar)
+    {
+        return "IF((".$kolomKode.") + 0 = 27,
+                CASE ".self::arah27Signalbit($kolomAju, $kolomDaftar)."
+                WHEN EXISTS(SELECT 1 FROM exim_entitas ea27
+                             WHERE ea27.nomor_aju = ".$kolomAju."
+                               AND ea27.kode_entitas = 8
+                               AND ea27.nama_entitas LIKE '%NIRWANA ALABARE%') THEN 'IN'
+                ELSE 'OUT' END,
+                NULL)";
+    }
+
+    // Arah dokumen hasil insert manual (exim_ceisa_manual).
+    public static function arah27Insert($kolomAju, $kolomDaftar)
+    {
+        return "CASE ".self::arah27Signalbit($kolomAju, $kolomDaftar)." ELSE 'IN' END";
+    }
+
+    // Jenis dok yang ditampilkan: 'BC 2.7' jadi 'BC 2.7 IN' / 'BC 2.7 OUT', jenis lain apa adanya.
+    public static function jenisTampil($kolomJenis, $ekspresiArah)
+    {
+        return "IF(".$kolomJenis." = '".self::BC27."', CONCAT('".self::BC27." ', ".$ekspresiArah."), ".$kolomJenis.")";
+    }
+
+    // Pilihan filter Jenis Dok (baris masterpilihan.nama_pilihan): 'BC 2.7' diganti 'BC 2.7 IN' & 'BC 2.7 OUT'.
+    public static function pilihanJenisDok($rows)
+    {
+        $hasil = array();
+        foreach ($rows as $r) {
+            if (trim((string) $r->nama_pilihan) === self::BC27) {
+                $hasil[] = (object) array('nama_pilihan' => self::BC27.' IN');
+                $hasil[] = (object) array('nama_pilihan' => self::BC27.' OUT');
+            } else {
+                $hasil[] = $r;
+            }
+        }
+        return $hasil;
+    }
+
     // Tambahan kolom untuk subquery "select eb.* ... from exim_barang eb": tanggal daftar dokumennya
     // (exim_header.tanggal_daftar, varchar yyyy-mm-dd).
     public static function kolomTanggal()
