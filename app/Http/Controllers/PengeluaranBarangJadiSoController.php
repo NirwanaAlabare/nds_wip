@@ -662,6 +662,10 @@ class PengeluaranBarangJadiSoController extends Controller
             'lines.*.qty'       => 'required|integer|min:1',
         ]);
 
+        if (checkClosingDate($request->bppb_date)) {
+            return response()->json(['message' => 'BPPB Date sudah masuk periode closing (sampai ' . periodeClosing() . ').'], 422);
+        }
+
         // Stok dihitung ulang dengan parameter yang sama dengan tampilan (po / ws_ids / per_po)
         [$rows, $perPo] = $this->detailRows($request);
         $g = strtolower($request->grade);
