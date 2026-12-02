@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Cutting;
 use App\Http\Controllers\Controller;
 use App\Models\Cutting\PenerimaanCutting;
 use App\Models\Cutting\FormCutInputDetail;
+use App\Models\Cutting\Piping;
+use App\Models\Cutting\PipingProcessDetail;
 use Carbon\Carbon;
 use DB;
 use Excel;
@@ -360,9 +362,13 @@ class PenerimaanCuttingController extends Controller
         $tanggalDanWaktu  = $parsedTglTerima->format('Y-m-d H:i:s');
 
         // 2. Cari Data Penerimaan Cutting
-        $penerimaanCutting = PenerimaanCutting::where('id', $request->id)
-            ->orWhere('whs_bppb_det_id', $request->whs_bppb_det_id)
-            ->first();
+        // Prioritaskan id; whs_bppb_det_id hanya sebagai fallback jika terisi
+        // (orWhere dengan nilai null jadi "OR whs_bppb_det_id IS NULL" dan bisa mengambil baris lain)
+        $penerimaanCutting = PenerimaanCutting::find($request->id);
+
+        if (!$penerimaanCutting && $request->filled('whs_bppb_det_id')) {
+            $penerimaanCutting = PenerimaanCutting::where('whs_bppb_det_id', $request->whs_bppb_det_id)->first();
+        }
 
         if (!$penerimaanCutting) {
             return response()->json([
@@ -371,8 +377,23 @@ class PenerimaanCuttingController extends Controller
             ], 404);
         }
 
-        // Cek jika sudah ada pemakaian (menggunakan id_roll dari database/request)
-        $idRoll = $request->id_roll ?? $penerimaanCutting->id_roll;
+        // Check closing date
+        $closingMessages = [];
+        if (checkClosingDate($tanggalDanWaktu)) {
+            $closingMessages[] = "Tanggal perubahan sudah closing (" . $tanggalDanWaktu . ").";
+        }
+        if (checkClosingDate($penerimaanCutting->tanggal_terima)) {
+            $closingMessages[] = "Data penerimaan sudah closing (" . $penerimaanCutting->tanggal_terima . ").";
+        }
+        if ($closingMessages) {
+            return response()->json([
+                'status'  => 400,
+                'message' => implode('<br>', $closingMessages),
+            ], 400);
+        }
+
+        // Roll yang dicek & dihitung ulang harus roll milik data penerimaan ini
+        $idRoll = $penerimaanCutting->id_roll;
         // $firstUsage = $cuttingService->isRollUsed($idRoll, true);
         // if (checkClosingDate($firstUsage)) {
         //     return response()->json([
@@ -384,9 +405,13 @@ class PenerimaanCuttingController extends Controller
         // }
 
         // Cek tanggal pemakaian pertama tidak boleh lebih duluan dari penerimaan pertama
-        $firstPemakaian = FormCutInputDetail::where('id_roll', $penerimaanCutting->id_roll)
-            ->whereNotNull('created_at')
-            ->min('created_at');
+        // Pemakaian = form cut, piping, piping process & alokasi GR panel (sama seperti isRollUsed)
+        $firstPemakaian = collect([
+            FormCutInputDetail::where('id_roll', $idRoll)->whereNotNull('created_at')->min('created_at'),
+            Piping::where('id_roll', $idRoll)->whereNotNull('created_at')->min('created_at'),
+            PipingProcessDetail::where('id_roll', $idRoll)->whereNotNull('created_at')->min('created_at'),
+            DB::table('form_cut_alokasi_gr_panel_barcode')->where('barcode', $idRoll)->whereNotNull('created_at')->min('created_at'),
+        ])->filter()->sortBy(fn ($tgl) => strtotime($tgl))->first();
 
         if ($firstPemakaian) {
             // Penerimaan pertama setelah diedit (penerimaan lain + tanggal baru dari request)
@@ -422,27 +447,35 @@ class PenerimaanCuttingController extends Controller
         $penerimaanCutting->edited_by      = $user->id;
         $penerimaanCutting->edited_at      = $now;
 
-        // Simpan Perubahan ke Database
-        if ($penerimaanCutting->save()) {
-            // Langsung calculate jika belum ada yang sudah close
-            $firstUsage = $cuttingService->isRollUsed($idRoll, true);
-            $checkClosing = checkClosingDate($firstUsage);
-            if (!$checkClosing) {
-                $cuttingService->fixChainedQty($penerimaanCutting->id_roll, null);
-            }
+        // Simpan + hitung ulang dalam satu transaksi: jika hitung ulang gagal, perubahan tanggal ikut dibatalkan
+        try {
+            $checkClosing = DB::transaction(function () use ($penerimaanCutting, $cuttingService, $idRoll) {
+                if (!$penerimaanCutting->save()) {
+                    throw new \RuntimeException('Gagal memperbarui data penerimaan.');
+                }
 
+                // Langsung calculate jika belum ada yang sudah close
+                $firstUsage = $cuttingService->isRollUsed($idRoll, true);
+                $checkClosing = checkClosingDate($firstUsage);
+                if (!$checkClosing) {
+                    $cuttingService->fixChainedQty($idRoll, null);
+                }
+
+                return $checkClosing;
+            });
+        } catch (\Throwable $th) {
             return response()->json([
-                'status'     => 200,
-                'message'    => 'Data Penerimaan Fabric Cutting berhasil diperbarui.' . ($checkClosing ? "<br>Ada pemakaian yang masuk ke periode yang sudah ditutup." : ""),
-                'table'      => 'datatable',
-                'data'       => $penerimaanCutting
-            ], 200);
+                'status'  => 500,
+                'message' => 'Gagal memperbarui data penerimaan. ' . $th->getMessage()
+            ], 500);
         }
 
         return response()->json([
-            'status'  => 500,
-            'message' => 'Gagal memperbarui data penerimaan.'
-        ], 500);
+            'status'     => 200,
+            'message'    => 'Data Penerimaan Fabric Cutting berhasil diperbarui.' . ($checkClosing ? "<br>Ada pemakaian yang masuk ke periode yang sudah ditutup." : ""),
+            'table'      => 'datatable',
+            'data'       => $penerimaanCutting
+        ], 200);
     }
 
     /**

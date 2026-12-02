@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Stocker;
 
 use App\Http\Controllers\Controller;
 use App\Imports\ImportStockerManual;
+use App\Models\Part\Part;
+use App\Models\Part\PartSplit;
 use App\Models\Cutting\FormCutInput;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Dc\DCIn;
@@ -488,12 +490,23 @@ class StockerToolsController extends Controller
      * Ambil stocker hasil Import Stocker Manual.
      * type "stocker" : berdasarkan batch atau salah satu ID stocker di batch tersebut.
      * type "notes"   : berdasarkan notes stocker (bisa lebih dari satu batch).
+     * type "selected": daftar ID stocker tertentu (hapus per baris / terpilih).
      */
     private function getImportStockerManualBatch($type, $value)
     {
-        $value = trim($value ?? '');
-        if (!$value) {
-            return null;
+        if ($type == "selected") {
+            $value = collect(is_array($value) ? $value : [$value])->map(function ($item) {
+                return trim((string) $item);
+            })->filter()->unique()->values();
+
+            if ($value->isEmpty()) {
+                return null;
+            }
+        } else {
+            $value = trim(is_string($value) ? $value : '');
+            if (!$value) {
+                return null;
+            }
         }
 
         // Stocker inject: tanpa form cut, shade = group_stocker = uuid batch
@@ -501,6 +514,8 @@ class StockerToolsController extends Controller
 
         if ($type == "notes") {
             $stockers->where("notes", $value);
+        } else if ($type == "selected") {
+            $stockers->whereIn("id_qr_stocker", $value);
         } else {
             $batch = $value;
             $stocker = Stocker::select("group_stocker")->where("id_qr_stocker", $value)->first();
@@ -536,12 +551,38 @@ class StockerToolsController extends Controller
         $qrStockers = $importBatch["stockers"]->pluck("id_qr_stocker");
         $idStockers = $importBatch["stockers"]->pluck("id");
 
+        // Detail per stocker (DC, Secondary, WIP Out, Loading)
+        $dcIn = DCIn::whereIn("id_qr_stocker", $qrStockers)->get()->groupBy("id_qr_stocker");
+        $secondaryInhouseIn = SecondaryInhouseIn::whereIn("id_qr_stocker", $qrStockers)->get()->groupBy("id_qr_stocker");
+        $secondaryInhouse = SecondaryInhouse::whereIn("id_qr_stocker", $qrStockers)->get()->groupBy("id_qr_stocker");
+        $secondaryIn = SecondaryIn::whereIn("id_qr_stocker", $qrStockers)->get()->groupBy("id_qr_stocker");
+        $wipOut = DB::table("wip_out_det")
+            ->select("wip_out_det.id_qr_stocker", "wip_out_det.qty", "wip_out.tgl_form")
+            ->leftJoin("wip_out", "wip_out.id", "=", "wip_out_det.id_wip_out")
+            ->whereIn("wip_out_det.id_qr_stocker", $qrStockers)
+            ->get()
+            ->groupBy("id_qr_stocker");
+        $loadingLine = LoadingLine::whereIn("stocker_id", $idStockers)->get()->groupBy("stocker_id");
+
+        $joinDates = function ($items, $column) {
+            return $items ? $items->pluck($column)->filter()->map(function ($date) {
+                return substr($date, 0, 10);
+            })->unique()->implode(", ") : null;
+        };
+
         return [
             "status" => 200,
             "message" => "Data inject stocker ditemukan",
             "data" => [
                 "batch" => $importBatch["batch"],
-                "stockers" => $importBatch["stockers"]->map(function ($stocker) {
+                "stockers" => $importBatch["stockers"]->map(function ($stocker) use ($dcIn, $secondaryInhouseIn, $secondaryInhouse, $secondaryIn, $wipOut, $loadingLine, $joinDates) {
+                    $stockerDcIn = $dcIn->get($stocker->id_qr_stocker);
+                    $stockerSecondaryInhouseIn = $secondaryInhouseIn->get($stocker->id_qr_stocker);
+                    $stockerSecondaryInhouse = $secondaryInhouse->get($stocker->id_qr_stocker);
+                    $stockerSecondaryIn = $secondaryIn->get($stocker->id_qr_stocker);
+                    $stockerWipOut = $wipOut->get($stocker->id_qr_stocker);
+                    $stockerLoadingLine = $loadingLine->get($stocker->id);
+
                     return [
                         "id_qr_stocker" => $stocker->id_qr_stocker,
                         "act_costing_ws" => $stocker->act_costing_ws,
@@ -549,18 +590,33 @@ class StockerToolsController extends Controller
                         "size" => $stocker->size,
                         "panel" => $stocker->panel,
                         "qty" => $stocker->qty_ply,
+                        // Tanggal proses (DC & Secondary memakai tanggal yang sama saat import)
+                        "tanggal_dc" => $joinDates($stockerDcIn, "tgl_trans")
+                            ?: $joinDates($stockerSecondaryInhouseIn, "tgl_trans")
+                            ?: $joinDates($stockerSecondaryInhouse, "tgl_trans")
+                            ?: $joinDates($stockerSecondaryIn, "tgl_trans"),
+                        "dc_qty" => $stockerDcIn ? $stockerDcIn->sum(function ($item) {
+                            return $item->qty_awal - $item->qty_reject + $item->qty_replace;
+                        }) : null,
+                        "in_secondary_qty" => $stockerSecondaryInhouseIn ? $stockerSecondaryInhouseIn->sum("qty_in") : null,
+                        "out_secondary_qty" => $stockerSecondaryInhouse ? $stockerSecondaryInhouse->sum("qty_in") : null,
+                        "secondary_in_qty" => $stockerSecondaryIn ? $stockerSecondaryIn->sum("qty_in") : null,
+                        "tanggal_wip_out" => $joinDates($stockerWipOut, "tgl_form"),
+                        "wip_out_qty" => $stockerWipOut ? $stockerWipOut->sum("qty") : null,
+                        "loading_qty" => $stockerLoadingLine ? $stockerLoadingLine->sum("qty") : null,
+                        "tanggal_loading" => $joinDates($stockerLoadingLine, "tanggal_loading"),
                         "notes" => $stocker->notes,
                         "batch" => $stocker->group_stocker,
                         "created_at" => $stocker->created_at ? $stocker->created_at->format("Y-m-d") : null,
                         "created_by_username" => $stocker->created_by_username,
                     ];
                 })->values(),
-                "dc_in" => DCIn::whereIn("id_qr_stocker", $qrStockers)->count(),
-                "secondary_inhouse_in" => SecondaryInhouseIn::whereIn("id_qr_stocker", $qrStockers)->count(),
-                "secondary_inhouse" => SecondaryInhouse::whereIn("id_qr_stocker", $qrStockers)->count(),
-                "secondary_in" => SecondaryIn::whereIn("id_qr_stocker", $qrStockers)->count(),
-                "wip_out" => DB::table("wip_out_det")->whereIn("id_qr_stocker", $qrStockers)->count(),
-                "loading_line" => LoadingLine::whereIn("stocker_id", $idStockers)->count(),
+                "dc_in" => $dcIn->flatten()->count(),
+                "secondary_inhouse_in" => $secondaryInhouseIn->flatten()->count(),
+                "secondary_inhouse" => $secondaryInhouse->flatten()->count(),
+                "secondary_in" => $secondaryIn->flatten()->count(),
+                "wip_out" => $wipOut->flatten()->count(),
+                "loading_line" => $loadingLine->flatten()->count(),
             ],
         ];
     }
@@ -1342,6 +1398,83 @@ class StockerToolsController extends Controller
         return response()->json([
             'status' => 200,
             'message' => 'Separate Stocker berhasil di-reset.'
+        ]);
+    }
+
+    public function storeModifyPartSplit(Request $request) 
+    {
+        $validatedRequest = $request->validate([
+            "part_id" => "required",
+            "form_id" => "required",
+            "suffix" => "required",
+        ]);
+
+        $partId = $validatedRequest['part_id'];
+        $formId = $validatedRequest['form_id'];
+        $suffix = $validatedRequest['suffix'];
+        $bypassStocker = $request->boolean('bypass_stocker');
+
+        // Check Part
+        $part = Part::find($partId);
+        if (!$part) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Part tidak ditemukan.'
+            ]);
+        }
+
+        // Check Form
+        $form = FormCutInput::find($formId);
+        if (!$form) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Form tidak ditemukan.'
+            ]);
+        }
+
+        // Check Part Split
+        $checkPartSplit = PartSplit::where("part_id", $partId)->where("form_id", $formId)->count();
+        if ($checkPartSplit) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Part Split '.$part->act_costing_ws.' panel '.$part->panel.' form '.$form->no_form.' sudah ada.'
+            ]);
+        }
+
+        // Check Stocker
+        if (!$bypassStocker) {
+            $checkStocker = Stocker::where("form_cut_id", $formId)->first();
+            if ($checkStocker) {
+                return response()->json([
+                    'status' => 400,
+                    'message' => 'Stocker form '.$form->no_form.' sudah dibuat.'
+                ]);
+            }
+        }
+
+        // Create Part Split
+        $createPartSplit = PartSplit::create([
+            "part_id" => $part->id,
+            "form_id" => $form->id,
+            "split_at" => $form->no_cut,
+            "suffix" => $suffix,
+            "created_by" => Auth::user()->id,
+            "created_by_username" => Auth::user()->username,
+        ]);
+
+        if ($createPartSplit) {
+            // Reorder stocker numbering
+            $stockerService->reorderStockerNumbering($part->id);
+
+            return response()->json([
+                'status' => 200,
+                'message' => 'Part Split '.$part->act_costing_ws.' panel '.$part->panel.' sudah dibuat. <br> Sekuen baru dimulai dari <a href="'.route("show-stocker", ["formCutId" => $form->id]).'">No. Cut '.$form->no_cut.' Form '.$form->no_form.'</a>'
+            ]);
+        }
+
+        return response()->json([
+            'status' => 400,
+            'message' => 'Terjadi kesalahan saat menyimpan data part split'
         ]);
     }
 }

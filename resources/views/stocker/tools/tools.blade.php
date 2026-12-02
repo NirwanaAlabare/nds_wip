@@ -11,6 +11,31 @@
     <link rel="stylesheet" href="{{ asset('plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css') }}">
 
     <style type="text/css">
+        /* Tabel Undo Import Stocker Manual */
+        #datatable-undo-import-stocker-manual {
+            font-size: 0.8rem;
+        }
+        #datatable-undo-import-stocker-manual th,
+        #datatable-undo-import-stocker-manual td {
+            white-space: nowrap;
+            vertical-align: middle;
+            padding: 0.3rem 0.5rem;
+        }
+        #datatable-undo-import-stocker-manual thead tr:first-child th {
+            background: #f8f9fa;
+        }
+        #datatable-undo-import-stocker-manual .undo-import-stocker-manual-filter {
+            min-width: 70px;
+            font-size: 0.75rem;
+            padding: 0.15rem 0.35rem;
+        }
+        #datatable-undo-import-stocker-manual td.undo-notes {
+            white-space: normal;
+            min-width: 150px;
+        }
+        #datatable-undo-import-stocker-manual tfoot th {
+            background: #f8f9fa;
+        }
         input[type=file]::file-selector-button {
         margin-right: 20px;
         border: none;
@@ -69,13 +94,14 @@
             </h5>
         </div>
         <div class="card-body">
-            <div class="row">
+            @include('layouts.tools-search')
+            <div class="row g-3">
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">Reset Stocker</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#resetStockerModal">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="reset hapus stocker form" data-bs-toggle="modal" data-bs-target="#resetStockerModal">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Reset Stocker Form</h5>
                             </div>
@@ -83,8 +109,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#resetStockerIdModal">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="reset hapus stocker id" data-bs-toggle="modal" data-bs-target="#resetStockerIdModal">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Reset Stocker by ID</h5>
                             </div>
@@ -92,8 +118,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="resetRedundantStocker()">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="reset hapus stocker double duplikat redundant" onclick="resetRedundantStocker()">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Reset Redundant Stocker</h5>
                             </div>
@@ -101,8 +127,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#undoStockerAdditionalModal">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="reset undo hapus stocker additional tambahan" data-bs-toggle="modal" data-bs-target="#undoStockerAdditionalModal">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Reset Stocker Additional</h5>
                             </div>
@@ -110,8 +136,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#resetModifySizeQty">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="reset undo modify size qty" data-bs-toggle="modal" data-bs-target="#resetModifySizeQty">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Reset Modify Size Qty</h5>
                             </div>
@@ -119,8 +145,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#resetSeparateStocker">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="reset undo separate pisah stocker" data-bs-toggle="modal" data-bs-target="#resetSeparateStocker">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Reset Separate Stocker</h5>
                             </div>
@@ -131,10 +157,22 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Restore Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#restoreStockerLogModal">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="restore kembalikan undo stocker logs log" data-bs-toggle="modal" data-bs-target="#restoreStockerLogModal">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Restore Stocker Log</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+                <div class="col-md-12">
+                    <h5 class="text-sb-secondary fw-bold mt-3">Modify Data</h5>
+                </div>
+                <div class="col-md-4">
+                    <a type="button" class="home-item" data-keywords="ubah edit part split pisah" data-bs-toggle="modal" data-bs-target="#modifyPartSplitModal">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Part Split</h5>
                             </div>
                         </div>
                     </a>
@@ -143,8 +181,8 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Populate Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openImportStockerManual()">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="import upload excel stocker manual" onclick="openImportStockerManual()">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Import Stocker Manual</h5>
                             </div>
@@ -152,17 +190,17 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#undoImportStockerManualModal">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="check undo batal hapus import stocker manual" data-bs-toggle="modal" data-bs-target="#undoImportStockerManualModal">
+                        <div class="card h-100">
                             <div class="card-body">
-                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Undo Import Stocker Manual</h5>
-                            </div>
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Check & Undo Import Stocker Manual</h5>
+                            </div>  
                         </div>
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#rearrangeGroup">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="atur ulang urutan stocker group rearrange" data-bs-toggle="modal" data-bs-target="#rearrangeGroup">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Rearrange Stocker Group</h5>
                             </div>
@@ -170,8 +208,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#recalculateStockerTransaction">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="recalculate hitung ulang stocker transaksi qty" data-bs-toggle="modal" data-bs-target="#recalculateStockerTransaction">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Recalculate Stocker</h5>
                             </div>
@@ -179,8 +217,8 @@
                     </a>
                 </div>
                 <div class="col-md-4 d-none">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#modifyStockerOrderModal">
-                        <div class="card">
+                    <a type="button" class="home-item" data-keywords="ubah edit stocker order ws" data-bs-toggle="modal" data-bs-target="#modifyStockerOrderModal">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Stocker Order</h5>
                             </div>
@@ -191,8 +229,8 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Mismatch Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('check-cancel-stocker') }}" class="home-item">
-                        <div class="card">
+                    <a href="{{ route('check-cancel-stocker') }}" class="home-item" data-keywords="cek check stocker cancel batal">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-triangle-exclamation"></i> Check Cancel Stocker</h5>
                             </div>
@@ -200,8 +238,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('check-mismatch-part-stocker') }}" class="home-item">
-                        <div class="card">
+                    <a href="{{ route('check-mismatch-part-stocker') }}" class="home-item" data-keywords="cek check mismatch selisih part stocker">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-triangle-exclamation"></i> Check Mismatch Part Stocker</h5>
                             </div>
@@ -209,8 +247,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('check-missmatched-order-stocker') }}" class="home-item">
-                        <div class="card">
+                    <a href="{{ route('check-missmatched-order-stocker') }}" class="home-item" data-keywords="cek check mismatch selisih order ws stocker">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-triangle-exclamation"></i> Check Mismatch Order Stocker</h5>
                             </div>
@@ -218,8 +256,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('check-stocker-tidak-valid') }}" class="home-item">
-                        <div class="card">
+                    <a href="{{ route('check-stocker-tidak-valid') }}" class="home-item" data-keywords="cek check stocker tanpa form tidak valid">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-triangle-exclamation"></i> Check Stocker Without Form</h5>
                             </div>
@@ -227,8 +265,8 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('check-stocker-by-filter') }}" class="home-item">
-                        <div class="card">
+                    <a href="{{ route('check-stocker-by-filter') }}" class="home-item" data-keywords="cek check stocker sequence urutan year">
+                        <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-filter"></i> Check Stocker Sequence</h5>
                             </div>
@@ -465,6 +503,86 @@
         </div>
     </div> --}}
 
+    <!-- Modify Part Split Data -->
+    <div class="modal fade" id="modifyPartSplitModal" tabindex="-1" aria-labelledby="modifyPartSplitModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-sb">
+                    <h1 class="modal-title fs-5" id="modifyPartSplitModalLabel">Modify Part Split</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted"><small>Tool ini digunakan ketika suatu part stocker ingin dibagi menjadi beberapa sekuen. Atau ketika ingin memulai sekuen baru di part yang sama. <br></p>
+                    <div class="mb-3">
+                        <label class="form-label">Kode Part</label>
+                        <select class="form-select select2bs4partsplit" name="kode_part_split" id="kode_part_split">
+                            <option value="">Pilih Part</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-success btn-block mb-3" onclick="getPartInformation();">Get Part Data</button>
+                    <input type='hidden' name="part_id_part_split" id="part_id_part_split" class="form-control" style="width: 100%;" readonly>
+                    <div class="row justify-content-center align-items-center">
+                        <div class="col-md-12">
+                            <div class="mb-3">
+                                <label class="form-label">Part</label>
+                                <input type='text' name="kode_part_part_split" id="kode_part_part_split" class="form-control" style="width: 100%;" readonly>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">No. WS</label>
+                                <input type="text" name="no_ws_part_split" id="no_ws_part_split" class="form-control" style="width: 100%;" readonly>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Panel</label>
+                                <input type='text' name="panel_part_split" id="panel_part_split" class="form-control" style="width: 100%;" readonly>
+                            </div>
+                        </div>
+                    </div>
+                    <hr>
+                    <h5 class="my-3">Mulai sekuen baru pada : </h5>
+                    <hr>
+                    <div class="row justify-content-center align-items-center">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Pilih Form</label>
+                                <select name="no_form_part_split" id="no_form_part_split" class="form-control select2bs4partsplit" style="width: 100%;">
+                                    <option value="">Pilih Form</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Suffix</label>
+                                <input type='text' name="suffix_part_split" id="suffix_part_split" class="form-control" style="width: 100%;">
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <span class="text-muted"><small>*Perubahan ini hanya akan berpengaruh ke range stocker</small></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <div class="d-flex justify-content-between align-items-center gap-3 w-100">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" value="bypass" id="bypass_stocker_part_split" name="bypass_stocker_part_split">
+                            <label class="form-check-label" for="bypass_stocker_part_split">
+                                Bypass Stocker
+                            </label>
+                        </div>
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-danger" data-bs-dismiss="modal"><i class="fa fa-times"></i> Batal</button>
+                            <button type="button" class="btn btn-sb" onclick="modifyPartSplit()"><i class="fa fa-save"></i> Update</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Import Stocker Manual --}}
     <div class="modal fade" id="importExcel" tabindex="-1" role="dialog">
         <div class="modal-dialog modal-lg" role="document">
             <form id="formImportExcel" enctype="multipart/form-data">
@@ -635,8 +753,8 @@
                         <label class="form-label">Cari Berdasarkan</label>
                         <div class="input-group">
                             <select class="form-select" id="type_undo_import_stocker_manual" style="max-width: 200px;" onchange="resetUndoImportStockerManual();">
+                                <option value="notes" selected>Notes</option>
                                 <option value="stocker">ID Stocker / Batch</option>
-                                <option value="notes">Notes</option>
                             </select>
                             <input type="text" class="form-control" id="stocker_undo_import_stocker_manual" placeholder="STK-xxxx / batch inject / notes" onkeydown="if (event.key == 'Enter') checkUndoImportStockerManual();">
                             <button type="button" class="btn btn-sb-secondary" onclick="checkUndoImportStockerManual()"><i class="fa fa-search"></i> Cek</button>
@@ -649,29 +767,90 @@
                             <textarea class="form-control" id="batch_undo_import_stocker_manual" rows="2" readonly></textarea>
                         </div>
                         <p class="mb-2" id="summary_undo_import_stocker_manual"></p>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span><b id="selected_count_undo_import_stocker_manual">0</b> stocker dipilih</span>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-success" onclick="exportUndoImportStockerManual()"><i class="fa fa-file-excel"></i> Export</button>
+                                <button type="button" class="btn btn-sm btn-danger" id="button_delete_selected_undo_import_stocker_manual" onclick="deleteSelectedUndoImportStockerManual()" disabled><i class="fa fa-trash"></i> Hapus Terpilih</button>
+                            </div>
+                        </div>
                         <div class="table-responsive">
-                            <table class="table table-bordered table-sm w-100">
+                            <table class="table table-bordered table-hover table-sm w-100" id="datatable-undo-import-stocker-manual">
                                 <thead>
                                     <tr>
+                                        <th class="text-center align-middle" style="width: 40px; min-width: 40px;"><input type="checkbox" class="form-check-input m-0 position-static" id="check_all_undo_import_stocker_manual" onchange="checkAllUndoImportStockerManual(this.checked)"></th>
+                                        <th>Action</th>
                                         <th>ID Stocker</th>
                                         <th>WS</th>
                                         <th>Color</th>
                                         <th>Size</th>
                                         <th>Panel</th>
                                         <th>Qty</th>
+                                        <th>Tanggal Proses</th>
+                                        <th>DC Qty</th>
+                                        <th>IN Secondary Qty</th>
+                                        <th>OUT Secondary Qty</th>
+                                        <th>Secondary IN Qty</th>
+                                        <th>Tanggal WIP OUT</th>
+                                        <th>WIP OUT Qty</th>
+                                        <th>Loading Qty</th>
+                                        <th>Tanggal Loading</th>
                                         <th>Notes</th>
-                                        <th>Tanggal</th>
                                         <th>Created By</th>
                                     </tr>
+                                    <tr>
+                                        <th></th>
+                                        <th></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="ID Stocker"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="WS"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Color"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Size"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Panel"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Qty"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Tanggal Proses"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="DC Qty"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="IN Secondary Qty"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="OUT Secondary Qty"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Secondary IN Qty"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Tanggal WIP OUT"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="WIP OUT Qty"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Loading Qty"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Tanggal Loading"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Notes"></th>
+                                        <th><input type="text" class="form-control form-control-sm undo-import-stocker-manual-filter" placeholder="Created By"></th>
+                                    </tr>
                                 </thead>
-                                <tbody id="table_undo_import_stocker_manual"></tbody>
+                                <tbody></tbody>
+                                <tfoot>
+                                    <tr class="fw-bold">
+                                        <th></th>
+                                        <th></th>
+                                        <th>Total</th>
+                                        <th></th>
+                                        <th></th>
+                                        <th></th>
+                                        <th></th>
+                                        <th class="text-end"></th>
+                                        <th></th>
+                                        <th class="text-end"></th>
+                                        <th class="text-end"></th>
+                                        <th class="text-end"></th>
+                                        <th class="text-end"></th>
+                                        <th></th>
+                                        <th class="text-end"></th>
+                                        <th class="text-end"></th>
+                                        <th></th>
+                                        <th></th>
+                                        <th></th>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-danger" data-bs-dismiss="modal"><i class="fa fa-times"></i> Batal</button>
-                    <button type="button" class="btn btn-sb" id="button_undo_import_stocker_manual" onclick="undoImportStockerManual()" disabled><i class="fa fa-rotate-left"></i> Undo</button>
+                    <button type="button" class="btn btn-sb" id="button_undo_import_stocker_manual" onclick="undoImportStockerManual()" disabled><i class="fa fa-rotate-left"></i> Undo Semua</button>
                 </div>
             </div>
         </div>
@@ -792,6 +971,9 @@
 
     <!-- Select2 -->
     <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
+
+    <!-- ExcelJS -->
+    <script src="{{ asset('plugins/export_excel_js/exceljs.min.js') }}"></script>
     <script>
         $('.select2').select2({
             theme: 'bootstrap4'
@@ -802,6 +984,10 @@
         $('.select2bs4form').select2({
             theme: 'bootstrap4',
             dropdownParent: $('#resetStockerModal')
+        });
+        $('.select2bs4partsplit').select2({
+            theme: 'bootstrap4',
+            dropdownParent: $('#modifyPartSplitModal')
         });
         $('#form_stocker').select2({
             theme: 'bootstrap4',
@@ -1262,8 +1448,6 @@
                             timer: 5000,
                             timerProgressBar: true
                         })
-
-                        $('#importExcel').modal('hide');
                     }
                 },
                 error: function (jqXHR) {
@@ -1420,20 +1604,149 @@
 
         // Undo Import Stocker Manual
         let undoImportStockerManualParam = null;
+        let selectedUndoImportStockerManual = new Set();
+
+        function escapeUndoImportStockerManual(value) {
+            return $('<div>').text(value ?? '').html();
+        }
+
+        let tableUndoImportStockerManual = $('#datatable-undo-import-stocker-manual').DataTable({
+            data: [],
+            orderCellsTop: true,
+            ordering: true,
+            order: [],
+            paging: true,
+            pageLength: 25,
+            lengthMenu: [
+                [10, 25, 50, 100, -1],
+                [10, 25, 50, 100, 'All']
+            ],
+            columns: [
+                {
+                    data: 'id_qr_stocker',
+                    orderable: false,
+                    searchable: false,
+                    className: 'text-center align-middle',
+                    width: '40px',
+                    render: function (data) {
+                        return '<input type="checkbox" class="form-check-input m-0 position-static check-undo-import-stocker-manual" value="' + escapeUndoImportStockerManual(data) + '"' + (selectedUndoImportStockerManual.has(data) ? ' checked' : '') + '>';
+                    }
+                },
+                {
+                    data: 'id_qr_stocker',
+                    orderable: false,
+                    searchable: false,
+                    className: 'text-center',
+                    width: '40px',
+                    render: function (data) {
+                        return '<button type="button" class="btn btn-sm btn-danger py-0 px-2" title="Hapus" onclick="deleteStockerUndoImportStockerManual([\'' + escapeUndoImportStockerManual(data) + '\'])"><i class="fa fa-trash"></i></button>';
+                    }
+                },
+                { data: 'id_qr_stocker', className: 'fw-bold' },
+                { data: 'act_costing_ws' },
+                { data: 'color' },
+                { data: 'size', className: 'text-center' },
+                { data: 'panel' },
+                { data: 'qty', className: 'text-end' },
+                { data: 'tanggal_dc', className: 'text-center' },
+                { data: 'dc_qty', className: 'text-end' },
+                { data: 'in_secondary_qty', className: 'text-end' },
+                { data: 'out_secondary_qty', className: 'text-end' },
+                { data: 'secondary_in_qty', className: 'text-end' },
+                { data: 'tanggal_wip_out', className: 'text-center' },
+                { data: 'wip_out_qty', className: 'text-end' },
+                { data: 'loading_qty', className: 'text-end' },
+                { data: 'tanggal_loading', className: 'text-center' },
+                { data: 'notes', className: 'undo-notes' },
+                { data: 'created_by_username' },
+            ],
+            columnDefs: [
+                {
+                    targets: '_all',
+                    defaultContent: '',
+                    render: function (data, type) {
+                        return type === 'display' ? escapeUndoImportStockerManual(data) : (data ?? '');
+                    }
+                },
+            ],
+            footerCallback: function () {
+                let api = this.api();
+
+                // Total kolom qty (mengikuti filter)
+                [7, 9, 10, 11, 12, 14, 15].forEach((index) => {
+                    let total = api.column(index, { search: 'applied' }).data().reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
+
+                    $(api.column(index).footer()).html(total.toLocaleString('id-ID'));
+                });
+            },
+            drawCallback: function () {
+                updateCheckAllUndoImportStockerManual(this.api());
+            }
+        });
+
+        // Filter per kolom
+        $('#datatable-undo-import-stocker-manual thead tr:eq(1) th').each(function (i) {
+            $('input', this).on('keyup change', function () {
+                if (tableUndoImportStockerManual.column(i).search() !== this.value) {
+                    tableUndoImportStockerManual.column(i).search(this.value).draw();
+                }
+            });
+        });
+
+        // Pilih per baris
+        $('#datatable-undo-import-stocker-manual tbody').on('change', '.check-undo-import-stocker-manual', function () {
+            if (this.checked) {
+                selectedUndoImportStockerManual.add(this.value);
+            } else {
+                selectedUndoImportStockerManual.delete(this.value);
+            }
+
+            updateSelectedUndoImportStockerManual();
+        });
+
+        // Pilih semua baris yang lolos filter
+        function checkAllUndoImportStockerManual(checked) {
+            tableUndoImportStockerManual.rows({ search: 'applied' }).data().each(function (item) {
+                if (checked) {
+                    selectedUndoImportStockerManual.add(item.id_qr_stocker);
+                } else {
+                    selectedUndoImportStockerManual.delete(item.id_qr_stocker);
+                }
+            });
+
+            $('#datatable-undo-import-stocker-manual tbody .check-undo-import-stocker-manual').prop('checked', checked);
+            updateSelectedUndoImportStockerManual();
+        }
+
+        function updateCheckAllUndoImportStockerManual(api = tableUndoImportStockerManual) {
+            let filtered = api.rows({ search: 'applied' }).data().toArray();
+            let allChecked = filtered.length > 0 && filtered.every((item) => selectedUndoImportStockerManual.has(item.id_qr_stocker));
+
+            $('#check_all_undo_import_stocker_manual').prop('checked', allChecked);
+        }
+
+        function updateSelectedUndoImportStockerManual() {
+            $('#selected_count_undo_import_stocker_manual').text(selectedUndoImportStockerManual.size);
+            $('#button_delete_selected_undo_import_stocker_manual').prop('disabled', selectedUndoImportStockerManual.size < 1);
+            updateCheckAllUndoImportStockerManual();
+        }
 
         function resetUndoImportStockerManual() {
             undoImportStockerManualParam = null;
+            selectedUndoImportStockerManual.clear();
             $('#result_undo_import_stocker_manual').addClass('d-none');
             $('#batch_undo_import_stocker_manual').val('');
             $('#summary_undo_import_stocker_manual').html('');
-            $('#table_undo_import_stocker_manual').html('');
+            $('.undo-import-stocker-manual-filter').val('');
+            tableUndoImportStockerManual.search('').columns().search('').clear().draw();
+            updateSelectedUndoImportStockerManual();
             $('#button_undo_import_stocker_manual').prop('disabled', true);
         }
 
-        function checkUndoImportStockerManual() {
+        function checkUndoImportStockerManual(checkedParam = null) {
             resetUndoImportStockerManual();
 
-            let param = {
+            let param = checkedParam ?? {
                 type: $('#type_undo_import_stocker_manual').val(),
                 value: $('#stocker_undo_import_stocker_manual').val()
             };
@@ -1471,28 +1784,156 @@
                         '<b>' + data.loading_line + '</b> Loading Line'
                     );
 
-                    let rows = '';
-                    data.stockers.forEach((item) => {
-                        rows += '<tr>' +
-                            '<td>' + item.id_qr_stocker + '</td>' +
-                            '<td>' + (item.act_costing_ws ?? '') + '</td>' +
-                            '<td>' + (item.color ?? '') + '</td>' +
-                            '<td>' + (item.size ?? '') + '</td>' +
-                            '<td>' + (item.panel ?? '') + '</td>' +
-                            '<td>' + (item.qty ?? '') + '</td>' +
-                            '<td>' + (item.notes ?? '') + '</td>' +
-                            '<td>' + (item.created_at ?? '') + '</td>' +
-                            '<td>' + (item.created_by_username ?? '') + '</td>' +
-                        '</tr>';
-                    });
-                    $('#table_undo_import_stocker_manual').html(rows);
-
                     $('#result_undo_import_stocker_manual').removeClass('d-none');
+                    tableUndoImportStockerManual.rows.add(data.stockers).draw();
+                    tableUndoImportStockerManual.columns.adjust();
+
                     $('#button_undo_import_stocker_manual').prop('disabled', false);
                 },
                 error: function (jqXHR) {
                     console.error(jqXHR);
                 }
+            });
+        }
+
+        // Export tabel (mengikuti filter kolom)
+        async function exportUndoImportStockerManual() {
+            let rows = tableUndoImportStockerManual.rows({ search: 'applied', order: 'applied' }).data().toArray();
+
+            if (rows.length < 1) {
+                Swal.fire({ icon: 'warning', title: 'Tidak ada data', html: 'Tidak ada data untuk di-export.' });
+                return;
+            }
+
+            let columns = [
+                { header: 'ID Stocker', key: 'id_qr_stocker', width: 16 },
+                { header: 'WS', key: 'act_costing_ws', width: 18 },
+                { header: 'Color', key: 'color', width: 22 },
+                { header: 'Size', key: 'size', width: 8 },
+                { header: 'Panel', key: 'panel', width: 14 },
+                { header: 'Qty', key: 'qty', width: 10, qty: true },
+                { header: 'Tanggal Proses', key: 'tanggal_dc', width: 14 },
+                { header: 'DC Qty', key: 'dc_qty', width: 10, qty: true },
+                { header: 'IN Secondary Qty', key: 'in_secondary_qty', width: 16, qty: true },
+                { header: 'OUT Secondary Qty', key: 'out_secondary_qty', width: 17, qty: true },
+                { header: 'Secondary IN Qty', key: 'secondary_in_qty', width: 16, qty: true },
+                { header: 'Tanggal WIP OUT', key: 'tanggal_wip_out', width: 15 },
+                { header: 'WIP OUT Qty', key: 'wip_out_qty', width: 12, qty: true },
+                { header: 'Loading Qty', key: 'loading_qty', width: 12, qty: true },
+                { header: 'Tanggal Loading', key: 'tanggal_loading', width: 15 },
+                { header: 'Notes', key: 'notes', width: 30 },
+                { header: 'Batch', key: 'batch', width: 38 },
+                { header: 'Created By', key: 'created_by_username', width: 15 },
+            ];
+
+            let workbook = new ExcelJS.Workbook();
+            let sheet = workbook.addWorksheet('Stocker Inject');
+            sheet.columns = columns.map((col) => ({ header: col.header, key: col.key, width: col.width }));
+
+            rows.forEach((item) => {
+                let row = {};
+                columns.forEach((col) => {
+                    let value = item[col.key];
+                    row[col.key] = col.qty ? (value === null || value === undefined || value === '' ? null : Number(value)) : (value ?? '');
+                });
+                sheet.addRow(row);
+            });
+
+            // Total
+            let totalRow = { id_qr_stocker: 'Total' };
+            columns.filter((col) => col.qty).forEach((col) => {
+                totalRow[col.key] = rows.reduce((sum, item) => sum + (parseFloat(item[col.key]) || 0), 0);
+            });
+            sheet.addRow(totalRow).font = { bold: true };
+
+            let header = sheet.getRow(1);
+            header.font = { bold: true };
+            header.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            header.eachCell((cell) => {
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+            });
+
+            sheet.eachRow((row) => {
+                row.eachCell({ includeEmpty: true }, (cell) => {
+                    cell.border = {
+                        top: { style: 'thin' },
+                        left: { style: 'thin' },
+                        bottom: { style: 'thin' },
+                        right: { style: 'thin' },
+                    };
+                });
+            });
+
+            sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+            let buffer = await workbook.xlsx.writeBuffer();
+            let blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            let link = document.createElement('a');
+            let value = undoImportStockerManualParam ? String(undoImportStockerManualParam.value).replace(/[^a-zA-Z0-9-_]+/g, '_').substring(0, 40) : '';
+
+            link.href = window.URL.createObjectURL(blob);
+            link.download = 'Undo Import Stocker Manual ' + value + ' ' + new Date().toISOString().slice(0, 10) + '.xlsx';
+            link.click();
+            setTimeout(() => window.URL.revokeObjectURL(link.href), 1000);
+        }
+
+        function deleteSelectedUndoImportStockerManual() {
+            deleteStockerUndoImportStockerManual(Array.from(selectedUndoImportStockerManual));
+        }
+
+        // Hapus stocker tertentu (per baris / terpilih)
+        function deleteStockerUndoImportStockerManual(idQrStockers) {
+            let checkedParam = undoImportStockerManualParam;
+
+            if (!checkedParam || !idQrStockers || idQrStockers.length < 1) {
+                return;
+            }
+
+            let label = idQrStockers.length == 1 ? 'stocker <b>' + escapeUndoImportStockerManual(idQrStockers[0]) + '</b>' : '<b>' + idQrStockers.length + '</b> stocker terpilih';
+
+            Swal.fire({
+                title: 'Hapus Stocker Inject',
+                html: '<span class="text-danger"><b>Critical</b></span> <br> Yakin akan menghapus ' + label + ' beserta DC, Secondary, WIP Out dan Loading-nya?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'HAPUS',
+                cancelButtonText: 'BATAL',
+                confirmButtonColor: "#dc3545"
+            }).then((result) => {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                document.getElementById("loading").classList.remove("d-none");
+
+                $.ajax({
+                    type: "delete",
+                    url: "{{ route('undo-import-stocker-manual') }}",
+                    data: {
+                        type: 'selected',
+                        value: idQrStockers
+                    },
+                    dataType: "json",
+                    success: function (response) {
+                        document.getElementById("loading").classList.add("d-none");
+
+                        Swal.fire({
+                            icon: (response.status == 200 ? 'success' : 'error'),
+                            title: (response.status == 200 ? 'Berhasil' : 'Gagal'),
+                            html: response.message,
+                        });
+
+                        if (response.status == 200) {
+                            // Refresh tabel sesuai pencarian sebelumnya
+                            checkUndoImportStockerManual(checkedParam);
+                        }
+                    },
+                    error: function (jqXHR) {
+                        document.getElementById("loading").classList.add("d-none");
+
+                        console.error(jqXHR);
+                    }
+                });
             });
         }
 
@@ -2130,6 +2571,164 @@
                         });
                     }
                 });
+            });
+        }
+
+        $('#modifyPartSplitModal').on('show.bs.modal', function () {
+            getPartList();
+        });
+
+        function getPartList() {
+            showLoading();
+
+            $.ajax({
+                type: "get",
+                url: "{{ route('get-part-list') }}",
+                dataType: "json",
+                success: function (response) {
+                    hideLoading();
+
+                    if (response) {
+                        let mappedResponse = response.map(item => ({
+                            ...item, // keep original fields if needed, or omit this line
+                            id: item.kode, // Select2 expects 'id', not 'val'
+                            val: item.kode,  // keep 'val' if your custom helper uses it
+                            text: `${item.kode} | ${item.act_costing_ws} | ${item.panel}`
+                        }));
+
+                        appendSelectOption("kode_part_split", mappedResponse);
+                    }
+                },
+                error: function (jqXHR) {
+                    hideLoading();
+
+                    iziToast.error({
+                        title: 'Terjadi kesalahan',
+                        message: 'Gagal mengambil data part.'
+                    });
+
+                    console.error(jqXHR);
+                }
+            });
+        }
+
+        function getPartInformation() {
+            showLoading();
+
+            $.ajax({
+                type: "get",
+                url: "{{ route('get-part-information') }}",
+                data: {
+                    kode: $("#kode_part_split").val(),
+                },
+                dataType: "json",
+                success: function (response) {
+                    hideLoading();
+
+                    if (response) {
+                        console.log(response);
+
+                        document.getElementById("part_id_part_split").value = response.id;
+                        document.getElementById("kode_part_part_split").value = response.kode;
+                        document.getElementById("no_ws_part_split").value = response.act_costing_ws;
+                        document.getElementById("panel_part_split").value = response.panel;
+
+                        getPartFormList();
+                    }
+                },
+                error: function (jqXHR) {
+                    hideLoading();
+
+                    iziToast.error({
+                        title: 'Terjadi kesalahan',
+                        message: 'Gagal mengambil data part.'
+                    });
+
+                    console.error(jqXHR);
+                }
+            });
+        }
+
+        function getPartFormList() {
+            showLoading();
+
+            $.ajax({
+                type: "get",
+                url: "{{ route('get-part-form-list') }}",
+                data: {
+                    filter_kode: $("#kode_part_part_split").val(),
+                    status: 'allocated',
+                },
+                dataType: "json",
+                success: function (response) {
+                    hideLoading();
+
+                    if (response) {
+                        let mappedResponse = response.map(item => ({
+                            ...item, // keep original fields if needed, or omit this line
+                            id: item.id, // Select2 expects 'id', not 'val'
+                            val: item.id,  // keep 'val' if your custom helper uses it
+                            text: item.no_form + ' | No. ' + item.no_cut
+                        }));
+
+                        appendSelectOption("no_form_part_split", mappedResponse);
+                    }
+                },
+                error: function (jqXHR) {
+                    hideLoading();
+
+                    iziToast.error({
+                        title: 'Terjadi kesalahan',
+                        message: 'Gagal mengambil data part.'
+                    });
+
+                    console.error(jqXHR);
+                }
+            });
+        }
+
+        function modifyPartSplit() {
+            $.ajax({
+                type: "post",
+                url: "{{ route('store-modify-part-split') }}",
+                data: {
+                    part_id : $("#part_id_part_split").val(),
+                    form_id : $("#no_form_part_split").val(),
+                    suffix : $("#suffix_part_split").val(),
+                    bypass_stocker : $('#bypass_stocker_part_split').is(':checked')
+                },
+                dataType: "json",
+                success: function (response) {
+                    if (response.status == 200) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Berhasil',
+                            html: response.message,
+                            showCancelButton: false,
+                            showConfirmButton: true,
+                            confirmButtonText: 'Oke',
+                            confirmButtonColor: "#082149",
+                        });
+                    } else {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal',
+                            html: response.message,
+                            showCancelButton: false,
+                            showConfirmButton: true,
+                            confirmButtonText: 'Oke',
+                            confirmButtonColor: "#082149",
+                        });
+                    }
+                }, 
+                error: function (jqXHR) {
+                    console.error(jqXHR);
+                    
+                    iziToast.warning({
+                        title: 'Error',
+                        message: 'Terjadi kesalahan ketika memproses data part split.'
+                    });
+                }, 
             });
         }
     </script>

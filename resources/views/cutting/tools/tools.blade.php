@@ -69,12 +69,13 @@
             </h5>
         </div>
         <div class="card-body">
+            @include('layouts.tools-search')
             <div class="row">
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">Modify Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#modifyFormRatio">
+                    <a type="button" class="home-item" data-keywords="ubah edit form ratio rasio size ukuran" data-bs-toggle="modal" data-bs-target="#modifyFormRatio">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Form Ratio</h5>
@@ -83,7 +84,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#modifyFormMarker">
+                    <a type="button" class="home-item" data-keywords="ubah edit ganti form marker" data-bs-toggle="modal" data-bs-target="#modifyFormMarker">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Form Marker</h5>
@@ -92,7 +93,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#modifyFormGroup">
+                    <a type="button" class="home-item" data-keywords="ubah edit form group shade" data-bs-toggle="modal" data-bs-target="#modifyFormGroup">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Form Group</h5>
@@ -101,7 +102,7 @@
                     </a>
                 </div>
                 <div class="col-md-4 d-none">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#modifyFormSwap">
+                    <a type="button" class="home-item" data-keywords="ubah edit tukar swap form" data-bs-toggle="modal" data-bs-target="#modifyFormSwap">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Form Swap</h5>
@@ -113,7 +114,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Synchronize Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#fixRollQty">
+                    <a type="button" class="home-item" data-keywords="fix perbaiki roll qty sisa kain fabric sync" data-bs-toggle="modal" data-bs-target="#fixRollQty">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Fix Roll Qty</h5>
@@ -122,7 +123,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#deleteRedundantRoll">
+                    <a type="button" class="home-item" data-keywords="hapus delete roll double duplikat redundant" data-bs-toggle="modal" data-bs-target="#deleteRedundantRoll">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Delete Redundant</h5>
@@ -134,7 +135,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Populate Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openImportCuttingManual()">
+                    <a type="button" class="home-item" data-keywords="import upload excel cutting manual" onclick="openImportCuttingManual()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Import Cutting Manual</h5>
@@ -143,7 +144,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openImportSaldoAwalCutting()">
+                    <a type="button" class="home-item" data-keywords="inject import saldo awal cutting stok" onclick="openImportSaldoAwalCutting()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Inject Saldo Awal Cutting</h5>
@@ -152,7 +153,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openImportSaldoAwalCuttingDetail()">
+                    <a type="button" class="home-item" data-keywords="inject import saldo awal cutting detail stok" onclick="openImportSaldoAwalCuttingDetail()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Inject Saldo Awal Cutting Detail</h5>
@@ -162,7 +163,7 @@
                 </div>
                 {{-- New Card for Stock Opname Cutting --}}
                 {{-- <div class="col-md-4">
-                    <a href="{{ route('stock-opname-cutting') }}" class="home-item">
+                    <a href="{{ route('stock-opname-cutting') }}" class="home-item" data-keywords="stock opname so stok cutting">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-boxes-stacked"></i> Stock Opname Cutting</h5>
@@ -171,10 +172,19 @@
                     </a>
                 </div> --}}
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openGenerateFormCutOutput()">
+                    <a type="button" class="home-item" data-keywords="regenerate generate ulang form cut output" onclick="openGenerateFormCutOutput()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Regenerate Form Cut Output</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+                <div class="col-md-4">
+                    <a type="button" class="home-item" data-keywords="rekap laporan fabric barcode roll kain" onclick="openRekapCustom('fabric')">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Rekap Fabric Barcode</h5>
                             </div>
                         </div>
                     </a>
@@ -184,7 +194,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Mismatch</h5>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('check-empty-piece-detail') }}" class="home-item">
+                    <a href="{{ route('check-empty-piece-detail') }}" class="home-item" data-keywords="cek check form cut piece size kosong empty">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-triangle-exclamation"></i> Form Cut Piece Empty Size</h5>
@@ -197,7 +207,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Logs</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openLogsCutting()">
+                    <a type="button" class="home-item" data-keywords="logs log history riwayat cutting" onclick="openLogsCutting()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Logs Cutting</h5>
@@ -206,7 +216,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openLogsCuttingPiece()">
+                    <a type="button" class="home-item" data-keywords="logs log history riwayat cutting piece" onclick="openLogsCuttingPiece()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Logs Cutting Piece</h5>
@@ -215,7 +225,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openLogsScannedItem()">
+                    <a type="button" class="home-item" data-keywords="logs log history riwayat scanned item roll barcode" onclick="openLogsScannedItem()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Logs Scanned Item</h5>
@@ -224,7 +234,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#restoreLogModal">
+                    <a type="button" class="home-item" data-keywords="restore kembalikan undo logs log" data-bs-toggle="modal" data-bs-target="#restoreLogModal">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0">
@@ -235,19 +245,10 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openLogsMethod()">
+                    <a type="button" class="home-item" data-keywords="logs log history riwayat method" onclick="openLogsMethod()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Logs Method</h5>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openRekapCustom('fabric')">
-                        <div class="card">
-                            <div class="card-body">
-                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Rekap Fabric Barcode</h5>
                             </div>
                         </div>
                     </a>

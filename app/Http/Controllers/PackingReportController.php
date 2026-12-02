@@ -1884,7 +1884,41 @@ ORDER BY a.po ASC, m.buyer ASC, a.no_carton ASC;
                 GROUP BY
                     ws, buyer, style, color, size, panel, part
             ) a
-            GROUP BY ws, color, style, size, buyer ORDER BY ws, color, buyer
+            GROUP BY ws, color, style, size, buyer
+            -- Baris yang semua kolom tampilnya 0 / kosong tidak ditampilkan
+            HAVING
+                COALESCE(tpl_saldo_awal, 0) != 0
+                OR COALESCE(tpl_in, 0) != 0
+                OR COALESCE(tpl_out, 0) != 0
+                OR COALESCE(tpl_adjustment, 0) != 0
+                OR COALESCE(tpl_saldo_akhir, 0) != 0
+                OR COALESCE(saldo_awal_adjusment, 0) != 0
+                OR COALESCE(pl_rft, 0) != 0
+                OR COALESCE(pl_reject, 0) != 0
+                OR COALESCE(pl_keluar, 0) != 0
+                OR COALESCE(pl_keluar_temporary, 0) != 0
+                OR COALESCE(switching_out, 0) != 0
+                OR COALESCE(switching_in, 0) != 0
+                OR COALESCE(qty_adjustment, 0) != 0
+                OR COALESCE(saldo_akhir_adj, 0) != 0
+                OR COALESCE(saldo_awal_packing_temporary, 0) != 0
+                OR COALESCE(terima_packing_temporary, 0) != 0
+                OR COALESCE(keluar_gudang_stok_temporary, 0) != 0
+                OR COALESCE(keluar_packing_central_temporary, 0) != 0
+                OR COALESCE(adjustment_packing_temporary, 0) != 0
+                OR COALESCE(saldo_akhir_packing_temporary, 0) != 0
+                OR COALESCE(pc_saldo_awal_adjusment, 0) != 0
+                OR COALESCE(pc_terima, 0) != 0
+                OR COALESCE(pc_terima_temporary, 0) != 0
+                OR COALESCE(pc_terima_return, 0) != 0
+                OR COALESCE(pc_terima_gudang_stok, 0) != 0
+                OR COALESCE(pc_fg_in, 0) != 0
+                OR COALESCE(pc_keluar_gudang_stok, 0) != 0
+                OR COALESCE(pc_switching_out, 0) != 0
+                OR COALESCE(pc_switching_in, 0) != 0
+                OR COALESCE(pc_qty_adjustment, 0) != 0
+                OR COALESCE(pc_saldo_akhir_adj, 0) != 0
+            ORDER BY ws, color, buyer
         ");
 
         return $query;

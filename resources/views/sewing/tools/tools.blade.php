@@ -19,12 +19,13 @@
             </h5>
         </div>
         <div class="card-body">
+            @include('layouts.tools-search')
             <div class="row">
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">Modify Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" onclick="chooseModify('Modify Output', '{{ route('modify-output') }}', '{{ route('undo-output') }}')" class="home-item">
+                    <a type="button" onclick="chooseModify('Modify Output', '{{ route('modify-output') }}', '{{ route('undo-output') }}')" class="home-item" data-keywords="ubah edit output rft defect reject qr undo">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-shirt"></i> Modify Output</h5>
@@ -33,7 +34,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" onclick="chooseModify('Modify Defect In Out', '{{ route('modify-defect-in-out') }}', '{{ route('undo-defect-in-out') }}')" class="home-item">
+                    <a type="button" onclick="chooseModify('Modify Defect In Out', '{{ route('modify-defect-in-out') }}', '{{ route('undo-defect-in-out') }}')" class="home-item" data-keywords="ubah edit defect spotcleaning mending in out qr">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-rotate"></i> Modify Defect In Out</h5>
@@ -42,7 +43,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" onclick="chooseModify('Modify Reject In Out', '{{ route('modify-reject-in-out') }}', '{{ route('undo-reject') }}')" class="home-item">
+                    <a type="button" onclick="chooseModify('Modify Reject In Out', '{{ route('modify-reject-in-out') }}', '{{ route('undo-reject') }}')" class="home-item" data-keywords="ubah edit reject in out qr qcreject">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-ban"></i> Modify Reject In Out</h5>
@@ -51,7 +52,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" onclick="chooseModifySecondary()" class="home-item">
+                    <a type="button" onclick="chooseModifySecondary()" class="home-item" data-keywords="ubah edit secondary proses finishing proses tambahan qr">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-diagram-project"></i> Modify Secondary</h5>
@@ -60,7 +61,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('modify-packing-po') }}" class="home-item">
+                    <a href="{{ route('modify-packing-po') }}" class="home-item" data-keywords="ubah edit output packing po">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-box"></i> Modify Packing PO</h5>
@@ -69,7 +70,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('inject-mutasi-sewing') }}" class="home-item">
+                    <a href="{{ route('inject-mutasi-sewing') }}" class="home-item" data-keywords="inject tambah mutasi saldo wip sewing">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-edit"></i> Inject Mutasi Sewing</h5>
@@ -81,7 +82,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Transfer Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('sewing-transfer-output') }}" type="button" class="home-item">
+                    <a href="{{ route('sewing-transfer-output') }}" type="button" class="home-item" data-keywords="transfer pindah output line">    
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"> <i class="fa-solid fa-arrow-right-arrow-left"></i> Transfer Output
@@ -91,7 +92,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('line-migration') }}" class="home-item">
+                    <a href="{{ route('line-migration') }}" class="home-item" data-keywords="migrasi pindah line master plan">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-shuffle"></i> Line Migration</h5>
@@ -157,7 +158,7 @@
                     </a>
                 </div> --}}
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="fixMasterPlanGambar()">
+                    <a type="button" class="home-item" data-keywords="fix gambar foto image master plan" onclick="fixMasterPlanGambar()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-image"></i> Fix Gambar Master Plan</h5>
@@ -169,7 +170,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Refresh Rekap</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="refreshRekap('mut_wip', 'Mutasi WIP')">
+                    <a type="button" class="home-item" data-keywords="refresh update rekap mutasi wip" onclick="refreshRekap('mut_wip', 'Mutasi WIP')">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-rotate"></i> Refresh Mutasi WIP</h5>
@@ -178,7 +179,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="refreshRekap('reject_out_rekap', 'Rekap Reject Out')">
+                    <a type="button" class="home-item" data-keywords="refresh update rekap qc reject out qcreject" onclick="refreshRekap('reject_out_rekap', 'Rekap Reject Out')">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-rotate"></i> Refresh Rekap Reject Out</h5>
@@ -199,7 +200,7 @@
                     </a>
                 </div> --}}
                 <div class="col-md-4">
-                    <a href="{{ route('check-output-master-plan') }}" class="home-item">
+                    <a href="{{ route('check-output-master-plan') }}" class="home-item" data-keywords="cek check mismatch master plan output selisih">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-triangle-exclamation"></i> Check Mismatched Master Plan</h5>
@@ -211,7 +212,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">History</h5>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('undo-output-list') }}" class="home-item">
+                    <a href="{{ route('undo-output-list') }}" class="home-item" data-keywords="history riwayat undo output log">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-clock-rotate-left"></i> List Output Undo</h5>
@@ -220,7 +221,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('undo-packing-po-list') }}" class="home-item">
+                    <a href="{{ route('undo-packing-po-list') }}" class="home-item" data-keywords="history riwayat undo packing po log">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-clock-rotate-left"></i> List Undo Packing PO</h5>
@@ -232,7 +233,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Misc</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" onclick="printLineLabel()" class="home-item">
+                    <a type="button" onclick="printLineLabel()" class="home-item" data-keywords="print cetak label line pdf">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-print"></i> Print Line Label</h5>
