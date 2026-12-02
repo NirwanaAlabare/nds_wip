@@ -1048,6 +1048,19 @@ order by po asc, no_carton asc
 
         // validasi: cek ulang ke DB, jangan-jangan sudah ada scan packing out baru setelah halaman dibuka
         $ids = array_values(array_filter($JmlArray, fn($v) => $v != ''));
+
+        // hapus per karton: semua baris dengan no carton yang sama (po & dest sama) ikut dihapus
+        $placeholder = implode(',', array_fill(0, count($ids), '?'));
+        $ids = collect(DB::select("
+            select a.id
+            from packing_master_packing_list a
+            inner join (
+                select distinct no_carton from packing_master_packing_list
+                where id in ($placeholder) and po = ? and dest = ?
+            ) c on a.no_carton = c.no_carton
+            where a.po = ? and a.dest = ?
+        ", array_merge($ids, [$po, $dest, $po, $dest])))->pluck('id')->all();
+
         if (count($ids) > 0) {
             $placeholder = implode(',', array_fill(0, count($ids), '?'));
             $sudah_scan = DB::select("
@@ -1072,9 +1085,9 @@ order by po asc, no_carton asc
             }
         }
 
-        foreach ($JmlArray as $key => $value) {
+        foreach ($ids as $key => $value) {
             if ($value != '') {
-                $txtid                          = $JmlArray[$key]; {
+                $txtid                          = $ids[$key]; {
 
                     // validasi: catat scan packing out (kalau ada) yang terkait baris packing list ini
                     $ins_history =  DB::insert("

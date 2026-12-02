@@ -1241,15 +1241,8 @@
         // konfirmasi sebelum hapus karton
         function konfirmasiHapusKarton(form, evt) {
             evt.preventDefault();
-            let checked = $('#datatable_detail_packing_list_hapus input[name^="cek_data"]:checked');
-            let jml = checked.length;
-
-            // ambil no carton dari baris yang dipilih
-            let cartons = [];
-            checked.each(function() {
-                let row = datatable_detail_packing_list_hapus.row($(this).closest('tr')).data();
-                if (row && !cartons.includes(row.no_carton)) cartons.push(row.no_carton);
-            });
+            let cartons = cartonDipilihHapus();
+            let jml = cartons.length;
 
             if (jml == 0) {
                 Swal.fire({
@@ -1274,9 +1267,19 @@
             });
         }
 
-        // jumlah karton yang diceklis di modal hapus
+        // daftar no carton (unik) yang dipilih di modal hapus
+        function cartonDipilihHapus() {
+            let cartons = [];
+            $('#datatable_detail_packing_list_hapus input[name^="cek_data"]:checked').each(function() {
+                let row = datatable_detail_packing_list_hapus.row($(this).closest('tr')).data();
+                if (row && !cartons.includes(row.no_carton)) cartons.push(row.no_carton);
+            });
+            return cartons;
+        }
+
+        // jumlah karton yang dipilih di modal hapus
         function hitungCeklisHapus() {
-            $('#jml_ceklis_hapus').text($('#datatable_detail_packing_list_hapus input[name^="cek_data"]:checked').length);
+            $('#jml_ceklis_hapus').text(cartonDipilihHapus().length);
         }
 
         // refresh tabel utama setelah hapus karton
@@ -1579,7 +1582,14 @@
 
         function ceklis(checkeds) {
             //get id..and check if checked
-            console.log($(checkeds).attr("value"), checkeds.checked)
+            // per karton: baris lain dengan no carton yang sama ikut tercentang / lepas
+            let row = datatable_detail_packing_list_hapus.row($(checkeds).closest('tr')).data();
+            if (row) {
+                $('#datatable_detail_packing_list_hapus input[name^="cek_data"]').each(function() {
+                    let r = datatable_detail_packing_list_hapus.row($(this).closest('tr')).data();
+                    if (r && r.no_carton == row.no_carton) $(this).prop('checked', checkeds.checked);
+                });
+            }
             hitungCeklisHapus();
         }
 
