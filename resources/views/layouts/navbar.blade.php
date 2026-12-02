@@ -631,7 +631,7 @@
                             <li>
                                 <a href="{{ route('packing-list-karton') }}"
                                     class="dropdown-item {{ $subPage == 'packing-list-karton' ? 'active' : '' }}">
-                                    Upload Packing List <i class="fas fa-file-upload fa-sm"></i>
+                                    Packing List <i class="fas fa-box fa-sm"></i>
                                 </a>
                             </li>
                         </ul>
