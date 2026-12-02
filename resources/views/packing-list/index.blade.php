@@ -498,7 +498,7 @@
                 </div>
                 <div class="modal-body">
                     <form id="form_h_karton" name='form_h_karton' method='post'
-                        action="{{ route('hapus_packing_list') }}" onsubmit="submitForm(this, event)">
+                        action="{{ route('hapus_packing_list') }}" onsubmit="konfirmasiHapusKarton(this, event)">
                         <div class='row'>
                             <div class="col-md-3">
                                 <div class="form-group">
@@ -555,7 +555,8 @@
                                 </table>
                             </div>
                             <div class="d-flex justify-content-between">
-                                <div class="p-2 bd-highlight">
+                                <div class="p-2 bd-highlight align-self-center">
+                                    Dipilih: <b id="jml_ceklis_hapus">0</b> karton
                                 </div>
                                 <div class="p-2 bd-highlight">
                                     <button type="submit" class="btn btn-outline-danger"><i class="fas fa-trash"></i>
@@ -1234,6 +1235,48 @@
         // ceklis semua hanya di tabel hapus
         function toggle(source) {
             $('#datatable_detail_packing_list_hapus input[name^="cek_data"]').prop('checked', source.checked);
+            hitungCeklisHapus();
+        }
+
+        // konfirmasi sebelum hapus karton
+        function konfirmasiHapusKarton(form, evt) {
+            evt.preventDefault();
+            let checked = $('#datatable_detail_packing_list_hapus input[name^="cek_data"]:checked');
+            let jml = checked.length;
+
+            // ambil no carton dari baris yang dipilih
+            let cartons = [];
+            checked.each(function() {
+                let row = datatable_detail_packing_list_hapus.row($(this).closest('tr')).data();
+                if (row && !cartons.includes(row.no_carton)) cartons.push(row.no_carton);
+            });
+
+            if (jml == 0) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Belum ada karton yang dipilih'
+                });
+                return;
+            }
+
+            Swal.fire({
+                icon: 'warning',
+                title: 'Apakah yakin?',
+                html: 'Hapus <b>' + jml + '</b> karton yang dipilih<br>No. Carton: <b>' + cartons.join(', ') + '</b>',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Hapus',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#dc3545'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    submitForm(form, evt);
+                }
+            });
+        }
+
+        // jumlah karton yang diceklis di modal hapus
+        function hitungCeklisHapus() {
+            $('#jml_ceklis_hapus').text($('#datatable_detail_packing_list_hapus input[name^="cek_data"]:checked').length);
         }
 
         // refresh tabel utama setelah hapus karton
@@ -1537,7 +1580,13 @@
         function ceklis(checkeds) {
             //get id..and check if checked
             console.log($(checkeds).attr("value"), checkeds.checked)
+            hitungCeklisHapus();
         }
+
+        // tabel hapus di-reload / ganti halaman -> centang hilang, hitung ulang
+        $('#datatable_detail_packing_list_hapus').on('draw.dt', function() {
+            hitungCeklisHapus();
+        });
 
 
 
