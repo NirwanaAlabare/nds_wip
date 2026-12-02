@@ -3,10 +3,10 @@
 
 <table class="table">
     <tr>
-        <td colspan='9'>Stok Temporary Packing</td>
+        <td colspan='10'>Stok Temporary Packing</td>
     </tr>
     <tr>
-        <td colspan='9'>Per {{ date('d-M-Y H:i') }}</td>
+        <td colspan='10'>Per {{ date('d-M-Y H:i') }}</td>
     </tr>
     <tr>
         <td></td>
@@ -14,6 +14,7 @@
     <thead>
         <tr>
             <th style="background-color: lightblue;border:1px solid black;font-weight:bold">No</th>
+            <th style="background-color: lightblue;border:1px solid black;font-weight:bold">Status</th>
             <th style="background-color: lightblue;border:1px solid black;font-weight:bold">Buyer</th>
             <th style="background-color: lightblue;border:1px solid black;font-weight:bold">PO</th>
             <th style="background-color: lightblue;border:1px solid black;font-weight:bold">WS</th>
@@ -35,6 +36,7 @@
             @endphp
             <tr>
                 <td>{{ $no++ }}</td>
+                <td>{{ $item->status_order }}</td>
                 <td>{{ $item->buyer }}</td>
                 <td>{{ $item->po }}</td>
                 <td>{{ $item->ws }}</td>
@@ -46,7 +48,7 @@
             </tr>
         @endforeach
         <tr>
-            <td colspan='8' style="font-weight:bold">Total</td>
+            <td colspan='9' style="font-weight:bold">Total</td>
             <td style="font-weight:bold">{{ $total }}</td>
         </tr>
     </tbody>

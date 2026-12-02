@@ -666,6 +666,24 @@ class PengeluaranBarangJadiSoController extends Controller
             return response()->json(['message' => 'BPPB Date sudah masuk periode closing (sampai ' . periodeClosing() . ').'], 422);
         }
 
+        // Kunci simpan (sama dengan PemasukanBarangJadiSoController::store): dua tab / user yang simpan bersamaan harus antri,
+        // supaya cek stok di storeLocked selalu melihat BPPB yang baru saja tersimpan (tidak bisa lolos dua-duanya)
+        $lockName = 'pbj_out_store';
+        $lock = DB::selectOne("SELECT GET_LOCK(?, 30) AS acquired", [$lockName]);
+        if (! $lock || $lock->acquired != 1) {
+            return response()->json(['message' => 'Sedang ada proses simpan lain, silakan coba lagi.'], 423);
+        }
+
+        try {
+            return $this->storeLocked($request);
+        } finally {
+            DB::select("SELECT RELEASE_LOCK(?)", [$lockName]);
+        }
+    }
+
+    // Isi store (dipanggil di dalam kunci GET_LOCK): cek stok terbaru lalu insert bppb / fg_fg_out
+    private function storeLocked(Request $request)
+    {
         // Stok dihitung ulang dengan parameter yang sama dengan tampilan (po / ws_ids / per_po)
         [$rows, $perPo] = $this->detailRows($request);
         $g = strtolower($request->grade);

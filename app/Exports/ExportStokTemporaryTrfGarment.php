@@ -33,7 +33,7 @@ class ExportStokTemporaryTrfGarment implements FromView, WithEvents, ShouldAutoS
     {
         return [
             AfterSheet::class => function (AfterSheet $event) {
-                $event->sheet->getDelegate()->getStyle('A4:I' . $this->rowCount)->applyFromArray([
+                $event->sheet->getDelegate()->getStyle('A4:J' . $this->rowCount)->applyFromArray([
                     'borders' => [
                         'allBorders' => [
                             'borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN,
