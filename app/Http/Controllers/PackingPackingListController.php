@@ -1035,9 +1035,44 @@ order by po asc, no_carton asc
         $dest                                  = $_POST['modal_h_dest'];
         $buyer                                  = $_POST['modal_h_buyer'];
         $style                                  = $_POST['modal_h_style'];
+
+        // validasi: cek ulang ke DB, jangan-jangan sudah ada scan packing out baru setelah halaman dibuka
+        $ids = array_values(array_filter($JmlArray, fn($v) => $v != ''));
+        if (count($ids) > 0) {
+            $placeholder = implode(',', array_fill(0, count($ids), '?'));
+            $sudah_scan = DB::select("
+                select a.no_carton, a.size, count(s.id) qty_scan
+                from packing_master_packing_list a
+                inner join packing_packing_out_scan s on s.po = a.po and s.dest = a.dest and s.barcode = a.barcode and s.no_carton = a.no_carton and s.id_so_det = a.id_so_det
+                where a.id in ($placeholder) and a.po = ? and a.dest = ?
+                group by a.id, a.no_carton, a.size
+                order by a.no_carton asc
+            ", array_merge($ids, [$po, $dest]));
+
+            if (count($sudah_scan) > 0) {
+                $list = collect($sudah_scan)->map(fn($r) => 'Carton ' . $r->no_carton . ' (' . $r->size . ') : ' . $r->qty_scan . ' scan')->implode('<br>');
+                return array(
+                    "status" => 400,
+                    "message" => 'Tidak bisa dihapus, sudah ada packing out scan:<br>' . $list . '<br>Silakan cek ulang data.',
+                    "additional" => [],
+                    "redirect" => '',
+                    "table" => 'datatable_detail_packing_list_hapus',
+                    "callback" => ''
+                );
+            }
+        }
+
         foreach ($JmlArray as $key => $value) {
             if ($value != '') {
                 $txtid                          = $JmlArray[$key]; {
+
+                    // validasi: catat scan packing out (kalau ada) yang terkait baris packing list ini
+                    $ins_history =  DB::insert("
+                    insert into packing_packing_out_scan_log (id_packing_Packing_out_scan, tgl_trans, barcode, po, dest, no_carton, created_at, updated_at, created_by)
+                    select s.id, s.tgl_trans, s.barcode, s.po, s.dest, s.no_carton, s.created_at, '$timestamp', '$user'
+                    from packing_packing_out_scan s
+                    inner join packing_master_packing_list a on s.po = a.po and s.dest = a.dest and s.barcode = a.barcode and s.no_carton = a.no_carton and s.id_so_det = a.id_so_det
+                    where a.id = '$txtid' and a.po = '$po' and a.dest = '$dest'");
 
                     $del_history =  DB::delete("
                     delete from packing_master_packing_list where id = '$txtid' and po = '$po' and dest = '$dest'");
