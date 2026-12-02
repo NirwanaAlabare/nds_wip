@@ -72,6 +72,13 @@ class SwitchingController extends Controller
 
     public function store(Request $request)
     {
+        if (checkClosingDate($request->from_tgl_saldo) || checkClosingDate($request->tgl_saldo)) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Periode switching sudah ditutup'
+            ]);
+        }
+
         // $connection = $request->source == 'NDS' ? 'mysql' : 'mysql_sb';
         $connection = 'mysql';
 
@@ -106,8 +113,76 @@ class SwitchingController extends Controller
         ]);
     }
 
+    public function update(Request $request)
+    {
+        $data = DB::connection('mysql')
+            ->table('wip_switching_adj')
+            ->where('id', $request->id)
+            ->first();
+
+        if (!$data) {
+            return response()->json([
+                'status' => 404,
+                'message' => 'Data tidak ditemukan'
+            ]);
+        }
+
+        if (
+            checkClosingDate($data->from_tgl_saldo) || checkClosingDate($data->tgl_saldo) ||
+            checkClosingDate($request->from_tgl_saldo) || checkClosingDate($request->tgl_saldo)
+        ) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Periode switching sudah ditutup'
+            ]);
+        }
+
+        DB::connection('mysql')
+            ->table('wip_switching_adj')
+            ->where('id', $request->id)
+            ->update([
+                'type_report' => $request->type_report,
+                'from_tgl_saldo' => $request->from_tgl_saldo,
+                'from_no_ws' => $request->from_no_ws,
+                'from_buyer' => $request->from_buyer,
+                'from_style' => $request->from_style,
+                'from_color' => $request->from_color,
+                'from_size' => $request->from_size,
+                'from_panel' => $request->from_panel,
+                'from_part' => $request->from_part,
+                'from_qty' => $request->from_qty,
+                'tgl_saldo' => $request->tgl_saldo,
+                'no_ws' => $request->no_ws,
+                'buyer' => $request->buyer,
+                'style' => $request->style,
+                'color' => $request->color,
+                'size' => $request->size,
+                'panel' => $request->panel,
+                'part' => $request->part,
+                'qty' => $request->qty,
+            ]);
+
+        return response()->json([
+            'status' => 200,
+            'message' => 'Data berhasil diupdate'
+        ]);
+    }
+
     public function delete(Request $request)
     {
+        $wipSwitchingAdj = DB::connection('mysql')
+                ->table('wip_switching_adj')
+                ->whereIn('id', $request->ids)
+                ->get();
+        foreach ($wipSwitchingAdj as $data) {
+            if (checkClosingDate($data->from_tgl_saldo) || checkClosingDate($data->tgl_saldo)) {
+                return response()->json([
+                    'status' => 400,
+                    'message' => 'Periode switching sudah ditutup'
+                ]);
+            }
+        } 
+
         if($request->source == 'NDS'){
             DB::connection('mysql')
                 ->table('wip_switching_adj')
@@ -137,7 +212,9 @@ class SwitchingController extends Controller
                 SELECT
                     *,
                     DATE_FORMAT(from_tgl_saldo, '%d-%m-%Y') AS from_tgl_saldo,
-                    DATE_FORMAT(tgl_saldo, '%d-%m-%Y') AS tgl_saldo
+                    DATE_FORMAT(tgl_saldo, '%d-%m-%Y') AS tgl_saldo,
+                    DATE_FORMAT(from_tgl_saldo, '%Y-%m-%d') AS from_tgl_saldo_raw,
+                    DATE_FORMAT(tgl_saldo, '%Y-%m-%d') AS tgl_saldo_raw
                 FROM
                     wip_switching_adj
                 WHERE
@@ -150,7 +227,9 @@ class SwitchingController extends Controller
                 SELECT
                     *,
                     DATE_FORMAT(from_tgl_saldo, '%d-%m-%Y') AS from_tgl_saldo,
-                    DATE_FORMAT(tgl_saldo, '%d-%m-%Y') AS tgl_saldo
+                    DATE_FORMAT(tgl_saldo, '%d-%m-%Y') AS tgl_saldo,
+                    DATE_FORMAT(from_tgl_saldo, '%Y-%m-%d') AS from_tgl_saldo_raw,
+                    DATE_FORMAT(tgl_saldo, '%Y-%m-%d') AS tgl_saldo_raw
                 FROM
                     wip_switching_adj
                 WHERE

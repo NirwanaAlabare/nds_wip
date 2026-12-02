@@ -70,7 +70,7 @@
                     <a href="{{ route('switching') }}" class="home-item" data-keywords="switch pindah tukar" target="_blank">
                         <div class="card">
                             <div class="card-body">
-                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Switching</h5>
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Switching Adjustment</h5>
                             </div>
                         </div>
                     </a>

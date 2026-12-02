@@ -216,6 +216,7 @@ Route::middleware('auth')->group(function () {
     Route::controller(SwitchingController::class)->prefix("switching")->middleware("admin")->group(function () {
         Route::get('/', 'index')->name("switching");
         Route::post('/store', 'store')->name('store-switching');
+        Route::post('/update', 'update')->name('update-switching');
         Route::post('/delete', 'delete')->name('delete-switching');
         Route::post('/get-data', 'getData')->name('get-data-switching');
         Route::post('/get-data-color', 'getDataColor')->name('get-data-color-switching');
