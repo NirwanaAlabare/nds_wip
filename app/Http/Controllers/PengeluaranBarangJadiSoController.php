@@ -811,8 +811,8 @@ class PengeluaranBarangJadiSoController extends Controller
                                 ]);
                                 $bind = [$l['po'], $c['dest'], $c['no_carton'], $l['id_so_det']];
                                 DB::insert("insert into packing_packing_out_scan_log
-                                    (id_packing_Packing_out_scan, tgl_trans, barcode, po, no_carton, created_at, updated_at, created_by)
-                                    select s.id, s.tgl_trans, s.barcode, s.po, s.no_carton, s.created_at, s.updated_at, s.created_by
+                                    (id_packing_Packing_out_scan, tgl_trans, barcode, po, dest, no_carton, created_at, updated_at, created_by)
+                                    select s.id, s.tgl_trans, s.barcode, s.po, s.dest, s.no_carton, s.created_at, s.updated_at, s.created_by
                                     from packing_packing_out_scan s
                                     where {$this->scanCartonWhere()}", $bind);
                                 DB::delete("delete s from packing_packing_out_scan s where {$this->scanCartonWhere()}", $bind);

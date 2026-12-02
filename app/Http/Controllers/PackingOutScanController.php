@@ -28,7 +28,7 @@ class PackingOutScanController extends Controller
     }
 
     public function create() {
-        $tgl_skrg_min_sebulan = date('Y-m-d', strtotime('-120 days'));
+        $tgl_skrg_min_sebulan = date('Y-m-d', strtotime('-300 days'));
 
         $data_po = DB::select("
             SELECT
@@ -384,8 +384,8 @@ class PackingOutScanController extends Controller
 
         $deleted = DB::transaction(function () use ($id) {
             DB::insert("
-                INSERT INTO packing_packing_out_scan_log (id_packing_Packing_out_scan, tgl_trans, barcode, po, no_carton, created_at, updated_at, created_by)
-                SELECT id, tgl_trans, barcode, po, no_carton, created_at, updated_at, created_by
+                INSERT INTO packing_packing_out_scan_log (id_packing_Packing_out_scan, tgl_trans, barcode, po, dest, no_carton, created_at, updated_at, created_by)
+                SELECT id, tgl_trans, barcode, po, dest, no_carton, created_at, updated_at, created_by
                 FROM packing_packing_out_scan
                 WHERE id = ?
             ", [$id]);

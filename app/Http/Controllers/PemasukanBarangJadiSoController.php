@@ -458,6 +458,24 @@ class PemasukanBarangJadiSoController extends Controller
             'lines.*.qty'     => 'required|integer|min:1',
         ]);
 
+        // Kunci simpan NAG: dua tab / user yang simpan bersamaan harus antri,
+        // supaya cek sisa di bawah selalu melihat BPB yang baru saja tersimpan (tidak bisa lolos dua-duanya)
+        $lockName = 'pbj_so_store_nag';
+        $lock = DB::selectOne("SELECT GET_LOCK(?, 30) AS acquired", [$lockName]);
+        if (! $lock || $lock->acquired != 1) {
+            return response()->json(['message' => 'Sedang ada proses simpan lain, silakan coba lagi.'], 423);
+        }
+
+        try {
+            return $this->storeNag($request);
+        } finally {
+            DB::select("SELECT RELEASE_LOCK(?)", [$lockName]);
+        }
+    }
+
+    // Isi store NAG (dipanggil di dalam kunci GET_LOCK): cek sisa terbaru lalu insert bpb
+    private function storeNag(Request $request)
+    {
         $lines = collect($request->lines);
         $idCost = $lines->pluck('id_cost')->map(fn ($v) => (int) $v)->unique()->implode(',');
 

@@ -19,12 +19,13 @@
             </h5>
         </div>
         <div class="card-body">
+            @include('layouts.tools-search')
             <div class="row">
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">Modify Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route("modify-dc-qty") }}" class="home-item" target="_blank">
+                    <a href="{{ route("modify-dc-qty") }}" class="home-item" data-keywords="ubah edit dc qty" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify DC Qty</h5>
@@ -33,7 +34,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route("modify-loading-line") }}" class="home-item" target="_blank">
+                    <a href="{{ route("modify-loading-line") }}" class="home-item" data-keywords="ubah edit loading line" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Loading Line</h5>
@@ -42,7 +43,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route("modify-year-sequence") }}" class="home-item" target="_blank">
+                    <a href="{{ route("modify-year-sequence") }}" class="home-item" data-keywords="ubah edit year sequence urutan numbering" target="_blank">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify Year Sequence</h5>
@@ -51,7 +52,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" data-bs-toggle="modal" data-bs-target="#undoDcInModal">
+                    <a type="button" class="home-item" data-keywords="ubah edit undo dc in" data-bs-toggle="modal" data-bs-target="#undoDcInModal">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Modify DC IN</h5>
@@ -63,7 +64,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Synchronize Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="emptyOrderLoading()">
+                    <a type="button" class="home-item" data-keywords="fix perbaiki loading order kosong empty" onclick="emptyOrderLoading()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Fix Empty Order Loading</h5>
@@ -72,7 +73,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="redundantLoadingPlan()">
+                    <a type="button" class="home-item" data-keywords="fix perbaiki loading plan double duplikat redundant" onclick="redundantLoadingPlan()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Fix Redundant Loading Plan</h5>
@@ -81,7 +82,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('check-orphan-transaction') }}" class="home-item">
+                    <a href="{{ route('check-orphan-transaction') }}" class="home-item" data-keywords="cek check transaksi tidak lengkap orphan incomplete">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-triangle-exclamation"></i> Check Incomplete Transaction</h5>
@@ -90,7 +91,7 @@
                     </a>
                 </div>
                 <div class="col-md-4">
-                    <a type="button" class="home-item" onclick="openRekapDc()">
+                    <a type="button" class="home-item" data-keywords="rekap laporan dc" onclick="openRekapDc()">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Mulai Rekap DC</h5>
