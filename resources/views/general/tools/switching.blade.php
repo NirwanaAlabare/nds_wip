@@ -215,8 +215,12 @@
                 </div>
             </div>
             <div class="col-12 col-md-6 offset-md-3 my-3 text-center">
+                <input type="hidden" id="edit_id" value="">
                 <button type="submit" class="btn btn-success w-100 mb-1 fw-bold" id="btnSimpan">
                     <i class="fa fa-save"></i> SIMPAN
+                </button>
+                <button type="button" class="btn btn-secondary w-100 mb-1 fw-bold" id="btnBatalEdit" style="display:none;">
+                    <i class="fa fa-times"></i> BATAL EDIT
                 </button>
             </div>
         </div>
@@ -261,6 +265,7 @@
                             <th class="text-center">
                                 <input type="checkbox" id="check_all">
                             </th>
+                            <th class="text-center">Action</th>
                             <th>Type Report</th>
                             <th>From Tgl Saldo</th>
                             <th>From No WS</th>
@@ -652,6 +657,18 @@
                         `;
                     }
                 },
+                {
+                    data: null,
+                    className: 'text-center',
+                    orderable: false,
+                    render: function (data, type, row) {
+                        return `
+                            <button type="button" class="btn btn-primary btn-sm btn-edit" title="Edit">
+                                <i class="fa fa-edit"></i>
+                            </button>
+                        `;
+                    }
+                },
                 { data: "type_report" },
                 { data: "from_tgl_saldo" },
                 { data: "from_no_ws" },
@@ -675,7 +692,7 @@
             columnDefs: [
                 {
                     targets: "_all",
-                    className: "text-nowrap",
+                    className: "align-middle text-nowrap",
                     render: (data, type, row, meta) => data
                 },
             ]
@@ -687,11 +704,11 @@
         {
             let showPanelPart = typeReport == 'CUTTING' || typeReport == 'DC';
 
-            listTable.column(8).visible(showPanelPart);
             listTable.column(9).visible(showPanelPart);
+            listTable.column(10).visible(showPanelPart);
 
-            listTable.column(17).visible(showPanelPart);
             listTable.column(18).visible(showPanelPart);
+            listTable.column(19).visible(showPanelPart);
         }
 
         function listTableReload() {
@@ -771,8 +788,14 @@
                 }
             }
 
+            let editId = $('#edit_id').val();
+
+            if (editId) {
+                formData.id = editId;
+            }
+
             $.ajax({
-                url: "{{ route('store-switching') }}",
+                url: editId ? "{{ route('update-switching') }}" : "{{ route('store-switching') }}",
                 type: "POST",
                 headers: {
                     'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
@@ -787,29 +810,14 @@
 
                 success: function (res) {
 
-                    Swal.fire('Success', 'Data berhasil disimpan', 'success');
+                    if (res.status != 200) {
+                        Swal.fire('Warning', res.message ?? 'Gagal simpan data', 'warning');
+                        return;
+                    }
 
-                    $('#from_tgl_saldo').val('');
-                    $('#from_buyer').val('');
-                    $('#from_style').val('');
-                    $('#from_qty').val('');
+                    Swal.fire('Success', res.message ?? 'Data berhasil disimpan', 'success');
 
-                    $('#tgl_saldo').val('');
-                    $('#buyer').val('');
-                    $('#style').val('');
-                    $('#qty').val('');
-
-                    $('#from_no_ws').val('').trigger('change');
-                    $('#from_color').html('<option value="">Select Color</option>').trigger('change');
-                    $('#from_size').html('<option value="">Select Size</option>').trigger('change');
-                    $('#from_panel').html('<option value="">Select Panel</option>').trigger('change');
-                    $('#from_part').html('<option value="">Select Part</option>').trigger('change');
-
-                    $('#no_ws').val('').trigger('change');
-                    $('#color').html('<option value="">Select Color</option>').trigger('change');
-                    $('#size').html('<option value="">Select Size</option>').trigger('change');
-                    $('#panel').html('<option value="">Select Panel</option>').trigger('change');
-                    $('#part').html('<option value="">Select Part</option>').trigger('change');
+                    resetSwitchingForm();
 
                     listTableReload();
                 },
@@ -824,6 +832,140 @@
                 }
             });
 
+        });
+
+        function resetSwitchingForm() {
+            $('#from_tgl_saldo').val('');
+            $('#from_buyer').val('');
+            $('#from_style').val('');
+            $('#from_qty').val('');
+
+            $('#tgl_saldo').val('');
+            $('#buyer').val('');
+            $('#style').val('');
+            $('#qty').val('');
+
+            $('#from_no_ws').val('').trigger('change');
+            $('#from_color').html('<option value="">Select Color</option>').trigger('change');
+            $('#from_size').html('<option value="">Select Size</option>').trigger('change');
+            $('#from_panel').html('<option value="">Select Panel</option>').trigger('change');
+            $('#from_part').html('<option value="">Select Part</option>').trigger('change');
+
+            $('#no_ws').val('').trigger('change');
+            $('#color').html('<option value="">Select Color</option>').trigger('change');
+            $('#size').html('<option value="">Select Size</option>').trigger('change');
+            $('#panel').html('<option value="">Select Panel</option>').trigger('change');
+            $('#part').html('<option value="">Select Part</option>').trigger('change');
+
+            setEditMode(null);
+        }
+
+        function setEditMode(id) {
+            $('#edit_id').val(id ?? '');
+
+            if (id) {
+                $('#btnSimpan').removeClass('btn-success').addClass('btn-warning').html('<i class="fa fa-save"></i> UPDATE');
+                $('#btnBatalEdit').show();
+            } else {
+                $('#btnSimpan').removeClass('btn-warning').addClass('btn-success').html('<i class="fa fa-save"></i> SIMPAN');
+                $('#btnBatalEdit').hide();
+            }
+        }
+
+        $('#btnBatalEdit').on('click', function () {
+            resetSwitchingForm();
+        });
+
+        // Isi ulang opsi select dependent tanpa memicu handler 'change' (yang akan mereset anak-anaknya)
+        function loadSwitchingOptions(url, params, $select, placeholder, key) {
+            return $.ajax({
+                url: url,
+                type: "POST",
+                data: Object.assign({ _token: "{{ csrf_token() }}" }, params),
+            }).then(function (response) {
+                $select.html(`<option value="">${placeholder}</option>`);
+                $.each(response, function (index, item) {
+                    $select.append(`<option value="${item[key]}">${item[key]}</option>`);
+                });
+            });
+        }
+
+        function setSwitchingSelect($select, value) {
+            if (value === null || value === undefined || value === '') {
+                $select.val('').trigger('change.select2');
+                return;
+            }
+
+            if ($select.find('option').filter(function () { return $(this).val() == value; }).length === 0) {
+                $select.append(`<option value="${value}">${value}</option>`);
+            }
+
+            $select.val(value).trigger('change.select2');
+        }
+
+        // prefix: 'from_' untuk OUT, '' untuk IN
+        async function fillSwitchingSide(prefix, d) {
+            setSwitchingSelect($('#' + prefix + 'no_ws'), d.ws);
+            $('#' + prefix + 'buyer').val(d.buyer ?? '');
+            $('#' + prefix + 'style').val(d.style ?? '');
+
+            await loadSwitchingOptions("{{ route('get-data-color-switching') }}", { ws: d.ws }, $('#' + prefix + 'color'), 'Select Color', 'color');
+            setSwitchingSelect($('#' + prefix + 'color'), d.color);
+
+            await Promise.all([
+                loadSwitchingOptions("{{ route('get-data-size-switching') }}", { ws: d.ws, color: d.color }, $('#' + prefix + 'size'), 'Select Size', 'size'),
+                loadSwitchingOptions("{{ route('get-data-panel-switching') }}", { ws: d.ws, color: d.color }, $('#' + prefix + 'panel'), 'Select Panel', 'panel'),
+            ]);
+            setSwitchingSelect($('#' + prefix + 'size'), d.size);
+            setSwitchingSelect($('#' + prefix + 'panel'), d.panel);
+
+            $('#' + prefix + 'part').html('<option value="">Select Part</option>');
+            if (d.panel) {
+                await loadSwitchingOptions("{{ route('get-data-part-switching') }}", { ws: d.ws, color: d.color, panel: d.panel }, $('#' + prefix + 'part'), 'Select Part', 'nama_part');
+            }
+            setSwitchingSelect($('#' + prefix + 'part'), d.part);
+
+            $('#' + prefix + 'qty').val(d.qty ?? '');
+            $('#' + prefix + 'tgl_saldo').val(d.tgl_saldo ?? '');
+        }
+
+        $('#list-table').on('click', '.btn-edit', async function () {
+            let row = listTable.row($(this).closest('tr')).data();
+
+            if (!row) {
+                return;
+            }
+
+            showLoading();
+
+            try {
+                if ($('#type_report option[value="' + row.type_report + '"]').length === 0) {
+                    $('#type_report').append(`<option value="${row.type_report}">${row.type_report}</option>`);
+                }
+                $('#type_report').val(row.type_report);
+                togglePanelPart(row.type_report);
+
+                await Promise.all([
+                    fillSwitchingSide('from_', {
+                        ws: row.from_no_ws, buyer: row.from_buyer, style: row.from_style,
+                        color: row.from_color, size: row.from_size, panel: row.from_panel,
+                        part: row.from_part, qty: row.from_qty, tgl_saldo: row.from_tgl_saldo_raw,
+                    }),
+                    fillSwitchingSide('', {
+                        ws: row.no_ws, buyer: row.buyer, style: row.style,
+                        color: row.color, size: row.size, panel: row.panel,
+                        part: row.part, qty: row.qty, tgl_saldo: row.tgl_saldo_raw,
+                    }),
+                ]);
+
+                setEditMode(row.id);
+
+                $('html, body').animate({ scrollTop: 0 }, 300);
+            } catch (e) {
+                Swal.fire('Error', 'Gagal memuat data untuk diedit', 'error');
+            } finally {
+                hideLoading();
+            }
         });
 
         $('#check_all').on('change', function () {
