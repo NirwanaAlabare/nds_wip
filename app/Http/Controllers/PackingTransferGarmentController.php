@@ -1261,6 +1261,7 @@ order by msn.urutan asc
     {
         return DB::select("
             SELECT
+                IF(ac.close_order = 'Y', 'Close Order', 'Open Order') AS status_order,
                 m.buyer,
                 'TEMPORARY PACKING' AS po,
                 m.ws,
@@ -1274,6 +1275,13 @@ order by msn.urutan asc
                 ON a.id_so_det = m.id_so_det
             LEFT JOIN master_size_new msn
                 ON m.size = msn.size
+            LEFT JOIN (
+                SELECT
+                    kpno,
+                    MAX(close_order) AS close_order
+                FROM signalbit_erp.act_costing
+                GROUP BY kpno
+            ) ac ON ac.kpno = m.ws
             WHERE a.stok > 0
             ORDER BY
                 m.buyer ASC,
