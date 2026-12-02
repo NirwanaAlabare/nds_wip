@@ -2483,6 +2483,9 @@ Route::middleware('auth')->group(function () {
     Route::controller(DashboardReportBcController::class)->prefix("dashboard-report-bc")->middleware('role:export_import')->group(function () {
         Route::get('/index', 'index')->name('dashboard-report-bc');
         Route::get('/summary', 'getSummary')->name('dashboard-report-bc.summary');
+        Route::get('/v2', 'indexV2')->name('dashboard-report-bc-v2');
+        Route::get('/v2/data', 'dataV2')->name('dashboard-report-bc-v2.data');
+        Route::get('/v2/export', 'exportV2')->name('dashboard-report-bc-v2.export');
     });
 
     Route::controller(ReportBcController::class)->prefix("report-bc")->middleware('role:export_import')->group(function () {

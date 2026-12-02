@@ -1710,6 +1710,12 @@
                                         Dashboard BC <i class="fa-solid fa-chart-line"></i>
                                     </a>
                                 </li>
+                                <li>
+                                    <a href="{{ route('dashboard-report-bc-v2') }}"
+                                        class="dropdown-item {{ Route::currentRouteName() == 'dashboard-report-bc-v2' ? 'active' : '' }}">
+                                        Dashboard BC v2 <i class="fa-solid fa-chart-pie"></i>
+                                    </a>
+                                </li>
                             </ul>
                         </li>
                     @endif
