@@ -1448,8 +1448,6 @@
                             timer: 5000,
                             timerProgressBar: true
                         })
-
-                        $('#importExcel').modal('hide');
                     }
                 },
                 error: function (jqXHR) {
