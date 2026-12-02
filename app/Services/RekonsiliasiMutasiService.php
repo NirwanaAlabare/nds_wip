@@ -404,31 +404,32 @@ class RekonsiliasiMutasiService
         return $map;
     }
 
-    // Roll yang muncul lebih dari sekali dalam satu dokumen OUT (kemungkinan dobel scan/input).
+    // Roll yang muncul lebih dari sekali dari rak yang sama dalam satu dokumen OUT (kemungkinan dobel scan/input).
+    // Barcode sama dari rak berbeda bukan dobel: stoknya memang terpisah (mis. sisa roll yang diretur ke rak lain).
     public static function rollDobel($from, $to)
     {
         return array_map(fn($r) => (array) $r, DB::connection('mysql_sb')->select("
-            select h.no_bppb doc, h.id doc_id, h.tgl_bppb tgl, d.id_roll barcode, d.id_item, d.satuan unit,
+            select h.no_bppb doc, h.id doc_id, h.tgl_bppb tgl, d.id_roll barcode, d.no_rak rak, d.id_item, d.satuan unit,
                 count(*) n, round(sum(d.qty_out), 2) total,
                 group_concat(round(d.qty_out, 2) order by d.id separator ' + ') rincian
             from whs_bppb_det d
             inner join whs_bppb_h h on h.no_bppb = d.no_bppb
             where d.status = 'Y' and h.status != 'cancel' and h.tgl_bppb between ? and ?
-            group by h.no_bppb, d.id_roll
+            group by h.no_bppb, d.id_roll, d.no_rak
             having count(*) > 1
 
             union all
 
-            select h.no_mut doc, h.id doc_id, h.tgl_mut tgl, d.id_roll barcode, d.id_item, d.satuan unit,
+            select h.no_mut doc, h.id doc_id, h.tgl_mut tgl, d.id_roll barcode, d.no_rak rak, d.id_item, d.satuan unit,
                 count(*) n, round(sum(d.qty_out), 2) total,
                 group_concat(round(d.qty_out, 2) order by d.id separator ' + ') rincian
             from whs_bppb_det d
             inner join whs_mut_lokasi_h h on h.no_mut = d.no_bppb
             where d.status = 'Y' and h.status != 'cancel' and h.tgl_mut between ? and ?
-            group by h.no_mut, d.id_roll
+            group by h.no_mut, d.id_roll, d.no_rak
             having count(*) > 1
 
-            order by doc, barcode
+            order by doc, barcode, rak
         ", [$from, $to, $from, $to]));
     }
 

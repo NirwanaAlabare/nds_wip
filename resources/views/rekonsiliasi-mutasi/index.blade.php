@@ -363,8 +363,8 @@
           columns: [textCol('barcode', 'Barcode'), textCol('kode_lok', 'Lokasi'), textCol('no_dok', 'Dok IN'), itemCol, textCol('unit', 'Satuan'),
                     numCol('sal_awal', 'Saldo Awal'), numCol('qty_in', 'IN'), numCol('qty_out', 'OUT'), diffCol('sal_akhir', 'Saldo Akhir'),
                     dokCol('Dokumen OUT dari lokasi ini (semua periode)')] },
-        { id: 'dobel', judul: 'Roll dobel di 1 dokumen', penjelasan: 'Barcode yang tercatat lebih dari sekali dalam satu dokumen pengeluaran. Periksa rinciannya, bisa jadi scan/input dobel.',
-          columns: [docCol, textCol('tgl', 'Tgl'), textCol('barcode', 'Barcode'), itemCol, textCol('unit', 'Satuan'),
+        { id: 'dobel', judul: 'Roll dobel di 1 dokumen', penjelasan: 'Barcode yang tercatat lebih dari sekali dari rak yang sama dalam satu dokumen pengeluaran. Periksa rinciannya, bisa jadi scan/input dobel. Barcode sama dari rak berbeda tidak dihitung dobel.',
+          columns: [docCol, textCol('tgl', 'Tgl'), textCol('barcode', 'Barcode'), textCol('rak', 'Rak'), itemCol, textCol('unit', 'Satuan'),
                     { data: 'n', title: 'Jumlah Baris', className: 'rekon-num' }, textCol('rincian', 'Rincian Qty'), numCol('total', 'Total')] },
     ];
 
