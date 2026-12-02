@@ -1030,7 +1030,17 @@ order by po asc, no_carton asc
 
         $timestamp = Carbon::now();
         $user = Auth::user()->name;
-        $JmlArray                                   = $_POST['cek_data'];
+        $JmlArray                                   = $_POST['cek_data'] ?? [];
+        if (count(array_filter($JmlArray, fn($v) => $v != '')) == 0) {
+            return array(
+                "status" => 400,
+                "message" => 'Belum ada karton yang dipilih',
+                "additional" => [],
+                "redirect" => '',
+                "table" => '',
+                "callback" => ''
+            );
+        }
         $po                                  = $_POST['modal_h_po'];
         $dest                                  = $_POST['modal_h_dest'];
         $buyer                                  = $_POST['modal_h_buyer'];
