@@ -26,11 +26,12 @@ class DashboardReportBcController extends Controller
         ]);
     }
 
-    // Dashboard BC v2 - menu terpisah dari dashboard lama. Data diambil per rentang bulan lewat dataV2().
+    // Dashboard BC v2 - menu terpisah dari dashboard lama, ada di menu EXIM > Laporan. Data diambil per rentang bulan lewat dataV2().
     public function indexV2(Request $request)
     {
         return view('report-bc.dashboard-v2', [
-            'page' => 'dashboard-report-bc',
+            'page' => 'dashboard-export-import',
+            'subPageGroup' => 'laporan-export-import',
             'containerFluid' => true,
             'periodeAwal' => now()->format('Y-m'),
             'keteranganJenis' => DashboardBcV2Service::KETERANGAN_JENIS,

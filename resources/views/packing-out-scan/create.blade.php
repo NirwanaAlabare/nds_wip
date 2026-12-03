@@ -1134,7 +1134,7 @@
                     <span class="ps-label">SCAN DI SINI</span>
 
                     <div class="ps-po-row">
-                        <label class="ps-po-in">
+                        <div class="ps-po-in">
                             <span>PO</span>
                             <select class="form-control form-control-sm select2bs4" id="poSelect" style="width: 100%;">
                                 <option value="">Pilih PO</option>
@@ -1142,13 +1142,13 @@
                                     <option value="{{ $po }}">{{ $po }}</option>
                                 @endforeach
                             </select>
-                        </label>
+                        </div>
 
-                        <label class="ps-po-in">
+                        <div class="ps-po-in">
                             <span>DEST</span>
                             {{-- Diisi dari JS sesuai PO terpilih; value = id ppic_master_so --}}
                             <select class="form-control form-control-sm select2bs4" id="destSelect" style="width: 100%;"></select>
-                        </label>
+                        </div>
 
                         <label class="ps-po-in">
                             <span>TGL SHIPMENT</span>
@@ -2056,7 +2056,7 @@
             const t = e.target.closest('[data-c],[data-go],[data-filter],[data-block],[data-mode],[data-style]');
 
             if (!t) {
-                if (!e.target.closest('input,select,label,.select2-container')) focusScan();
+                if (!e.target.closest('input,select,label,.ps-po-in,.select2-container')) focusScan();
                 return;
             }
 

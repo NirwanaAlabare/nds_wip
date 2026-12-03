@@ -75,6 +75,12 @@
                     Data BC Signalbit
                 </a>
             </li>
+            <li>
+                <a href="{{ route('dashboard-report-bc-v2') }}"
+                    class="appeared dropdown-item {{ $routeName == 'dashboard-report-bc-v2' ? 'active' : '' }}">
+                    Dashboard BC v2
+                </a>
+            </li>
         </ul>
     </li>
 @endrole
