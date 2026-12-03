@@ -268,6 +268,7 @@ class DCInController extends Controller
         $data = $this->dcInQuery($request, $from, $to)
             // jangan tampilkan stocker inject part STK (notes INJECT 10-11-2026 10:00)
             ->whereRaw("NOT (COALESCE(notes, '') = ? AND COALESCE(nama_part, '') = ?)", ['INJECT 10-11-2026 10:00', 'STK'])
+            ->whereRaw("COALESCE(notes, '') <> ?", ['STOCKER MANUAL SM-10112026 9:15'])
             ->orderByDesc('tgl_trans')
             ->get();
 
