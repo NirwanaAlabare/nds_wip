@@ -1381,9 +1381,11 @@ function mmRender(k){
         <td class="q">${fmt(n(r.qty_trf))}</td><td class="q">${fmt(n(r.qty_packing_out))}</td>
         <td>${esc(r.created_by)}</td><td>${esc(r.created_at)}</td></tr>`;
     }
-    const bisa=n(r.qty_trf)===0&&n(r.qty_packing_list)===0;
+    const bisa=n(r.qty_packing_line)===0&&n(r.qty_trf)===0&&n(r.qty_packing_in)===0
+             &&n(r.qty_switching_in)===0&&n(r.qty_switching_out)===0
+             &&n(r.qty_packing_list)===0&&n(r.qty_packing_out)===0;
     const cb=bisa?`<input type="checkbox" class="mm-cb" name="cek_data[${id}]" value="${id}" onchange="mmCnt()">`
-                 :'<i class="fas fa-lock mm-lock" title="Sudah ada Transfer Garment / Packing List"></i>';
+                 :'<i class="fas fa-lock mm-lock" title="Sudah ada Packing Line / Transfer Garment / Packing In / Switching / Packing List / Packing Out"></i>';
     return `${tr}
       <td class="c">${cb}</td>
       <td>${esc(r.buyer)}</td><td>${esc(r.tgl_shipment_fix)}</td><td>${esc(r.ws)}</td><td>${esc(r.styleno)}</td><td class="mono">${esc(r.barcode)}</td>

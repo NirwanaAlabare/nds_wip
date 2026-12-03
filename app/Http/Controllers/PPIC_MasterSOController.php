@@ -961,6 +961,9 @@ sum(qty_trf) qty_trf,
 sum(qty_packing_in) qty_packing_in,
 sum(qty_packing_out) qty_packing_out,
 sum(qty_packing_list) qty_packing_list,
+max(coalesce(pck_line.qty_pck_line, 0)) qty_packing_line,
+max(coalesce(sw_in.qty_switch_in, 0)) qty_switching_in,
+max(coalesce(sw_out.qty_switch_out, 0)) qty_switching_out,
 m.ws,
 a.created_by,
 a.created_at,
@@ -995,6 +998,9 @@ inner join ppic_master_so a on mut.id_ppic_master_so = a.id
 inner join master_sb_ws m on a.id_so_det = m.id_so_det and (m.cancel IS NULL OR m.cancel != 'Y')
 left join master_size_new msn on m.size = msn.size
 left join (select id,barcode, po, dest from packing_master_packing_list where po = '$po' group by barcode, po, dest) pl on  a.barcode = pl.barcode and a.po = pl.po and a.dest = pl.dest
+left join (select po_id, count(*) qty_pck_line from signalbit_erp.output_rfts_packing_po where po_id in (select id from ppic_master_so where po = '$po') group by po_id) pck_line on a.id = pck_line.po_id
+left join (select tujuan_ppic_master_so_id, sum(qty_switch) qty_switch_in from packing_central_switching group by tujuan_ppic_master_so_id) sw_in on a.id = sw_in.tujuan_ppic_master_so_id
+left join (select asal_ppic_master_so_id, sum(qty_switch) qty_switch_out from packing_central_switching group by asal_ppic_master_so_id) sw_out on a.id = sw_out.asal_ppic_master_so_id
 group by id_ppic_master_so
 order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan asc, dest asc
             ");
@@ -1097,9 +1103,28 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
         $JmlArray           = $_POST['cek_data'];
 
         if ($JmlArray != '') {
+            $dilewati = 0;
             foreach ($JmlArray as $key => $value) {
                 if ($value != '') {
-                    $id         = $JmlArray[$key]; {
+                    $id         = $JmlArray[$key];
+
+                    // Tolak hapus bila sudah ada transaksi: packing line, trf garment, packing in,
+                    // switching in/out, packing list, packing out.
+                    $terpakai = DB::selectOne("
+                        select (
+                            exists(select 1 from signalbit_erp.output_rfts_packing_po where po_id = p.id)
+                            or exists(select 1 from packing_trf_garment where id_ppic_master_so = p.id)
+                            or exists(select 1 from packing_packing_in where id_ppic_master_so = p.id)
+                            or exists(select 1 from packing_central_switching where tujuan_ppic_master_so_id = p.id or asal_ppic_master_so_id = p.id)
+                            or exists(select 1 from packing_master_packing_list where id_ppic_master_so = p.id)
+                            or exists(select 1 from packing_packing_out_scan o where o.barcode = p.barcode and o.po = p.po and o.dest = p.dest)
+                        ) terpakai
+                        from ppic_master_so p where p.id = ?", [$id]);
+                    if (!$terpakai || $terpakai->terpakai) {
+                        $dilewati++;
+                        continue;
+                    }
+                    {
                         $insert_log =  DB::insert("
                         INSERT INTO ppic_master_so_log (id_ppic_master_so, id_so_det, barcode, po, dest, ppic_master_so_log.desc, tgl_shipment, qty_po, created_at, updated_at, created_by, tgl_update, user_update, old_qty_po, old_tgl_shipment)
                         SELECT id, id_so_det, barcode, po, dest, ppic_master_so.desc, tgl_shipment, qty_po, created_at, updated_at, created_by, tgl_update, user_update, old_qty_po, old_tgl_shipment
@@ -1112,7 +1137,9 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
 
             return array(
                 "status" => 201,
-                "message" => 'Data Sudah di Hapus',
+                "message" => $dilewati > 0
+                    ? "Data Sudah di Hapus ($dilewati data dilewati karena sudah ada transaksi)"
+                    : 'Data Sudah di Hapus',
                 "additional" => [],
                 "redirect" => '',
                 "table" => 'datatable_hapus',
