@@ -12,6 +12,50 @@
         .list-group-item {
             padding: 5px !important;
         }
+
+        /* Urutan proses: tabel kecil bernomor (No | Proses), bisa di-drag */
+        [id$="urutan_show"] {
+            counter-reset: urutan;
+            font-size: 12.5px;
+        }
+
+        [id$="urutan_show"] > li {
+            display: flex;
+            align-items: center;
+            gap: .6rem;
+            padding: 0 .75rem 0 0 !important; /* menimpa .list-group-item padding 5px di atas */
+            min-height: 2rem;
+        }
+
+        [id$="urutan_show"] > li::before {
+            counter-increment: urutan;
+            content: counter(urutan);
+            flex: 0 0 2.25rem;
+            align-self: stretch;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f1f5fb;
+            border-right: 1px solid var(--bs-list-group-border-color, rgba(0, 0, 0, .125));
+            color: #6c757d;
+            font-weight: 600;
+        }
+
+        [id$="urutan_show"] > li[data-value] {
+            cursor: grab;
+            user-select: none;
+        }
+
+        [id$="urutan_show"] > li.dragging {
+            opacity: .5;
+            background: #e9ecef;
+        }
+
+        /* Placeholder "-" (tanpa data-value) tidak diberi nomor */
+        [id$="urutan_show"] > li:not([data-value])::before {
+            counter-increment: none;
+            content: "";
+        }
     </style>
 @endsection
 
@@ -30,7 +74,7 @@
                 </div>
             </div>
             <div class="card-body">
-                <div class="row">
+                <div class="row align-items-start">
                     <input type="hidden" class="form-control form-control-sm" name="id" id="id" value="{{ $part->id }}" readonly>
                     <div class="col-md-3">
                         <div class="mb-3">
@@ -119,7 +163,7 @@
                 </div>
                 <div class="card-body">
                     <form method="post" id="store-secondary" name='form'>
-                        <div class="row mb-3">
+                        <div class="row mb-3 align-items-start">
                             <div class="col-3">
                                 <label><small><b>Part</b></small></label>
                                 <select class="form-control select2bs4" id="txtpart" name="txtpart" style="width: 100%;">
@@ -133,7 +177,7 @@
                             </div>
                             <div class="col-2">
                                 <label><small><b>Cons</b></small></label>
-                                <div class="input-group mb-3">
+                                <div class="input-group">
                                     <input type="text" class="form-control" name="txtcons" id="txtcons">
                                     <div class="input-group-prepend">
                                         <select class="form-select" style="border-radius: 0 3px 3px 0;" name="txtconsunit" id="txtconsunit">
@@ -176,13 +220,15 @@
                             </div>
                             <div class="col-6 d-none" id="secondary_container">
                                 <label class="form-label"><small><b>Proses</b></small></label>
-                                <div class="d-flex gap-1">
-                                    <select class="form-control select2bs4" id="secondaries" name="secondaries[]" data-width="100%" multiple onchange="orderSecondary(this)">
-                                        @foreach ($data_secondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
-                                            <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
-                                        @endforeach
-                                    </select>
-                                    <button type="button" class="btn btn-sm btn-dark ps-1 ms-2" onclick="clearSelectOptions(this)">
+                                <div class="d-flex gap-1 align-items-stretch">
+                                    <div class="flex-grow-1" style="min-width: 0;">
+                                        <select class="form-control select2bs4" id="secondaries" name="secondaries[]" data-width="100%" multiple onchange="orderSecondary(this)">
+                                            @foreach ($data_secondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
+                                                <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-dark" onclick="clearSelectOptions(this)">
                                         <i class="fa fa-rotate-left"></i>
                                     </button>
                                 </div>
@@ -288,7 +334,7 @@
                                 </div>
                             </div>
                             <div class="col">
-                                <label class="form-label"><small>From Panel</small></label>
+                                <label class="form-label"><small><b>From Panel</b></small></label>
                                 <select class="form-control select2bs4 com_from_panel_id" name="com_from_panel_id" id="com_from_panel_id" onchange="updateComplementPanelPartList()">
                                     <option value="">Pilih Panel</option>
                                     @foreach ($complementPanels as $panels)
@@ -297,13 +343,13 @@
                                 </select>
                             </div>
                             <div class="col">
-                                <label class="form-label"><small>From Part</small></label>
+                                <label class="form-label"><small><b>From Part</b></small></label>
                                 <select class="form-control select2bs4" name="com_from_part_id" id="com_from_part_id">
                                     <option value="">Pilih Part</option>
                                 </select>
                             </div>
                             <div class="col">
-                                <label class="form-label"><small>Item</small></label>
+                                <label class="form-label"><small><b>Item</b></small></label>
                                 <select class="form-control select2bs4" name="com_item" id="com_item">
                                     <option value="">Pilih Part</option>
                                 </select>
@@ -427,13 +473,15 @@
                         </div>
                         <div class="mb-3 d-none" id="edit_secondary_container">
                             <label class="form-label">Proses</label>
-                            <div class="d-flex gap-1">
-                                <select class="form-control select2bs4" id="edit_secondaries" name="edit_secondaries[]" data-width="100%" multiple onchange="orderSecondary(this, 'edit_')">
-                                    @foreach ($data_secondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
-                                        <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
-                                    @endforeach
-                                </select>
-                                <button type="button" class="btn btn-sm btn-dark ps-1 ms-2" onclick="clearSelectOptions(this,'edit_')">
+                            <div class="d-flex gap-1 align-items-stretch">
+                                <div class="flex-grow-1" style="min-width: 0;">
+                                    <select class="form-control select2bs4" id="edit_secondaries" name="edit_secondaries[]" data-width="100%" multiple onchange="orderSecondary(this, 'edit_')">
+                                        @foreach ($data_secondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
+                                            <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-dark" onclick="clearSelectOptions(this,'edit_')">
                                     <i class="fa fa-rotate-left"></i>
                                 </button>
                             </div>
@@ -453,7 +501,7 @@
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">List Item Part Detail</label>
+                            <label class="form-label">List Item</label>
                             <div class="table-responsive">
                                 <table id="datatable_part_detail_item" class="table table-bordered table-sm w-100">
                                     <thead>
@@ -577,13 +625,15 @@
                         </div>
                         <div class="mb-3 d-none" id="edit_secondary_container">
                             <label class="form-label">Proses</label>
-                            <div class="d-flex gap-1">
-                                <select class="form-control select2bs4" id="edit_secondaries" name="edit_secondaries[]" data-width="100%" multiple onchange="orderSecondary(this, 'edit_')">
-                                    @foreach ($data_secondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
-                                        <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
-                                    @endforeach
-                                </select>
-                                <button type="button" class="btn btn-sm btn-dark ps-1 ms-2" onclick="clearSelectOptions(this,'edit_')">
+                            <div class="d-flex gap-1 align-items-stretch">
+                                <div class="flex-grow-1" style="min-width: 0;">
+                                    <select class="form-control select2bs4" id="edit_secondaries" name="edit_secondaries[]" data-width="100%" multiple onchange="orderSecondary(this, 'edit_')">
+                                        @foreach ($data_secondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
+                                            <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-dark" onclick="clearSelectOptions(this,'edit_')">
                                     <i class="fa fa-rotate-left"></i>
                                 </button>
                             </div>
@@ -1012,6 +1062,33 @@
     <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
     <!-- Page specific script -->
     <script>
+        // Render kolom Proses di datatable: string "A // B // C" jadi list bernomor sesuai urutan.
+        // Untuk sorting/pencarian (type selain 'display') tetap pakai string aslinya.
+        function renderProsesList(data, type) {
+            if (type !== 'display' || !data) {
+                return data ?? '';
+            }
+
+            const items = String(data).split('//').map(function (text) {
+                return text.trim();
+            }).filter(function (text) {
+                return text !== '';
+            });
+
+            // Hanya satu proses: tampilkan apa adanya tanpa list
+            if (items.length <= 1) {
+                return $('<div>').text(items[0] ?? '').html();
+            }
+
+            let html = '<ol class="mb-0 ps-3">';
+            items.forEach(function (text) {
+                html += '<li>' + $('<div>').text(text).html() + '</li>'; // escape teks
+            });
+            html += '</ol>';
+
+            return html;
+        }
+
         $(document).ready(function() {
             // Variable global penyimpan data preview
             let previewDataImport = [];
@@ -1327,6 +1404,7 @@
                     },
                     {
                         data: 'proses',
+                        render: renderProsesList,
                     },
                     {
                         data: 'part_status',
@@ -1588,6 +1666,7 @@
                     },
                     {
                         data: 'com_proses',
+                        render: renderProsesList,
                     },
                     {
                         data: 'com_part_status',
@@ -2265,9 +2344,17 @@
                 // Add to list
                 const li = document.createElement('li');
                 li.className = 'list-group-item';
-                li.dataset.value = selectedValue;
-                li.textContent = selectedValue;
-                li.draggable = true;
+
+                if (selectedValue) {
+                    // Tampilkan nama proses, value (ID) tetap disimpan di data-value & input urutan
+                    li.dataset.value = selectedValue;
+                    li.textContent = element.options[element.selectedIndex].textContent.trim();
+                    li.draggable = true;
+                } else {
+                    // Belum pilih proses: placeholder "-" (tidak bernomor, tidak bisa di-drag)
+                    li.textContent = '-';
+                }
+
                 orderShow.appendChild(li);
 
                 order.value = selectedValue;
@@ -2303,6 +2390,131 @@
             console.log(`Cleared select and list for ${prefix} index`);
         }
 
+        // ============================================================
+        // Drag & Drop Urutan Proses
+        // ------------------------------------------------------------
+        // List urutan: <ul id="urutan_show"> (form tambah) dan <ul id="edit_urutan_show"> (modal edit),
+        // berisi <li data-value="...">. Di sebelahnya ada input tersembunyi (urutan / edit_urutan)
+        // berisi urutan value dipisah koma -> inilah yang dikirim ke server.
+        //
+        // Catatan: halaman ini punya ID ganda di modal edit, jadi input & select dicari
+        // relatif terhadap list-nya (bukan lewat getElementById) agar tidak salah ambil elemen.
+        // ============================================================
+
+        // Baris (li) yang sedang di-drag
+        let draggedUrutanItem = null;
+
+        // 1. Mulai drag: catat baris yang di-drag
+        document.addEventListener('dragstart', function (event) {
+            const item = event.target.closest('[id$="urutan_show"] > li[data-value]');
+
+            if (!item) {
+                return;
+            }
+
+            draggedUrutanItem = item;
+            item.classList.add('dragging');
+
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', item.dataset.value); // Firefox butuh ini agar drag jalan
+        });
+
+        // 2. Saat melewati baris lain: pindahkan baris yang di-drag ke atas/bawah baris itu
+        document.addEventListener('dragover', function (event) {
+            if (!draggedUrutanItem) {
+                return;
+            }
+
+            // Hanya boleh dipindah di dalam list yang sama
+            const list = event.target.closest('[id$="urutan_show"]');
+            if (!list || list !== draggedUrutanItem.parentElement) {
+                return;
+            }
+
+            event.preventDefault(); // Tanda bahwa area ini boleh jadi tempat drop
+
+            const targetItem = event.target.closest('li');
+            if (!targetItem || targetItem === draggedUrutanItem) {
+                return;
+            }
+
+            // Kursor di setengah bawah baris target -> taruh sesudahnya, kalau di setengah atas -> sebelumnya
+            const box = targetItem.getBoundingClientRect();
+            const isBelowMiddle = event.clientY > box.top + (box.height / 2);
+
+            if (isBelowMiddle) {
+                targetItem.after(draggedUrutanItem);
+            } else {
+                targetItem.before(draggedUrutanItem);
+            }
+        });
+
+        // 3. Drop: cegah browser membuka teks yang di-drop sebagai link/pencarian
+        document.addEventListener('drop', function (event) {
+            if (draggedUrutanItem) {
+                event.preventDefault();
+            }
+        });
+
+        // 4. Selesai drag: hapus efek visual lalu simpan urutan baru
+        document.addEventListener('dragend', function () {
+            if (!draggedUrutanItem) {
+                return;
+            }
+
+            const list = draggedUrutanItem.parentElement;
+
+            draggedUrutanItem.classList.remove('dragging');
+            draggedUrutanItem = null;
+
+            saveUrutan(list);
+        });
+
+        // Tulis urutan value dari list ke input tersembunyi di sebelahnya
+        function saveUrutan(list) {
+            const input = list.parentElement.querySelector('input[id$="urutan"]');
+
+            if (!input) {
+                return;
+            }
+
+            const values = [];
+            list.querySelectorAll('li[data-value]').forEach(function (li) {
+                values.push(li.dataset.value);
+            });
+
+            input.value = values.join(',');
+
+            console.log(input.id + ' sekarang:', input.value);
+
+            syncSecondaryOptionOrder(list, values);
+        }
+
+        // Samakan urutan pilihan (chip) di select Proses dengan urutan baru.
+        // Select2 menampilkan chip sesuai urutan <option> di dalam <select>,
+        // jadi option yang terpilih dipindah ke atas sesuai urutan.
+        function syncSecondaryOptionOrder(list, values) {
+            const scope = list.closest('form, .modal') || document;
+            const select = scope.querySelector('select[id$="secondaries"]');
+
+            if (!select) {
+                return;
+            }
+
+            // Sisipkan dari value terakhir ke pertama di posisi paling atas,
+            // hasil akhirnya option tersusun sama persis dengan urutan values
+            for (let i = values.length - 1; i >= 0; i--) {
+                const option = select.querySelector('option[value="' + values[i] + '"]');
+
+                if (option) {
+                    select.insertBefore(option, select.firstChild);
+                }
+            }
+
+            // Render ulang chip Select2 saja, tanpa memicu onchange (orderSecondary)
+            $(select).trigger('change.select2');
+        }
+
         function switchTujuan(element, prefix='') {
             let nonSecondaryContainer = document.getElementById(prefix+"non_secondary_container");
             let secondaryContainer = document.getElementById(prefix+"secondary_container");
@@ -2317,15 +2529,16 @@
 
                     // Clear Non Secondary
                     prosesElement = document.getElementById(prefix+"proses");
-                    orderNonSecondary(prosesElement);
+                    orderNonSecondary(prosesElement, prefix);
                 } else if (element.value == "SECONDARY") {
                     nonSecondaryContainer.classList.add("d-none");
                     secondaryContainer.classList.remove("d-none");
                     urutanContainer.classList.remove("d-none");
 
                     // Clear Secondary
+                    // (parameter pertama clearSelectOptions adalah button, prefix di parameter kedua)
                     prosesElement = document.getElementById(prefix+"secondaries");
-                    clearSelectOptions(prefix);
+                    clearSelectOptions(null, prefix);
                     orderSecondary(prosesElement, prefix);
                 } else {
                     nonSecondaryContainer.classList.remove("d-none");
@@ -2336,7 +2549,7 @@
                     secondaryContainer.classList.add("d-none");
                     urutanContainer.classList.add("d-none");
 
-                    clearSelectOptions(prefix);
+                    clearSelectOptions(null, prefix);
                 }
             }
         }
