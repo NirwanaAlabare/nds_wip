@@ -71,24 +71,28 @@
                         <div class="row mb-3">
                             <div class="col-12">
                                 <!-- BOX -->
-                                <div class="border border-dark rounded">
+                                <div class="card border border-dark">
                                     <!-- HEADER -->
-                                    <div class="px-3 py-2 fw-bold text-dark border-bottom border-dark bg-light">
-                                        Detail Transaksi
+                                    <div class="card-header border-dark">
+                                        <div class="fw-bold text-dark">
+                                            Detail Transaksi
+                                        </div>
                                     </div>
-                                    <!-- BODY -->
-                                    <div class="p-2">
-                                        <div class="table-responsive">
-                                            <table id="datatable_modal_trans"
-                                                class="table table-bordered table-hover align-middle text-nowrap w-100 mb-0">
-                                                <thead class="table-dark">
-                                                    <tr class="text-center align-middle">
-                                                        <th>WS</th>
-                                                        <th>Item Name</th>
-                                                        <th>Qty</th>
-                                                    </tr>
-                                                </thead>
-                                            </table>
+                                    <div class="card-body">
+                                        <!-- BODY -->
+                                        <div class="p-2">
+                                            <div class="table-responsive">
+                                                <table id="datatable_modal_trans"
+                                                    class="table table-bordered table-hover align-middle text-nowrap w-100 mb-0">
+                                                    <thead class="table-dark">
+                                                        <tr class="text-center align-middle">
+                                                            <th>WS</th>
+                                                            <th>Item Name</th>
+                                                            <th>Qty</th>
+                                                        </tr>
+                                                    </thead>
+                                                </table>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -99,28 +103,32 @@
                         <div class="row mb-3">
                             <div class="col-12">
                                 <!-- BOX -->
-                                <div class="border border-dark rounded">
+                                <div class="card border border-dark">
                                     <!-- HEADER -->
-                                    <div class="px-3 py-2 fw-bold text-dark border-bottom border-dark bg-light">
-                                        Detail Stocker
+                                    <div class="card-header border-dark">
+                                        <div class="fw-bold">
+                                            Detail Stocker
+                                        </div>
                                     </div>
-                                    <!-- BODY -->
-                                    <div class="p-2">
-                                        <div class="table-responsive">
-                                            <table id="datatable_modal_stocker"
-                                                class="table table-bordered table-hover align-middle text-nowrap w-100 mb-0">
-                                                <thead class="table-dark">
-                                                    <tr class="text-center align-middle">
-                                                        <th>No. Karung</th>
-                                                        <th>No. Stocker</th>
-                                                        <th>WS</th>
-                                                        <th>Style</th>
-                                                        <th>Color</th>
-                                                        <th>Size</th>
-                                                        <th>Qty</th>
-                                                    </tr>
-                                                </thead>
-                                            </table>
+                                    <div class="card-body">
+                                        <!-- BODY -->
+                                        <div class="p-2">
+                                            <div class="table-responsive">
+                                                <table id="datatable_modal_stocker"
+                                                    class="table table-bordered table-hover align-middle text-nowrap w-100 mb-0">
+                                                    <thead class="table-dark">
+                                                        <tr class="text-center align-middle">
+                                                            <th>No. Karung</th>
+                                                            <th>No. Stocker</th>
+                                                            <th>WS</th>
+                                                            <th>Style</th>
+                                                            <th>Color</th>
+                                                            <th>Size</th>
+                                                            <th>Qty</th>
+                                                        </tr>
+                                                    </thead>
+                                                </table>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

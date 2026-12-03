@@ -40,6 +40,19 @@
                 </div>
             </div>
         </div>
+        <div class="card bg-light mt-3 mb-0">
+            <div class="card-body py-2">
+                <div class="form-check form-switch ms-3 mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="dt-mobile-cards-switch">
+                    <label class="form-check-label" for="dt-mobile-cards-switch">
+                        <small class="fw-semibold">Tabel mode kartu di Mobile/HP</small>
+                    </label>
+                </div>
+                <small class="text-muted d-block mt-1" style="font-size: 11.5px;">
+                    Di layar kecil, tiap baris tabel tampil sebagai kartu yang bisa dibuka-tutup.
+                </small>
+            </div>
+        </div>
         <div class="mt-3">
             <a class="btn btn-no w-100 rounded-0" href="{{ route('logout') }}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
                 <i class="fa-solid fa-arrow-right-from-bracket"></i>
