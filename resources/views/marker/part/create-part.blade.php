@@ -30,6 +30,51 @@
             opacity: 0.5;
             background: #e9ecef;
         }
+
+        /* Urutan proses: tabel kecil bernomor (No | Proses) */
+        [id^="urutan_show_"] {
+            counter-reset: urutan;
+            font-size: 12.5px;
+        }
+
+        [id^="urutan_show_"] > li {
+            display: flex;
+            align-items: center;
+            gap: .6rem;
+            padding: 0 .75rem 0 0;
+            min-height: 2rem;
+        }
+
+        [id^="urutan_show_"] > li::before {
+            counter-increment: urutan;
+            content: counter(urutan);
+            flex: 0 0 2.25rem;
+            align-self: stretch;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f1f5fb;
+            border-right: 1px solid var(--bs-list-group-border-color, rgba(0, 0, 0, .125));
+            color: #6c757d;
+            font-weight: 600;
+        }
+
+        /* Baris yang bisa di-drag */
+        [id^="urutan_show_"] > li[data-value] {
+            cursor: grab;
+            user-select: none;
+        }
+
+        [id^="urutan_show_"] > li.dragging {
+            opacity: .5;
+            background: #e9ecef;
+        }
+
+        /* Placeholder "-" (tanpa data-value) tidak diberi nomor */
+        [id^="urutan_show_"] > li:not([data-value])::before {
+            counter-increment: none;
+            content: "";
+        }
     </style>
 @endsection
 
@@ -48,7 +93,7 @@
                 </div>
             </div>
             <div class="card-body">
-                <div class="row">
+                <div class="row row-gap-3">
                     <div class="col-6 col-md-3">
                         <div class="mb-1">
                             <div class="form-group">
@@ -94,7 +139,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="row">
+                <div class="row row-gap-3">
                     <input type="hidden" class="form-control" id="ws" name="ws" readonly>
                     <div class="col-9 col-md-9">
                         <div class="mb-1">
@@ -129,7 +174,7 @@
                                 </div>
                             </div>
                             <div class="card-body">
-                                <div class="row">
+                                <div class="row row-gap-3 align-items-start">
                                     <div class="col-3">
                                         <label class="form-label"><small>Part</small></label>
                                         <select class="form-control select2bs4" name="part_details[0]" id="part_details_0">
@@ -141,7 +186,7 @@
                                     </div>
                                     <div class="col-3">
                                         <label class="form-label"><small>Cons</small></label>
-                                        <div class="d-flex mb-3">
+                                        <div class="d-flex">
                                             <div style="width: 50%;">
                                                 <input type="number" class="form-control" style="border-radius: 3px 0 0 3px;" name="cons[0]" id="cons_0" step="0.001">
                                             </div>
@@ -179,13 +224,15 @@
                                     </div>
                                     <div class="col d-none" id="secondary_container_0">
                                         <label class="form-label"><small>Proses</small></label>
-                                        <div class="d-flex w-100 gap-1">
-                                            <select class="form-control select2bs4 w-75" id="secondaries_0" name="secondaries[0][]" data-width="100%" multiple onchange="orderSecondary(this, 0)">
-                                                @foreach ($masterSecondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
-                                                    <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
-                                                @endforeach
-                                            </select>
-                                            <button type="button" class="btn btn-sm btn-dark ps-1 ms-2 w-25" onclick="clearSelectOptions(0)">
+                                        <div class="d-flex w-100 gap-1 align-items-stretch">
+                                            <div class="flex-grow-1" style="min-width: 0;">
+                                                <select class="form-control select2bs4" id="secondaries_0" name="secondaries[0][]" data-width="100%" multiple onchange="orderSecondary(this, 0)">
+                                                    @foreach ($masterSecondary->where("tujuan", "!=", "NON SECONDARY") as $secondary)
+                                                        <option value="{{ $secondary->id }}" data-tujuan="{{ $secondary->id_tujuan }}">{{ $secondary->proses." / ".$secondary->tujuan }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <button type="button" class="btn btn-dark" onclick="clearSelectOptions(0)">
                                                 <i class="fa fa-rotate-left"></i>
                                             </button>
                                         </div>
@@ -224,7 +271,7 @@
                     <div class="col-12 col-md-12 mb-3 align-items-end d-none" id="complement-parts-section">
                         <hr class="border-dark">
                         <h5 class="text-sb-secondary">Complement Part</h5>
-                        <div class="row">
+                        <div class="row row-gap-3">
                             <div class="col">
                                 <label class="form-label"><small>Part</small></label>
                                 <select class="form-control select2bs4" name="com_part_details[0]" id="com_part_details_0">
@@ -378,7 +425,6 @@
         // Initialize Select2BS4 Elements
         $('.select2bs4').select2({
             theme: 'bootstrap4',
-            containerCssClass: 'form-control-sm',
             templateResult: function (data) {
                 if (!data.id) return data.text;
 
@@ -867,6 +913,8 @@
 
             let row = document.createElement('div');
             row.classList.add('row');
+            row.classList.add('row-gap-3');
+            row.classList.add('align-items-start');
 
             // --- 1. Part ---
             let colPart = document.createElement('div');
@@ -883,7 +931,7 @@
             colCons.classList.add('col-3');
             colCons.innerHTML = `
                 <label class="form-label"><small>Cons</small></label>
-                <div class="d-flex mb-3">
+                <div class="d-flex">
                     <div style="width: 50%;">
                         <input type="number" class="form-control" style="border-radius: 3px 0 0 3px;" name="cons[${index}]" id="cons_${index}" step="0.001">
                     </div>
@@ -928,11 +976,13 @@
             colSecondary.id = `secondary_container_${index}`;
             colSecondary.innerHTML = `
                 <label class="form-label"><small>Proses</small></label>
-                <div class="d-flex w-100 gap-1">
-                    <select class="form-control w-75 select2bs4" id="secondaries_${index}" name="secondaries[${index}][]" data-width="100%" multiple onchange="orderSecondary(this, ${index})">
-                        ${prosesSecondaryOptions}
-                    </select>
-                    <button type="button" class="btn btn-sm btn-dark w-25 ps-1 ms-2" onclick="clearSelectOptions(${index})">
+                <div class="d-flex w-100 gap-1 align-items-stretch">
+                    <div class="flex-grow-1" style="min-width: 0;">
+                        <select class="form-control select2bs4" id="secondaries_${index}" name="secondaries[${index}][]" data-width="100%" multiple onchange="orderSecondary(this, ${index})">
+                            ${prosesSecondaryOptions}
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-dark" onclick="clearSelectOptions(${index})">
                         <i class="fa fa-rotate-left"></i>
                     </button>
                 </div>
@@ -1295,9 +1345,17 @@
                 // Add to list
                 const li = document.createElement('li');
                 li.className = 'list-group-item';
-                li.dataset.value = selectedValue;
-                li.textContent = selectedValue;
-                li.draggable = true;
+
+                if (selectedValue) {
+                    // Tampilkan nama proses, value (ID) tetap disimpan di data-value & input urutan
+                    li.dataset.value = selectedValue;
+                    li.textContent = element.options[element.selectedIndex].textContent.trim();
+                    li.draggable = true;
+                } else {
+                    // Belum pilih proses: placeholder "-" (tidak bernomor, tidak bisa di-drag)
+                    li.textContent = '-';
+                }
+
                 orderShow.appendChild(li);
 
                 order.value = selectedValue;
@@ -1372,6 +1430,131 @@
             $(`#secondaries_${index}`).val(null).trigger("change");
 
             console.log(`Cleared select and list for index ${index}`);
+        }
+
+        // ============================================================
+        // Drag & Drop Urutan Proses
+        // ------------------------------------------------------------
+        // Setiap Part punya list <ul id="urutan_show_X"> berisi <li data-value="...">
+        // dan input tersembunyi <input id="urutan_X"> yang berisi urutan value (dipisah koma).
+        // Saat baris di-drag ke posisi baru, input tersembunyi ikut diperbarui.
+        //
+        // Event dipasang di document (bukan per list), supaya Part yang ditambah
+        // belakangan lewat tombol tambah juga otomatis bisa di-drag.
+        // ============================================================
+
+        // Baris (li) yang sedang di-drag
+        let draggedUrutanItem = null;
+
+        // 1. Mulai drag: catat baris yang di-drag
+        document.addEventListener('dragstart', function (event) {
+            const item = event.target.closest('[id^="urutan_show_"] > li[data-value]');
+
+            if (!item) {
+                return;
+            }
+
+            draggedUrutanItem = item;
+            item.classList.add('dragging');
+
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', item.dataset.value); // Firefox butuh ini agar drag jalan
+        });
+
+        // 2. Saat melewati baris lain: pindahkan baris yang di-drag ke atas/bawah baris itu
+        document.addEventListener('dragover', function (event) {
+            if (!draggedUrutanItem) {
+                return;
+            }
+
+            // Hanya boleh dipindah di dalam list yang sama (tidak lintas Part)
+            const list = event.target.closest('[id^="urutan_show_"]');
+            if (!list || list !== draggedUrutanItem.parentElement) {
+                return;
+            }
+
+            event.preventDefault(); // Tanda bahwa area ini boleh jadi tempat drop
+
+            const targetItem = event.target.closest('li');
+            if (!targetItem || targetItem === draggedUrutanItem) {
+                return;
+            }
+
+            // Kursor di setengah bawah baris target -> taruh sesudahnya, kalau di setengah atas -> sebelumnya
+            const box = targetItem.getBoundingClientRect();
+            const isBelowMiddle = event.clientY > box.top + (box.height / 2);
+
+            if (isBelowMiddle) {
+                targetItem.after(draggedUrutanItem);
+            } else {
+                targetItem.before(draggedUrutanItem);
+            }
+        });
+
+        // 3. Drop: cegah browser membuka teks yang di-drop sebagai link/pencarian
+        document.addEventListener('drop', function (event) {
+            if (draggedUrutanItem) {
+                event.preventDefault();
+            }
+        });
+
+        // 4. Selesai drag: hapus efek visual lalu simpan urutan baru ke input tersembunyi
+        document.addEventListener('dragend', function () {
+            if (!draggedUrutanItem) {
+                return;
+            }
+
+            const list = draggedUrutanItem.parentElement;
+
+            draggedUrutanItem.classList.remove('dragging');
+            draggedUrutanItem = null;
+
+            saveUrutan(list);
+        });
+
+        // Tulis urutan value dari list ke input tersembunyi urutan_X
+        function saveUrutan(list) {
+            const index = list.id.replace('urutan_show_', '');
+            const input = document.getElementById('urutan_' + index);
+
+            if (!input) {
+                return;
+            }
+
+            const values = [];
+            list.querySelectorAll('li[data-value]').forEach(function (li) {
+                values.push(li.dataset.value);
+            });
+
+            input.value = values.join(',');
+
+            console.log('Urutan ' + index + ' sekarang:', input.value);
+
+            syncSecondaryOptionOrder(index, values);
+        }
+
+        // Samakan urutan pilihan (chip) di select Proses dengan urutan baru.
+        // Select2 menampilkan chip sesuai urutan <option> di dalam <select>,
+        // jadi option yang terpilih dipindah ke atas sesuai urutan.
+        function syncSecondaryOptionOrder(index, values) {
+            const select = document.getElementById('secondaries_' + index);
+
+            if (!select) {
+                return; // Tujuan NON SECONDARY: select tunggal, tidak perlu diurutkan
+            }
+
+            // Sisipkan dari value terakhir ke pertama di posisi paling atas,
+            // hasil akhirnya option tersusun sama persis dengan urutan values
+            for (let i = values.length - 1; i >= 0; i--) {
+                const option = select.querySelector('option[value="' + values[i] + '"]');
+
+                if (option) {
+                    select.insertBefore(option, select.firstChild);
+                }
+            }
+
+            // Render ulang chip Select2 saja, tanpa memicu onchange (orderSecondary)
+            $(select).trigger('change.select2');
         }
 
         // Prevent Form Submit When Pressing Enter
