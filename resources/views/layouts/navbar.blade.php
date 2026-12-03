@@ -1693,7 +1693,7 @@
 
 
                 @if (in_array($page, ['index-dashboard-report-bc', 'dashboard-bc', 'dashboard-report-bc']))
-                    @if (in_array(auth()->user()->username, ['admin_01', 'nirwana_it', 'willy', 'alex', 'adi']))
+                    @if (in_array(auth()->user()->username, ['admin_01', 'nirwana_it', 'willy', 'alex', 'adi', 'bayu']))
                         <li class="nav-item dropdown">
                             <a href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
                                 class="nav-link dropdown-toggle {{ $subPageGroup == 'bap-form' ? 'active' : '' }}">Report</a>
