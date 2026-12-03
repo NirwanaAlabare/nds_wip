@@ -1,5 +1,33 @@
 /* MyCustom Styles */
 @font-face {
+    font-family: Inter;
+    src: url(../../fonts/Inter/Inter-Regular.woff2) format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: Inter;
+    src: url(../../fonts/Inter/Inter-Medium.woff2) format("woff2");
+    font-weight: 500;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: Inter;
+    src: url(../../fonts/Inter/Inter-SemiBold.woff2) format("woff2");
+    font-weight: 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: Inter;
+    src: url(../../fonts/Inter/Inter-Bold.woff2) format("woff2");
+    font-weight: 700 900;
+    font-display: swap;
+}
+
+@font-face {
     font-family: Nunito;
     src: url(../../fonts/Nunito/Nunito-VariableFont_wght.ttf);
 }
@@ -24,6 +52,208 @@
     --pale-color: #ebebeb;
     --light-color: #fbfbfb;
     --dark-color: #2b2f3a;
+    --page-bg: #eaf1fb;
+
+    /* Border Radius Scale */
+    --radius-sm: 6px;
+    --radius: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+
+    --bs-border-radius-sm: var(--radius-sm);
+    --bs-border-radius: var(--radius);
+    --bs-border-radius-lg: var(--radius-lg);
+    --bs-border-radius-xl: var(--radius-xl);
+}
+
+/* Global Border Radius (override AdminLTE hardcoded .25rem) */
+.btn,
+.form-control,
+.form-select,
+.custom-select,
+.input-group-text,
+.alert,
+.toast,
+.popover,
+.list-group,
+.page-link,
+.img-thumbnail,
+.progress,
+.nav-pills .nav-link {
+    border-radius: var(--radius);
+}
+
+.btn-sm,
+.btn-group-sm > .btn,
+.form-control-sm,
+.form-select-sm,
+.input-group-sm > .form-control,
+.input-group-sm > .input-group-text,
+.badge,
+.dropdown-item {
+    border-radius: var(--radius-sm);
+}
+
+.btn-lg,
+.btn-group-lg > .btn,
+.form-control-lg,
+.form-select-lg,
+.dropdown-menu,
+.small-box,
+.info-box,
+.callout {
+    border-radius: var(--radius-lg) !important;
+}
+
+.card {
+    border-radius: var(--radius-lg);
+}
+
+.card > .card-header:first-child {
+    border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+}
+
+.card > .card-footer:last-child {
+    border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+
+.info-box .info-box-icon {
+    border-radius: var(--radius);
+}
+
+.card .overlay,
+.info-box .overlay,
+.small-box .overlay {
+    border-radius: inherit;
+}
+
+.small-box > .small-box-footer {
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.modal-content {
+    border-radius: var(--radius-xl);
+}
+
+.modal-header {
+    border-top-left-radius: calc(var(--radius-xl) - 1px);
+    border-top-right-radius: calc(var(--radius-xl) - 1px);
+}
+
+.modal-footer {
+    border-bottom-left-radius: calc(var(--radius-xl) - 1px);
+    border-bottom-right-radius: calc(var(--radius-xl) - 1px);
+}
+
+.page-item:first-child .page-link {
+    border-top-left-radius: var(--radius);
+    border-bottom-left-radius: var(--radius);
+}
+
+.page-item:last-child .page-link {
+    border-top-right-radius: var(--radius);
+    border-bottom-right-radius: var(--radius);
+}
+
+.select2-container--bootstrap4 .select2-selection,
+.select2-container--bootstrap4 .select2-dropdown,
+.select2-container--default .select2-selection,
+.select2-container--default .select2-dropdown {
+    border-radius: var(--radius);
+}
+
+.swal2-popup {
+    border-radius: var(--radius-xl) !important;
+}
+
+.iziToast {
+    border-radius: var(--radius) !important;
+}
+
+/* Rounded Table (.table-bordered, termasuk DataTables)
+   border-collapse: collapse mengabaikan border-radius, jadi dipakai mode separate:
+   garis luar atas+kiri dari <table>, garis kanan+bawah dari tiap sel
+   (aman untuk rowspan/colspan, tidak ada garis dobel). */
+table.table-bordered.table-bordered {
+    border-collapse: separate;
+    border-spacing: 0;
+    border-style: solid;
+    border-width: 1px 0 0 1px;
+    border-radius: var(--radius);
+    border-color: #dee2e6;
+}
+
+/* clip (bukan hidden) agar header ber-background (thead.bg-sb) ikut melengkung
+   tanpa merusak sticky/fixedColumns. Tabel yang berisi dropdown dikecualikan
+   supaya menu dropdown tidak terpotong. */
+table.table-bordered.table-bordered:not(:has(.dropdown-menu)) {
+    overflow: clip;
+}
+
+table.table-bordered.table-bordered.table-bordered > * > tr > th,
+table.table-bordered.table-bordered.table-bordered > * > tr > td {
+    border-width: 0 1px 1px 0;
+    border-color: #dee2e6;
+}
+
+/* Sudut sel (fallback untuk browser yang tidak mendukung overflow: clip pada table) */
+table.table-bordered.table-bordered > thead > tr:first-child > :first-child,
+table.table-bordered.table-bordered:not(:has(> thead)) > tbody:first-of-type > tr:first-child > :first-child {
+    border-top-left-radius: calc(var(--radius) - 1px);
+}
+
+table.table-bordered.table-bordered > thead > tr:first-child > :last-child,
+table.table-bordered.table-bordered:not(:has(> thead)) > tbody:first-of-type > tr:first-child > :last-child {
+    border-top-right-radius: calc(var(--radius) - 1px);
+}
+
+table.table-bordered.table-bordered > tfoot > tr:last-child > :first-child,
+table.table-bordered.table-bordered:not(:has(> tfoot)) > tbody:last-of-type > tr:last-child > :first-child {
+    border-bottom-left-radius: calc(var(--radius) - 1px);
+}
+
+table.table-bordered.table-bordered > tfoot > tr:last-child > :last-child,
+table.table-bordered.table-bordered:not(:has(> tfoot)) > tbody:last-of-type > tr:last-child > :last-child {
+    border-bottom-right-radius: calc(var(--radius) - 1px);
+}
+
+/* DataTables scrollX/scrollY: header & body jadi 2 tabel terpisah, sambungkan */
+div.dataTables_scrollHead table.table-bordered.table-bordered,
+div.dt-scroll-head table.table-bordered.table-bordered {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+div.dataTables_scrollHead table.table-bordered.table-bordered > thead > tr:last-child > *,
+div.dt-scroll-head table.table-bordered.table-bordered > thead > tr:last-child > * {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+div.dataTables_scrollBody table.table-bordered.table-bordered,
+div.dt-scroll-body table.table-bordered.table-bordered {
+    border-top-width: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+div.dataTables_scrollFoot table.table-bordered.table-bordered,
+div.dt-scroll-foot table.table-bordered.table-bordered {
+    border-top-width: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+div.dataTables_scroll:has(.dataTables_scrollFoot) div.dataTables_scrollBody table.table-bordered.table-bordered,
+div.dt-scroll:has(.dt-scroll-foot) div.dt-scroll-body table.table-bordered.table-bordered {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+div.dataTables_scroll:has(.dataTables_scrollFoot) div.dataTables_scrollBody table.table-bordered.table-bordered > tbody > tr:last-child > *,
+div.dt-scroll:has(.dt-scroll-foot) div.dt-scroll-body table.table-bordered.table-bordered > tbody > tr:last-child > * {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
 }
 
 .modal-header.bg-sb .btn-close {
@@ -34,10 +264,29 @@
     padding: 0.5rem 0.7rem !important;
 }
 
+:root {
+    --app-font: 'Inter', 'Roboto', 'Nunito', system-ui, sans-serif;
+    --bs-body-font-family: var(--app-font);
+    --bs-font-sans-serif: var(--app-font);
+}
+
 body {
-    font-family: 'Roboto', 'Nunito', sans-serif;
+    font-family: var(--app-font);
     font-size: 15px;
-    background-color: #f4f6f9 !important;
+    background-color: var(--page-bg) !important;
+}
+
+/* AdminLTE memberi content-wrapper background abu-abu sendiri (#f4f6f9) */
+.content-wrapper {
+    background-color: var(--page-bg) !important;
+}
+
+/* Form: field dalam satu baris rata bawah, supaya input/tombol sejajar walau label beda tinggi.
+   Class align-items-* Bootstrap (pakai !important) tetap bisa menimpa per elemen.
+   Baris berisi card dikecualikan agar card .h-100 tetap sama tinggi (stretch). */
+form .row:not(:has(> * > .card)),
+form .d-flex {
+    align-items: flex-end;
 }
 
 th {
@@ -46,6 +295,13 @@ th {
 
 td, th {
     font-size: 13.5px !important;
+}
+
+/* Angka sama lebar di tabel & input angka agar digit sejajar antar baris */
+table,
+input[type="number"],
+.form-control {
+    font-variant-numeric: tabular-nums;
 }
 
 table tr.selected {
@@ -61,7 +317,7 @@ table tr.selected td{
 table tr.selected span{
     background-color: inherit !important;
     color: inherit !important;
-    border-radius: 3px !important;
+    border-radius: var(--radius-sm) !important;
 }
 
 /* Vertical Table */
@@ -257,13 +513,139 @@ table.sticky-table .fixed-column {
 
 .navbar-nav {
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 4px;
 }
 
-.navbar-nav .nav-item {
-    margin: 3px;
-    background: #f9f9f9;
-    border-radius: 3px;
+/* Navbar utama */
+.main-header.navbar {
+    background-color: #fff;
+    border-bottom: 1px solid rgba(8, 33, 73, 0.08);
+    box-shadow: 0 1px 2px rgba(8, 33, 73, 0.04), 0 4px 12px rgba(8, 33, 73, 0.04);
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+
+.main-header .navbar-nav .nav-item {
+    margin: 0;
+    background: transparent;
+}
+
+.main-header .navbar-nav .nav-link {
+    border-radius: var(--radius);
+    color: #475467;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.main-header .navbar-nav .nav-link:hover,
+.main-header .navbar-nav .show > .nav-link {
+    background-color: rgba(8, 33, 73, 0.06);
+    color: var(--sb-color);
+}
+
+.main-header .navbar-nav .nav-link.active {
+    background-color: rgba(8, 33, 73, 0.09);
+    color: var(--sb-color);
+    font-weight: 600;
+}
+
+/* Dropdown di navbar */
+.main-header .dropdown-menu {
+    padding: 6px;
+}
+
+/* Shadow hanya untuk dropdown melayang (desktop). Di mobile dropdown menyatu (static)
+   di dalam .navbar-collapse yang overflow-y: auto, sehingga shadow akan terpotong. */
+@media (min-width: 768px) {
+    .main-header .dropdown-menu.shadow {
+        box-shadow: 0 10px 30px rgba(8, 33, 73, 0.12), 0 2px 6px rgba(8, 33, 73, 0.06) !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    /* Mobile: container selebar layar (Bootstrap default 540px di 576–767px) */
+    .container,
+    .container-sm {
+        max-width: 100%;
+    }
+
+    /* Mobile: toolbar d-flex di card (filter tanggal + tombol aksi) boleh turun baris,
+       supaya tidak keluar dari card dan terpotong */
+    .card-body > .d-flex,
+    .card-body > .d-flex > .d-flex,
+    .card-body > .d-flex > div > .d-flex {
+        flex-wrap: wrap;
+    }
+
+    .card-body > .d-flex.justify-content-between {
+        column-gap: 0.75rem;
+    }
+
+    /* Mobile: target sentuh lebih besar & jarak lebih lega */
+    .main-header .navbar-collapse {
+        padding-top: 10px;
+        padding-bottom: 6px;
+    }
+
+    .main-header .navbar-collapse .navbar-nav {
+        gap: 6px;
+    }
+
+    .main-header .navbar-collapse .nav-link {
+        padding: 10px 14px !important;
+    }
+
+    .main-header .navbar-collapse .dropdown-menu {
+        box-shadow: none !important;
+        margin: 4px 0 6px;
+        padding: 2px 0 2px 14px;
+    }
+
+    .main-header .navbar-collapse .dropdown-item {
+        padding: 10px 14px;
+    }
+
+    .main-header .navbar-collapse .dropdown-menu li + li {
+        margin-top: 2px;
+    }
+}
+
+.main-header .dropdown-item {
+    border-radius: var(--radius-sm);
+    padding: 7px 12px;
+    font-size: 14px !important;
+    color: #344054;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.main-header .dropdown-item i {
+    color: #98a2b3;
+    width: 1.1em;
+    text-align: center;
+    transition: color 0.15s ease;
+}
+
+.main-header .dropdown-item:hover,
+.main-header .dropdown-item:focus {
+    background-color: rgba(8, 33, 73, 0.06) !important;
+    color: var(--sb-color) !important;
+    font-weight: 500;
+}
+
+.main-header .dropdown-item.active {
+    background-color: rgba(8, 33, 73, 0.09) !important;
+    color: var(--sb-color) !important;
+    font-weight: 600;
+}
+
+.main-header .dropdown-item:hover i,
+.main-header .dropdown-item:focus i,
+.main-header .dropdown-item.active i {
+    color: var(--sb-color);
+}
+
+.main-header .dropdown-divider {
+    margin: 4px 6px;
 }
 
 /* Background Color */
@@ -568,20 +950,20 @@ table.sticky-table .fixed-column {
 /* force select2 to match bootstrap form-control-sm */
 .select2-container--bootstrap4 .select2-selection--single.form-control-sm .select2-selection__placeholder {
     line-height: 1.25rem;
-    border-radius: 0.3px;
+    border-radius: var(--radius);
 }
 .select2-container--bootstrap4 .select2-selection--single.form-control-sm .select2-selection__rendered {
     line-height: 1.25rem;
-    border-radius: 0.3px;
+    border-radius: var(--radius);
 }
 .select2-container--bootstrap4 .select2-selection--single.form-control-sm {
     height: calc(1.25rem + 11px)!important;
-    border-radius: 0.3px;
+    border-radius: var(--radius);
 }
 .select2-container--bootstrap4 .select2-selection--single.form-control-sm .select2-selection__clear {
     margin-top: 0.1em!important;
     margin-right: 0!important;
-    border-radius: 0.3px;
+    border-radius: var(--radius);
 }
 
 /* Accordion Button */
@@ -695,9 +1077,8 @@ table.sticky-table .fixed-column {
     } */
 
     .navbar-nav .nav-item {
-        margin: 3px;
         background: inherit;
-        border-radius: 3px;
+        border-radius: var(--radius-sm);
     }
 }
 
@@ -707,4 +1088,545 @@ table.sticky-table .fixed-column {
 
 .dt-info, .dt-paging {
     margin-top: 10px !important;
+}
+
+/* DataTables compact di mobile (DataTables 1.x .dataTables_* & 2.x .dt-*)
+   Opt-out per tabel: class .no-mobile-view di <table> (juga menonaktifkan mode kartu).
+   Prefix body: CSS DataTables dimuat setelah style.css (via custom-link). */
+@media (max-width: 767.98px) {
+    body table.dataTable:not(.no-mobile-view) > thead > tr > th,
+    body table.dataTable:not(.no-mobile-view) > thead > tr > td,
+    body table.dataTable:not(.no-mobile-view) > tbody > tr > th,
+    body table.dataTable:not(.no-mobile-view) > tbody > tr > td,
+    body table.dataTable:not(.no-mobile-view) > tfoot > tr > th,
+    body table.dataTable:not(.no-mobile-view) > tfoot > tr > td {
+        padding: 5px 8px;
+        font-size: 12.5px !important;
+        line-height: 1.35;
+    }
+
+    /* Sisakan ruang untuk ikon sort */
+    body table.dataTable:not(.no-mobile-view) > thead > tr > th:not(.sorting_disabled):not(.dt-orderable-none),
+    body table.dataTable:not(.no-mobile-view) > thead > tr > td:not(.sorting_disabled):not(.dt-orderable-none) {
+        padding-right: 22px;
+    }
+
+    body table.dataTable:not(.no-mobile-view) .btn {
+        padding: 2px 7px;
+        font-size: 12px;
+    }
+
+    body table.dataTable:not(.no-mobile-view) {
+        margin-top: 4px !important;
+        margin-bottom: 4px !important;
+    }
+
+    /* Kontrol: length, search, info, paging */
+    body div.dataTables_wrapper,
+    body div.dt-container {
+        font-size: 13px;
+    }
+
+    body div.dataTables_wrapper div.dataTables_length,
+    body div.dataTables_wrapper div.dataTables_filter,
+    body div.dt-container div.dt-length,
+    body div.dt-container div.dt-search {
+        margin-bottom: 6px !important;
+    }
+
+    body div.dataTables_wrapper div.dataTables_filter label,
+    body div.dt-container div.dt-search {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+    }
+
+    body div.dataTables_wrapper div.dataTables_filter input,
+    body div.dt-container div.dt-search input {
+        flex: 1;
+        width: 100% !important;
+        margin-left: 0;
+    }
+
+    body div.dataTables_wrapper select,
+    body div.dataTables_wrapper input,
+    body div.dt-container select,
+    body div.dt-container input {
+        font-size: 13px;
+        min-height: 30px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+    }
+
+    body div.dataTables_wrapper div.dataTables_info,
+    body div.dt-container div.dt-info {
+        padding-top: 4px;
+        margin-top: 6px !important;
+        font-size: 12px;
+        white-space: normal;
+    }
+
+    body div.dataTables_wrapper div.dataTables_paginate,
+    body div.dt-container div.dt-paging {
+        margin-top: 6px !important;
+    }
+
+    body div.dataTables_wrapper .pagination,
+    body div.dt-container .pagination {
+        flex-wrap: wrap;
+        justify-content: center !important;
+        gap: 2px;
+    }
+
+    body div.dataTables_wrapper .page-link,
+    body div.dt-container .page-link {
+        padding: 4px 9px;
+        font-size: 12.5px;
+    }
+}
+
+/* DataTables mobile list (kartu collapsible) — aktif jika <html> punya class .dt-mobile-cards
+   (switch di offcanvas user, disimpan di localStorage). Label & penanda diberi oleh script.js */
+@media (max-width: 767.98px) {
+    html.dt-mobile-cards body table.dt-mobile-list,
+    html.dt-mobile-cards body table.dt-mobile-list > tbody {
+        display: block;
+        width: 100% !important;
+        border: 0 !important;
+        background: transparent;
+        overflow: visible !important;
+    }
+
+    /* Header jadi deretan chip yang bisa digeser horizontal (klik = sort, filter tetap bisa dipakai) */
+    html.dt-mobile-cards body table.dt-mobile-list > thead,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead {
+        display: block;
+        margin-bottom: 8px;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > thead > tr,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead > tr,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead > tr {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 2px 0 4px;
+        scrollbar-width: none; /* tetap bisa digeser, tanpa garis scrollbar */
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > thead > tr::-webkit-scrollbar,
+    html.dt-mobile-cards body div.dataTables_scrollHead table > thead > tr::-webkit-scrollbar,
+    html.dt-mobile-cards body div.dt-scroll-head table > thead > tr::-webkit-scrollbar {
+        display: none;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > thead > tr > *,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead > tr > *,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead > tr > * {
+        flex: 0 0 auto;
+        width: auto !important;
+        min-width: 0 !important;
+        padding: 5px 10px !important;
+        background-color: #fff !important;
+        color: #475467 !important;
+        border: 1px solid rgba(8, 33, 73, 0.12) !important;
+        border-radius: 999px !important;
+        font-size: 12px !important;
+        font-weight: 600;
+        white-space: nowrap;
+        vertical-align: middle !important;
+        position: relative !important;
+        /* FixedColumns (sticky) memberi left/right inline; di chip harus dinolkan agar tidak bertumpuk */
+        left: auto !important;
+        right: auto !important;
+        z-index: auto !important;
+    }
+
+    /* Sel header kosong (mis. kolom Action di baris filter) tidak perlu jadi chip */
+    html.dt-mobile-cards body table.dt-mobile-list > thead > tr > :empty,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead > tr > :empty,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead > tr > :empty {
+        display: none !important;
+    }
+
+    /* Chip yang bisa di-sort: sisakan ruang untuk ikon sort */
+    html.dt-mobile-cards body table.dt-mobile-list > thead > tr > :is(.sorting, .sorting_asc, .sorting_desc, .dt-orderable-asc, .dt-orderable-desc),
+    html.dt-mobile-cards body div.dataTables_scrollHead table > thead > tr > :is(.sorting, .sorting_asc, .sorting_desc),
+    html.dt-mobile-cards body div.dt-scroll-head table > thead > tr > :is(.dt-orderable-asc, .dt-orderable-desc) {
+        padding-right: 24px !important;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > thead > tr > :is(.sorting_asc, .sorting_desc, .dt-ordering-asc, .dt-ordering-desc),
+    html.dt-mobile-cards body div.dataTables_scrollHead table > thead > tr > :is(.sorting_asc, .sorting_desc),
+    html.dt-mobile-cards body div.dt-scroll-head table > thead > tr > :is(.dt-ordering-asc, .dt-ordering-desc) {
+        background-color: rgba(8, 33, 73, 0.09) !important;
+        color: var(--sb-color) !important;
+    }
+
+    /* Wrapper header DataTables scroll: lepas lebar tetap supaya chip bisa digeser */
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list),
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) {
+        overflow: visible !important;
+        border: 0 !important;
+    }
+
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) :is(.dataTables_scrollHeadInner, table),
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) :is(.dt-scroll-headInner, table) {
+        display: block;
+        width: 100% !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent;
+    }
+
+    /* Salinan header & footer di dalam body (khusus scrollX/Y, dipakai DataTables untuk
+       mengukur lebar kolom) tetap disembunyikan */
+    html.dt-mobile-cards body div.dataTables_scrollBody table.dt-mobile-list > :is(thead, tfoot),
+    html.dt-mobile-cards body div.dt-scroll-body table.dt-mobile-list > :is(thead, tfoot) {
+        display: none !important;
+    }
+
+    /* Latar thead (mis. class table-primary / bg-*) tidak dipakai di mode kartu, chip sudah cukup */
+    html.dt-mobile-cards body table.dt-mobile-list > thead,
+    html.dt-mobile-cards body table.dt-mobile-list > thead > tr,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead > tr,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead > tr {
+        background: transparent !important;
+    }
+
+    /* Hilangkan garis pemisah thead/tbody (BS5: border-top 2px currentColor) & border baris */
+    html.dt-mobile-cards body table.dt-mobile-list > :is(thead, tbody, tfoot),
+    html.dt-mobile-cards body table.dt-mobile-list > :is(thead, tfoot) > tr,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead,
+    html.dt-mobile-cards body div.dataTables_scrollHead:has(+ div.dataTables_scrollBody table.dt-mobile-list) table > thead > tr,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead,
+    html.dt-mobile-cards body div.dt-scroll-head:has(+ div.dt-scroll-body table.dt-mobile-list) table > thead > tr {
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    html.dt-mobile-cards body div.dataTables_scrollBody:has(table.dt-mobile-list),
+    html.dt-mobile-cards body div.dt-scroll-body:has(table.dt-mobile-list) {
+        border: 0 !important;
+    }
+
+    /* Baris filter per kolom: tersembunyi di balik tombol "Filter kolom" (script.js),
+       saat dibuka tampil bersusun dengan label kolom */
+    html.dt-mobile-cards body .dt-ml-filter-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+        padding: 5px 12px;
+        background-color: #fff;
+        color: #475467;
+        border: 1px solid rgba(8, 33, 73, 0.15);
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 600;
+    }
+
+    html.dt-mobile-cards body .dt-ml-filter-toggle .dt-ml-filter-count {
+        background-color: var(--sb-color);
+        color: #fff;
+        font-size: 10.5px;
+    }
+
+    html.dt-mobile-cards body .dt-ml-filter-toggle .dt-ml-filter-caret {
+        transition: transform 0.2s ease;
+    }
+
+    html.dt-mobile-cards body .dt-ml-filter-open .dt-ml-filter-toggle {
+        background-color: rgba(8, 33, 73, 0.09);
+        color: var(--sb-color);
+        border-color: rgba(8, 33, 73, 0.2);
+    }
+
+    html.dt-mobile-cards body .dt-ml-filter-open .dt-ml-filter-toggle .dt-ml-filter-caret {
+        transform: rotate(180deg);
+    }
+
+    html.dt-mobile-cards body :is(.dataTables_wrapper, .dt-container):not(.dt-ml-filter-open) thead > tr.dt-ml-filter-row {
+        display: none !important;
+    }
+
+    html.dt-mobile-cards body :is(.dataTables_wrapper, .dt-container).dt-ml-filter-open thead > tr.dt-ml-filter-row.dt-ml-filter-row.dt-ml-filter-row {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 10px;
+        overflow: visible;
+        margin-bottom: 10px;
+        padding: 10px 12px;
+        background-color: #fff !important; /* menang atas latar thead transparan di mode kartu */
+        border: 1px solid rgba(8, 33, 73, 0.12) !important;
+        border-radius: var(--radius-lg);
+    }
+
+    html.dt-mobile-cards body :is(.dataTables_wrapper, .dt-container).dt-ml-filter-open thead > tr.dt-ml-filter-row.dt-ml-filter-row.dt-ml-filter-row > * {
+        display: block;
+        width: auto !important;
+        min-width: 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        white-space: normal;
+        text-align: left !important;
+    }
+
+    html.dt-mobile-cards body :is(.dataTables_wrapper, .dt-container).dt-ml-filter-open thead > tr.dt-ml-filter-row.dt-ml-filter-row.dt-ml-filter-row > *::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 3px;
+        color: #667085;
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+
+    html.dt-mobile-cards body :is(.dataTables_wrapper, .dt-container).dt-ml-filter-open thead > tr.dt-ml-filter-row.dt-ml-filter-row.dt-ml-filter-row > .dt-ml-blank {
+        display: none !important;
+    }
+
+    html.dt-mobile-cards body :is(.dataTables_wrapper, .dt-container).dt-ml-filter-open thead > tr.dt-ml-filter-row.dt-ml-filter-row.dt-ml-filter-row :is(input, select) {
+        width: 100% !important;
+    }
+
+    /* Footer (total/sum) jadi kartu ringkasan. Untuk scrollX/Y footer ada di tabel terpisah
+       (.dataTables_scrollFoot / .dt-scroll-foot), jadi wrapper-nya ikut dilepas lebarnya. */
+    html.dt-mobile-cards body :is(div.dataTables_scrollFoot, div.dt-scroll-foot):has(tfoot.dt-ml-tfoot),
+    html.dt-mobile-cards body :is(div.dataTables_scrollFoot, div.dt-scroll-foot):has(tfoot.dt-ml-tfoot) :is(.dataTables_scrollFootInner, .dt-scroll-footInner),
+    html.dt-mobile-cards body table:has(> tfoot.dt-ml-tfoot) {
+        display: block;
+        width: 100% !important;
+        padding: 0 !important;
+        border: 0 !important;
+        overflow: visible !important;
+        background: transparent;
+    }
+
+    html.dt-mobile-cards body tfoot.dt-ml-tfoot {
+        display: block;
+        border: 0 !important;
+    }
+
+    html.dt-mobile-cards body tfoot.dt-ml-tfoot > tr.dt-ml-foot-row {
+        display: block;
+        margin-bottom: 12px;
+        padding: 8px 12px;
+        background-color: rgba(8, 33, 73, 0.04);
+        border: 1px solid rgba(8, 33, 73, 0.12) !important;
+        border-radius: var(--radius-lg);
+    }
+
+    html.dt-mobile-cards body tfoot.dt-ml-tfoot > tr.dt-ml-foot-row > * {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        column-gap: 4px;
+        position: static !important;
+        width: auto !important;
+        min-width: 0 !important;
+        padding: 3px 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        text-align: right !important;
+        white-space: normal !important;
+        font-weight: 600;
+    }
+
+    html.dt-mobile-cards body tfoot.dt-ml-tfoot > tr.dt-ml-foot-row > *::before {
+        content: attr(data-label);
+        margin-right: auto;
+        max-width: 55%;
+        padding-right: 12px;
+        color: #667085;
+        text-align: left;
+    }
+
+    html.dt-mobile-cards body tfoot.dt-ml-tfoot > tr.dt-ml-foot-row > [data-label='']::before {
+        display: none;
+    }
+
+    html.dt-mobile-cards body tfoot.dt-ml-tfoot > tr.dt-ml-foot-row > .dt-ml-foot-title {
+        justify-content: flex-start;
+        text-align: left !important;
+        color: var(--sb-color);
+        font-weight: 700;
+    }
+
+    html.dt-mobile-cards body tfoot.dt-ml-tfoot > tr.dt-ml-foot-row > .dt-ml-blank {
+        display: none;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row {
+        display: block;
+        position: relative;
+        margin-bottom: 12px;
+        padding: 8px 12px;
+        background-color: #fff;
+        border: 1px solid rgba(8, 33, 73, 0.12);
+        border-radius: var(--radius-lg);
+        box-shadow: 0 2px 8px rgba(8, 33, 73, 0.06);
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-has-extra {
+        padding-right: 34px;
+        cursor: pointer;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > td,
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > th {
+        /* Flex: label di kiri, seluruh isi (teks, tombol, badge, progress) rata kanan */
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        column-gap: 4px;
+        row-gap: 2px;
+        position: static !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        padding: 3px 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        text-align: right !important;
+        white-space: normal !important;
+        word-break: break-word;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > td::before,
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > th::before {
+        content: attr(data-label);
+        flex: 0 1 auto;
+        max-width: 45%;
+        margin-right: auto;
+        padding-right: 12px;
+        color: #667085;
+        font-weight: 600;
+        text-align: left;
+    }
+
+    /* Elemen blok di dalam sel (mis. wrapper tombol d-flex / progress) tidak boleh melebar penuh */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > td > :is(div, .d-flex, .btn-group, .progress) {
+        flex: 0 1 auto;
+        width: auto;
+        margin-top: 0;
+        margin-bottom: 0;
+    }
+
+    /* Progress bar: lebar tetap (menimpa inline min-width/width), teks overlay tidak terpotong */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > td > .progress {
+        flex: 0 0 auto;
+        width: 120px !important;
+        min-width: 120px !important;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > td > .progress > :is(p, span, div).position-absolute {
+        margin: 0;
+        white-space: nowrap;
+        line-height: 1;
+        font-size: 11.5px;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > [data-label='']::before {
+        display: none;
+    }
+
+    /* Collapse: kolom di luar ringkasan disembunyikan sampai kartu dibuka */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > .dt-ml-extra {
+        display: none;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-open > .dt-ml-extra {
+        display: flex;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-open > :not(.dt-ml-extra) + .dt-ml-extra {
+        margin-top: 6px;
+        padding-top: 8px !important;
+        border-top: 1px dashed rgba(8, 33, 73, 0.15) !important;
+    }
+
+    /* Header bertingkat: sub-judul grup (mis. nama panel) di atas kolom pertama grup,
+       warnanya mengikuti header grup di tabel (--dt-ml-group-bg dari script.js) */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > td.dt-ml-group-start::after {
+        content: attr(data-group);
+        order: -1;
+        flex: 0 0 100%;
+        margin: 6px 0 3px;
+        padding: 3px 10px;
+        background-color: var(--dt-ml-group-bg, rgba(8, 33, 73, 0.06));
+        color: var(--sb-color);
+        border-radius: var(--radius-sm);
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        text-align: left;
+    }
+
+    /* Kolom biasa setelah grup terakhir (mis. Output Set, Qty Order) dipisah dari grup */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row > td.dt-ml-group-break {
+        margin-top: 6px;
+        padding-top: 8px !important;
+        border-top: 1px dashed rgba(8, 33, 73, 0.15) !important;
+    }
+
+    /* Chevron penanda bisa dibuka */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-has-extra::after {
+        content: '\f078';
+        font-family: 'Font Awesome 6 Free', 'Font Awesome 5 Free';
+        font-weight: 900;
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        font-size: 11px;
+        color: #98a2b3;
+        transition: transform 0.2s ease;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-open::after {
+        transform: rotate(180deg);
+        color: var(--sb-color);
+    }
+
+    /* Baris terpilih tetap terlihat beda */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row.selected {
+        background-color: var(--sb-secondary-color) !important;
+        color: var(--pale-color) !important;
+    }
+
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr.dt-ml-row.selected > td::before {
+        color: inherit;
+        opacity: 0.8;
+    }
+
+    /* Baris "No data" tetap rata tengah */
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr > td.dataTables_empty,
+    html.dt-mobile-cards body table.dt-mobile-list > tbody > tr > td.dt-empty {
+        display: block;
+        padding: 16px !important;
+        text-align: center;
+        border: 0 !important;
+    }
+
+    /* FixedColumns v3 membuat salinan tabel melayang; tidak relevan di mode kartu */
+    html.dt-mobile-cards body .DTFC_LeftWrapper,
+    html.dt-mobile-cards body .DTFC_RightWrapper {
+        display: none !important;
+    }
+}
+
+/* Tombol "Filter kolom" hanya muncul di mode kartu mobile (lihat blok DataTables mobile list) */
+.dt-ml-filter-toggle {
+    display: none;
 }

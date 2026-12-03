@@ -23,26 +23,26 @@ class LoadingOutController extends Controller
 
         if ($request->ajax()) {
             $data_input = DB::select("SELECT
-no_form,
-tgl_form,
-DATE_FORMAT(tgl_form, '%d-%b-%Y') AS tgl_form_fix,
-ph.pono,
-supplier,
-a.jns_dok,
-a.jns_pengeluaran,
-sum(b.qty) tot_qty,
-a.berat_panel,
-a.berat_karung,
-a.ket,
-a.created_by,
-a.updated_at
-from wip_out a
-left join wip_out_det b on a.id = b.id_wip_out
-left join signalbit_erp.po_header ph on a.id_po = ph.id
-left join signalbit_erp.mastersupplier ms on ph.id_supplier = ms.Id_Supplier
-left join stocker_input si on b.id_qr_stocker = si.id_qr_stocker
-where tgl_form >= '$tgl_awal' and tgl_form <= '$tgl_akhir'
-group by no_form
+                no_form,
+                tgl_form,
+                DATE_FORMAT(tgl_form, '%d-%b-%Y') AS tgl_form_fix,
+                ph.pono,
+                supplier,
+                a.jns_dok,
+                a.jns_pengeluaran,
+                sum(b.qty) tot_qty,
+                a.berat_panel,
+                a.berat_karung,
+                a.ket,
+                a.created_by,
+                a.updated_at
+                from wip_out a
+                left join wip_out_det b on a.id = b.id_wip_out
+                left join signalbit_erp.po_header ph on a.id_po = ph.id
+                left join signalbit_erp.mastersupplier ms on ph.id_supplier = ms.Id_Supplier
+                left join stocker_input si on b.id_qr_stocker = si.id_qr_stocker
+                where tgl_form >= '$tgl_awal' and tgl_form <= '$tgl_akhir'
+                group by no_form
             ");
 
             return DataTables::of($data_input)->toJson();
@@ -63,36 +63,36 @@ group by no_form
         $tgl_akhir = $request->dateTo;
 
         $data = DB::select("SELECT
-no_form,
-tgl_form,
-DATE_FORMAT(tgl_form, '%d-%b-%Y') AS tgl_form_fix,
-ph.pono,
-ms.supplier,
-a.jns_dok,
-a.jns_pengeluaran,
-a.berat_panel,
-a.berat_karung,
-a.ket,
-sum(b.qty) as qty,
-b.id_qr_stocker,
-b.no_karung,
-ac.kpno,
-ac.styleno,
-sd.color,
-sd.size,
-mb.supplier buyer
-from wip_out a
-left join wip_out_det b on a.id = b.id_wip_out
-left join signalbit_erp.po_header ph on a.id_po = ph.id
-left join stocker_input si on b.id_qr_stocker = si.id_qr_stocker
-left join signalbit_erp.mastersupplier ms on ph.id_supplier = ms.Id_Supplier
-left join signalbit_erp.so_det sd on si.so_det_id = sd.id
-left join signalbit_erp.so on sd.id_so = so.id
-left join signalbit_erp.act_costing ac on so.id_cost = ac.id
-left join signalbit_erp.mastersupplier mb on ac.id_buyer = mb.id_supplier
-where tgl_form >= '$tgl_awal' and tgl_form <= '$tgl_akhir'
-group by no_form, si.so_det_id
-order by no_form asc, tgl_form asc, a.created_at desc");
+            no_form,
+            tgl_form,
+            DATE_FORMAT(tgl_form, '%d-%b-%Y') AS tgl_form_fix,
+            ph.pono,
+            ms.supplier,
+            a.jns_dok,
+            a.jns_pengeluaran,
+            a.berat_panel,
+            a.berat_karung,
+            a.ket,
+            sum(b.qty) as qty,
+            b.id_qr_stocker,
+            b.no_karung,
+            ac.kpno,
+            ac.styleno,
+            sd.color,
+            sd.size,
+            mb.supplier buyer
+            from wip_out a
+            left join wip_out_det b on a.id = b.id_wip_out
+            left join signalbit_erp.po_header ph on a.id_po = ph.id
+            left join stocker_input si on b.id_qr_stocker = si.id_qr_stocker
+            left join signalbit_erp.mastersupplier ms on ph.id_supplier = ms.Id_Supplier
+            left join signalbit_erp.so_det sd on si.so_det_id = sd.id
+            left join signalbit_erp.so on sd.id_so = so.id
+            left join signalbit_erp.act_costing ac on so.id_cost = ac.id
+            left join signalbit_erp.mastersupplier mb on ac.id_buyer = mb.id_supplier
+            where tgl_form >= '$tgl_awal' and tgl_form <= '$tgl_akhir'
+            group by no_form, si.so_det_id
+            order by no_form asc, tgl_form asc, a.created_at desc");
 
         return DataTables::of($data)->toJson();
     }
@@ -155,72 +155,72 @@ order by no_form asc, tgl_form asc, a.created_at desc");
     {
         $id_po = $request->id_po;
         $data_input = DB::select("WITH tmp as (
-SELECT
-k.id_item,
-k.id_jo,
-sum(dc.qty_awal - dc.qty_reject + dc.qty_replace) qty_input
-from wip_out_tmp tmp
-left join stocker_input a on tmp.id_qr_stocker = a.id_qr_stocker
-left join part_detail p on a.part_detail_id = p.id
-left join part_detail_item pdi on p.id = pdi.part_detail_id
-left join signalbit_erp.bom_jo_item k on pdi.bom_jo_item_id = k.id
-left join signalbit_erp.masteritem mi on k.id_item = mi.id_item
-left join form_cut_input f on a.form_cut_id = f.id
-left join signalbit_erp.so_det sd on a.so_det_id = sd.id
-left join signalbit_erp.so on sd.id_so = so.id
-left join signalbit_erp.act_costing ac on so.id_cost = ac.id
-left join dc_in_input dc on tmp.id_qr_stocker = dc.id_qr_stocker
-where id_po = '$id_po'
-group by k.id_item, k.id_jo
-),
-po as (
-SELECT
-            a.id,
-            a.id_jo,
-            ac.kpno ws,
-            jo.jo_no,
-            mi.itemdesc,
-            mi.id_item,
-            a.qty qty_po,
-            a.unit
-            from signalbit_erp.po_item a
-            inner join signalbit_erp.jo_det jd on a.id_jo = jd.id_jo
-            inner join signalbit_erp.jo on jd.id_jo = jo.id
-            inner join signalbit_erp.so on jd.id_so = so.id
-            inner join signalbit_erp.act_costing ac on so.id_cost = ac.id
-            inner join signalbit_erp.masteritem mi on a.id_gen = mi.id_item
-            where id_po = '$id_po' and a.cancel = 'N'
-            order by kpno desc
-),
-bppb as (
-select id_item, id_jo, sum(qty) qty_out
-from signalbit_erp.bppb where bppbno like 'SJ-C%' and id_po = '$id_po'
-group by id_item , id_jo
-),
-bpb as (
-select id_item, id_jo, sum(qty) qty_in from signalbit_erp.bpb
-inner join signalbit_erp.po_header ph on bpb.pono = ph.pono
-where bpbno like 'C%' and ph.id = '$id_po'
-group by id_item, id_jo
-)
+            SELECT
+            k.id_item,
+            k.id_jo,
+            sum(dc.qty_awal - dc.qty_reject + dc.qty_replace) qty_input
+            from wip_out_tmp tmp
+            left join stocker_input a on tmp.id_qr_stocker = a.id_qr_stocker
+            left join part_detail p on a.part_detail_id = p.id
+            left join part_detail_item pdi on p.id = pdi.part_detail_id
+            left join signalbit_erp.bom_jo_item k on pdi.bom_jo_item_id = k.id
+            left join signalbit_erp.masteritem mi on k.id_item = mi.id_item
+            left join form_cut_input f on a.form_cut_id = f.id
+            left join signalbit_erp.so_det sd on a.so_det_id = sd.id
+            left join signalbit_erp.so on sd.id_so = so.id
+            left join signalbit_erp.act_costing ac on so.id_cost = ac.id
+            left join dc_in_input dc on tmp.id_qr_stocker = dc.id_qr_stocker
+            where id_po = '$id_po'
+            group by k.id_item, k.id_jo
+            ),
+            po as (
+            SELECT
+                        a.id,
+                        a.id_jo,
+                        ac.kpno ws,
+                        jo.jo_no,
+                        mi.itemdesc,
+                        mi.id_item,
+                        a.qty qty_po,
+                        a.unit
+                        from signalbit_erp.po_item a
+                        inner join signalbit_erp.jo_det jd on a.id_jo = jd.id_jo
+                        inner join signalbit_erp.jo on jd.id_jo = jo.id
+                        inner join signalbit_erp.so on jd.id_so = so.id
+                        inner join signalbit_erp.act_costing ac on so.id_cost = ac.id
+                        inner join signalbit_erp.masteritem mi on a.id_gen = mi.id_item
+                        where id_po = '$id_po' and a.cancel = 'N'
+                        order by kpno desc
+            ),
+            bppb as (
+            select id_item, id_jo, sum(qty) qty_out
+            from signalbit_erp.bppb where bppbno like 'SJ-C%' and id_po = '$id_po'
+            group by id_item , id_jo
+            ),
+            bpb as (
+            select id_item, id_jo, sum(qty) qty_in from signalbit_erp.bpb
+            inner join signalbit_erp.po_header ph on bpb.pono = ph.pono
+            where bpbno like 'C%' and ph.id = '$id_po'
+            group by id_item, id_jo
+            )
 
-SELECT
-po.id,
-po.id_jo,
-po.ws,
-po.jo_no,
-po.itemdesc,
-po.id_item,
-po.qty_po,
-po.qty_po - bppb.qty_out qty_outstanding,
-coalesce(qty_input,0) as qty_input,
-po.qty_po - bppb.qty_out - coalesce(qty_input,0) blc,
-po.unit
-from po
-left join tmp on po.id_item = tmp.id_item and po.id_jo = tmp.id_jo
-left join bpb on po.id_item = bpb.id_item and po.id_jo = bpb.id_jo
-left join bppb on po.id_item = bppb.id_item and po.id_jo = bppb.id_jo
-order by po.ws asc
+            SELECT
+            po.id,
+            po.id_jo,
+            po.ws,
+            po.jo_no,
+            po.itemdesc,
+            po.id_item,
+            po.qty_po,
+            po.qty_po - bppb.qty_out qty_outstanding,
+            coalesce(qty_input,0) as qty_input,
+            po.qty_po - bppb.qty_out - coalesce(qty_input,0) blc,
+            po.unit
+            from po
+            left join tmp on po.id_item = tmp.id_item and po.id_jo = tmp.id_jo
+            left join bpb on po.id_item = bpb.id_item and po.id_jo = bpb.id_jo
+            left join bppb on po.id_item = bppb.id_item and po.id_jo = bppb.id_jo
+            order by po.ws asc
             ");
 
         return DataTables::of($data_input)->toJson();
@@ -233,10 +233,10 @@ order by po.ws asc
 
         // 1️⃣ cek stocker ada
         $cek_data_stocker = DB::selectOne("
-    SELECT id_qr_stocker
-    FROM stocker_input
-    WHERE id_qr_stocker = ?
-", [$no_stocker]);
+            SELECT id_qr_stocker
+            FROM stocker_input
+            WHERE id_qr_stocker = ?
+        ", [$no_stocker]);
 
         if (!$cek_data_stocker) {
             return response()->json([
@@ -247,12 +247,12 @@ order by po.ws asc
 
         // 2️⃣ cek part stocker
         $cek_part_stocker = DB::selectOne("
-    SELECT b.id
-    FROM stocker_input si
-    LEFT JOIN part_detail a ON si.part_detail_id = a.id
-    LEFT JOIN part_detail_item b ON a.id = b.part_detail_id
-    WHERE si.id_qr_stocker = ?
-", [$no_stocker]);
+            SELECT b.id
+            FROM stocker_input si
+            LEFT JOIN part_detail a ON si.part_detail_id = a.id
+            LEFT JOIN part_detail_item b ON a.id = b.part_detail_id
+            WHERE si.id_qr_stocker = ?
+        ", [$no_stocker]);
 
         if (!$cek_part_stocker || $cek_part_stocker->id === null) {
             return response()->json([
@@ -264,10 +264,10 @@ order by po.ws asc
 
         // 3️⃣ cek DC IN
         $cek_dc_in = DB::selectOne("
-    SELECT id
-    FROM dc_in_input
-    WHERE id_qr_stocker = ?
-", [$no_stocker]);
+            SELECT id
+            FROM dc_in_input
+            WHERE id_qr_stocker = ?
+        ", [$no_stocker]);
 
         if (!$cek_dc_in) {
             return response()->json([
@@ -277,29 +277,29 @@ order by po.ws asc
         }
 
         $cek_stocker = DB::connection('mysql_sb')->selectOne("SELECT
-            si.id_qr_stocker,
-            jd.id_jo,
-            CASE
-                WHEN b.id_jo IS NULL THEN 'N'
-                ELSE 'Y'
-            END AS result
-        FROM laravel_nds.stocker_input si
-        LEFT JOIN so_det sd
-            ON si.so_det_id = sd.id
-        LEFT JOIN so
-            ON sd.id_so = so.id
-        LEFT JOIN act_costing ac
-            ON so.id_cost = ac.id
-        LEFT JOIN jo_det jd
-            ON sd.id_so = jd.id_so
-        LEFT JOIN (
-            SELECT DISTINCT id_jo
-            FROM po_item
-            WHERE id_po = ?
-        ) b
-            ON jd.id_jo = b.id_jo
-        WHERE si.id_qr_stocker = ?
-    ", [
+                si.id_qr_stocker,
+                jd.id_jo,
+                CASE
+                    WHEN b.id_jo IS NULL THEN 'N'
+                    ELSE 'Y'
+                END AS result
+            FROM laravel_nds.stocker_input si
+            LEFT JOIN so_det sd
+                ON si.so_det_id = sd.id
+            LEFT JOIN so
+                ON sd.id_so = so.id
+            LEFT JOIN act_costing ac
+                ON so.id_cost = ac.id
+            LEFT JOIN jo_det jd
+                ON sd.id_so = jd.id_so
+            LEFT JOIN (
+                SELECT DISTINCT id_jo
+                FROM po_item
+                WHERE id_po = ?
+            ) b
+                ON jd.id_jo = b.id_jo
+            WHERE si.id_qr_stocker = ?
+        ",  [
             $id_po,
             $no_stocker
         ]);
@@ -312,10 +312,10 @@ order by po.ws asc
         }
 
         $cek_tmp = DB::selectOne("
-        SELECT id
-        FROM wip_out_tmp
-        WHERE id_qr_stocker = ? AND id_po = ?
-    ", [$no_stocker, $id_po]);
+            SELECT id
+            FROM wip_out_tmp
+            WHERE id_qr_stocker = ? AND id_po = ?
+        ", [$no_stocker, $id_po]);
 
         if ($cek_tmp) {
             return response()->json([
@@ -326,11 +326,11 @@ order by po.ws asc
 
         // 2️⃣ cek duplicate TMP
         $cek_input_stocker = DB::selectOne("
-        SELECT d.id_qr_stocker
-        FROM wip_out_det d
-        INNER JOIN wip_out h ON d.id_wip_out = h.id
-        WHERE d.id_qr_stocker = ? AND h.id_po = ?
-    ", [$no_stocker, $id_po]);
+            SELECT d.id_qr_stocker
+            FROM wip_out_det d
+            INNER JOIN wip_out h ON d.id_wip_out = h.id
+            WHERE d.id_qr_stocker = ? AND h.id_po = ?
+        ", [$no_stocker, $id_po]);
 
         if ($cek_input_stocker) {
             return response()->json([
@@ -358,20 +358,20 @@ order by po.ws asc
 
 
         DB::insert("INSERT INTO wip_out_tmp (
-        id_qr_stocker,
-        id_po,
-        no_karung,
-        created_by,
-        created_at,
-        updated_at
-    ) VALUES (?,?,?, ?, ?, ?)", [
-            $no_stocker,
-            $id_po,
-            $no_karung,
-            $user,
-            $timestamp,
-            $timestamp
-        ]);
+            id_qr_stocker,
+            id_po,
+            no_karung,
+            created_by,
+            created_at,
+            updated_at
+        ) VALUES (?,?,?, ?, ?, ?)", [
+                $no_stocker,
+                $id_po,
+                $no_karung,
+                $user,
+                $timestamp,
+                $timestamp
+            ]);
 
         // 4️⃣ response sukses
         return response()->json([
@@ -469,10 +469,10 @@ order by po.ws asc
         $year = $tgl_trans->format('Y');
 
         $get_last_number = DB::select("
-        SELECT MAX(CAST(SUBSTRING_INDEX(no_form, '/', -1) AS UNSIGNED)) AS last_number
-        FROM wip_out
-        WHERE MONTH(tgl_form) = ? AND YEAR(tgl_form) = ?
-    ", [$month, $year]);
+            SELECT MAX(CAST(SUBSTRING_INDEX(no_form, '/', -1) AS UNSIGNED)) AS last_number
+            FROM wip_out
+            WHERE MONTH(tgl_form) = ? AND YEAR(tgl_form) = ?
+        ", [$month, $year]);
 
         $last_number = $get_last_number[0]->last_number ?? 0;
         $formCounter = $last_number + 1;
@@ -495,24 +495,24 @@ order by po.ws asc
         ]);
 
         DB::insert("
-    INSERT INTO wip_out_det
-    (id_wip_out, no_karung, id_qr_stocker, id_item, id_jo, qty, created_by, created_at, updated_at)
-    SELECT ?, no_karung, tmp.id_qr_stocker, k.id_item, k.id_jo, dc.qty_awal - dc.qty_reject + dc.qty_replace as qty, tmp.created_by, tmp.created_at, tmp.updated_at
-    FROM wip_out_tmp tmp
-		left join stocker_input a on tmp.id_qr_stocker = a.id_qr_stocker
-		left join part_detail p on a.part_detail_id = p.id
-		left join part_detail_item pdi on p.id = pdi.part_detail_id
-		left join signalbit_erp.bom_jo_item k on pdi.bom_jo_item_id = k.id
-        left join dc_in_input dc on a.id_qr_stocker = dc.id_qr_stocker
-        WHERE tmp.id_po = ?
-        and exists (
-            select 1 from signalbit_erp.po_item poi
-            where poi.id_po = tmp.id_po
-            and poi.id_gen = k.id_item
-            and poi.id_jo = k.id_jo
-            and poi.cancel = 'N'
-        )
-", [$id_header, $id_po]);
+            INSERT INTO wip_out_det
+            (id_wip_out, no_karung, id_qr_stocker, id_item, id_jo, qty, created_by, created_at, updated_at)
+            SELECT ?, no_karung, tmp.id_qr_stocker, k.id_item, k.id_jo, dc.qty_awal - dc.qty_reject + dc.qty_replace as qty, tmp.created_by, tmp.created_at, tmp.updated_at
+            FROM wip_out_tmp tmp
+                left join stocker_input a on tmp.id_qr_stocker = a.id_qr_stocker
+                left join part_detail p on a.part_detail_id = p.id
+                left join part_detail_item pdi on p.id = pdi.part_detail_id
+                left join signalbit_erp.bom_jo_item k on pdi.bom_jo_item_id = k.id
+                left join dc_in_input dc on a.id_qr_stocker = dc.id_qr_stocker
+                WHERE tmp.id_po = ?
+                and exists (
+                    select 1 from signalbit_erp.po_item poi
+                    where poi.id_po = tmp.id_po
+                    and poi.id_gen = k.id_item
+                    and poi.id_jo = k.id_jo
+                    and poi.cancel = 'N'
+                )
+        ", [$id_header, $id_po]);
 
         DB::table('wip_out_tmp')->where('id_po', $id_po)->delete();
 
@@ -576,22 +576,22 @@ order by po.ws asc
         $no_form = $request->no_form;
 
         $data = DB::select("SELECT
-a.id_qr_stocker,
-a.no_karung,
-ac.kpno,
-ac.styleno,
-sd.color,
-sd.size,
-si.qty_ply
-from wip_out_det a
-left join wip_out b on a.id_wip_out = b.id
-left join stocker_input si on a.id_qr_stocker = si.id_qr_stocker
-left join signalbit_erp.so_det sd on si.so_det_id = sd.id
-left join signalbit_erp.so on sd.id_so = so.id
-left join signalbit_erp.act_costing ac on so.id_cost = ac.id
-left join signalbit_erp.master_size_new msn on sd.size = msn.size
-where no_form = '$no_form'
-order by kpno asc, color asc, msn.urutan asc");
+            a.id_qr_stocker,
+            a.no_karung,
+            ac.kpno,
+            ac.styleno,
+            sd.color,
+            sd.size,
+            si.qty_ply
+            from wip_out_det a
+            left join wip_out b on a.id_wip_out = b.id
+            left join stocker_input si on a.id_qr_stocker = si.id_qr_stocker
+            left join signalbit_erp.so_det sd on si.so_det_id = sd.id
+            left join signalbit_erp.so on sd.id_so = so.id
+            left join signalbit_erp.act_costing ac on so.id_cost = ac.id
+            left join signalbit_erp.master_size_new msn on sd.size = msn.size
+            where no_form = '$no_form'
+            order by kpno asc, color asc, msn.urutan asc");
 
         return DataTables::of($data)->toJson();
     }

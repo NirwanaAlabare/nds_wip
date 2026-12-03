@@ -17,12 +17,12 @@
     <div class="row g-3 mb-3">
         <!-- Wrapper Header dibuat Sticky/Fixed -->
         <div class="sticky-header-wrapper mb-3" id="stickyFormHeader">
-            <div class="container-fluid d-flex justify-content-between align-items-center py-2 px-3">
+            <div class="container-fluid d-flex justify-content-between align-items-center py-2 px-3 gap-2">
                 <!-- Sisi Kiri: Judul & Tombol Utama -->
                 <div class="d-flex gap-2 align-items-center">
                     <h5 class="mb-0 me-2">Form Cut Manual {{ Auth::user()->type != "admin" ? "- ".strtoupper(Auth::user()->name) : "" }}</h5>
-                    <button class="btn btn-sm btn-success" id="start-process" onclick="startProcess()">Mulai Pengerjaan</button>
-                    <button class="btn btn-sm btn-sb" id="create-new-form" onclick="createNewForm()">Buat Form Manual Baru</button>
+                    <button class="btn btn-sm btn-success fw-bold" id="start-process" onclick="startProcess()">MULAI</button>
+                    <button class="btn btn-sm btn-sb fw-bold" id="create-new-form" onclick="createNewForm()">TAMBAH BARU</button>
                 </div>
 
                 <!-- Sisi Kanan: Tempat Tombol Undo (Sejajar & Rapi) -->

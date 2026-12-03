@@ -1065,13 +1065,174 @@ function exportExcelGlobal(elm, data) {
     });
 }
 
-// Select2 auto focus
-$(document).on('select2:open', () => {
-    let searchField = document.querySelector('.select2-container--open .select2-search__field');
-    if (searchField) {
-        searchField.focus();
+// Select2 auto focus: setiap dropdown dibuka, langsung fokus ke input search-nya
+$(document).on('select2:open', (e) => {
+    const select2 = $(e.target).data('select2');
+
+    // Focus trap modal BS5 menarik fokus kembali ke modal jika dropdown select2
+    // di-append ke body (tanpa dropdownParent). Nonaktifkan sementara selama dropdown terbuka.
+    const modalEl = e.target.closest('.modal');
+    const focustrap = modalEl ? bootstrap.Modal.getInstance(modalEl)?._focustrap : null;
+
+    if (focustrap && select2 && !modalEl.contains(select2.$dropdown[0])) {
+        focustrap.deactivate();
+
+        $(e.target).one('select2:close', () => {
+            if (!modalEl.classList.contains('show')) {
+                return;
+            }
+
+            // Aktifkan kembali tanpa memindahkan fokus ke modal (biar fokus tetap di select2 / field berikutnya)
+            const autofocus = focustrap._config.autofocus;
+            focustrap._config.autofocus = false;
+            focustrap.activate();
+            focustrap._config.autofocus = autofocus;
+        });
+    }
+
+    // Ditunda karena bug select2 4.0.x + jQuery 3.6: focus langsung sering gagal
+    setTimeout(() => {
+        const searchField = select2
+            ? select2.$dropdown.find('.select2-search__field')[0] || select2.$container.find('.select2-search__field')[0]
+            : document.querySelector('.select2-container--open .select2-search__field');
+
+        if (searchField && searchField.getClientRects().length > 0) {
+            searchField.focus();
+        }
+    }, 0);
+});
+
+// Modal auto focus: setiap modal dibuka, fokus ke field teratas (jika ada).
+// Prioritas: [autofocus] -> input/textarea/select pertama yang terlihat & bisa diisi.
+// Opt-out: atribut data-no-autofocus di .modal, atau class .no-autofocus di field.
+const MODAL_AUTOFOCUS_SELECTOR = [
+    'input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=image]):not([type=color]):not([type=range])',
+    'textarea',
+    'select',
+].join(',');
+
+function isAutofocusableField(el) {
+    if (el.disabled || el.readOnly || el.classList.contains('no-autofocus')) {
+        return false;
+    }
+
+    // jQuery UI datepicker langsung membuka popup saat difokus
+    if (el.classList.contains('hasDatepicker')) {
+        return false;
+    }
+
+    // Select asli disembunyikan select2, cek container-nya
+    if (el.classList.contains('select2-hidden-accessible')) {
+        const container = $(el).data('select2')?.$container?.[0];
+
+        return !!container && container.getClientRects().length > 0;
+    }
+
+    return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+}
+
+function focusModalField(el) {
+    if (el.classList.contains('select2-hidden-accessible')) {
+        // Fokus ke select2 (tanpa membuka dropdown); Enter / ketik untuk membuka
+        $(el).data('select2')?.$selection?.trigger('focus');
+
+        return;
+    }
+
+    el.focus();
+}
+
+document.addEventListener('shown.bs.modal', (e) => {
+    const modal = e.target;
+
+    if (modal.hasAttribute('data-no-autofocus')) {
+        return;
+    }
+
+    // Script halaman sudah memfokuskan elemen lain di modal -> jangan ditimpa
+    const active = document.activeElement;
+    if (active && active !== modal && modal.contains(active)) {
+        return;
+    }
+
+    const autofocusEl = modal.querySelector('[autofocus]');
+    const target = autofocusEl && isAutofocusableField(autofocusEl)
+        ? autofocusEl
+        : [...modal.querySelectorAll(MODAL_AUTOFOCUS_SELECTOR)].find(isAutofocusableField);
+
+    if (target) {
+        focusModalField(target);
     }
 });
+
+// Readonly field dilewati saat Tab: diberi tabindex="-1" (masih bisa diklik / di-copy).
+// Ikut berubah otomatis saat readonly di-toggle via JS (.prop / .attr) atau elemen baru ditambahkan.
+// Opt-out: class .readonly-tabbable di field.
+const READONLY_FIELD_SELECTOR = 'input[readonly], textarea[readonly]';
+
+function syncReadonlyTabindex(el) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || el.classList.contains('readonly-tabbable')) {
+        return;
+    }
+
+    if (el.readOnly) {
+        // Simpan tabindex asli untuk dikembalikan saat readonly dilepas
+        if (!el.hasAttribute('data-readonly-tabindex')) {
+            const current = el.getAttribute('tabindex');
+            el.setAttribute('data-readonly-tabindex', current === null || current === '-1' ? '' : current);
+        }
+
+        if (el.getAttribute('tabindex') !== '-1') {
+            el.setAttribute('tabindex', '-1');
+        }
+    } else if (el.hasAttribute('data-readonly-tabindex')) {
+        const original = el.getAttribute('data-readonly-tabindex');
+        el.removeAttribute('data-readonly-tabindex');
+
+        if (original === '') {
+            el.removeAttribute('tabindex');
+        } else {
+            el.setAttribute('tabindex', original);
+        }
+    }
+}
+
+function initReadonlyTabSkip() {
+    document.querySelectorAll(READONLY_FIELD_SELECTOR).forEach(syncReadonlyTabindex);
+
+    new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+            if (mutation.type === 'attributes') {
+                // 'tabindex' ikut dipantau supaya tetap -1 walau ditimpa (mis. morph Livewire)
+                syncReadonlyTabindex(mutation.target);
+                continue;
+            }
+
+            mutation.addedNodes.forEach((node) => {
+                if (node.nodeType !== Node.ELEMENT_NODE) {
+                    return;
+                }
+
+                if (node.matches(READONLY_FIELD_SELECTOR)) {
+                    syncReadonlyTabindex(node);
+                }
+
+                node.querySelectorAll(READONLY_FIELD_SELECTOR).forEach(syncReadonlyTabindex);
+            });
+        }
+    }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['readonly', 'tabindex'],
+    });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initReadonlyTabSkip);
+} else {
+    initReadonlyTabSkip();
+}
 
 // Pesan error dari server (message / error validasi pertama), fallback jika tidak ada
 function ajaxErrorMessage(jqXHR, fallback = 'Terjadi kesalahan.') {
@@ -1124,3 +1285,304 @@ function appendSelectOption(id, data) {
         console.log(selectElement, id);
     }
 }
+
+// DataTables mobile list: di layar < 768px tiap baris tampil sebagai kartu collapsible
+// (beberapa kolom pertama sebagai ringkasan, sisanya muncul saat kartu diketuk).
+// Tampilan diatur CSS (media query); JS hanya memberi label kolom & penanda ringkasan.
+// Opt-out: class .dt-no-mobile-list di <table> (hanya mode kartu), atau .no-mobile-view
+// (mode kartu + gaya compact mobile, tabel tampil seperti desktop).
+// Jumlah kolom ringkasan: data-mobile-summary="N".
+// Tabel dengan extension Responsive dilewati (sudah punya mode collapse sendiri).
+const DT_MOBILE_SUMMARY_COLS = 3;
+const dtMobileQuery = window.matchMedia('(max-width: 767.98px)');
+
+// Label tiap kolom terlihat, diambil dari semua baris thead (memperhitungkan rowspan/colspan).
+// Teks semua baris digabung (grup + sub kolom). Tidak memakai column().header() karena banyak
+// halaman menambah baris filter berisi input di bawah header, dan DataTables menunjuk ke baris itu.
+function dtHeaderLabels(api) {
+    const grid = [];
+
+    $(api.table().header()).children('tr').each((r, tr) => {
+        grid[r] = grid[r] || [];
+        let c = 0;
+
+        $(tr).children('th, td').each((_, cell) => {
+            while (grid[r][c]) {
+                c++;
+            }
+
+            const colspan = cell.colSpan || 1;
+            const rowspan = cell.rowSpan || 1;
+
+            for (let y = 0; y < rowspan; y++) {
+                grid[r + y] = grid[r + y] || [];
+
+                for (let x = 0; x < colspan; x++) {
+                    grid[r + y][c + x] = cell;
+                }
+            }
+
+            c += colspan;
+        });
+    });
+
+    const textOf = (cell) => $(cell).clone()
+        .find('input, select, textarea, button, .select2-container').remove().end()
+        .text().replace(/\s+/g, ' ').trim();
+
+    const width = Math.max(0, ...grid.map((row) => row.length));
+    const labels = [];
+
+    // labels[c]      : label lengkap, header bertingkat digabung ("HEART PATCH · Form")
+    // labels.meta[c] : { label, group, groupCell, groupStart } untuk tampilan kartu berkelompok,
+    //                  group = teks sel header teratas yang colspan > 1 (mis. nama panel)
+    labels.meta = [];
+
+    // Baris filter (teks kosong) & sel rowspan yang sama otomatis terlewati.
+    for (let c = 0; c < width; c++) {
+        const parts = [];
+        const seen = new Set();
+
+        for (let r = 0; r < grid.length; r++) {
+            const cell = grid[r][c];
+
+            if (!cell || seen.has(cell)) {
+                continue;
+            }
+
+            seen.add(cell);
+
+            const text = textOf(cell);
+
+            if (text && !parts.includes(text)) {
+                parts.push(text);
+            }
+        }
+
+        const top = grid[0]?.[c];
+        const isGroup = grid.length > 1 && top && (top.colSpan || 1) > 1 && textOf(top) !== '';
+        const group = isGroup ? textOf(top) : '';
+        const prevTop = c > 0 ? grid[0]?.[c - 1] : null;
+
+        labels.push(parts.join(' · '));
+        labels.meta.push({
+            label: isGroup ? (parts.filter((p) => p !== group).join(' · ') || group) : parts.join(' · '),
+            group,
+            groupCell: isGroup ? top : null,
+            groupStart: isGroup && prevTop !== top,
+        });
+    }
+
+    return labels;
+}
+
+// Baris filter per kolom (thead berisi input/select) di mode kartu: disembunyikan di balik
+// tombol "Filter kolom"; saat dibuka tampil bersusun dengan label kolom. Input asli halaman
+// tetap dipakai, jadi handler pencarian masing-masing halaman tetap berjalan.
+const DT_FILTER_CONTROL = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit]), select';
+
+function setupDtMobileFilter(api, labels) {
+    const container = api.table().container();
+    // Baris filter = baris thead berisi input teks/angka/tanggal atau select.
+    // Checkbox/radio (mis. "pilih semua" di header utama) tidak dihitung sebagai filter.
+    const filterRows = $(api.table().header()).children('tr').filter((_, tr) => $(tr).find(DT_FILTER_CONTROL).length > 0);
+
+    if (!container || filterRows.length === 0) {
+        return;
+    }
+
+    filterRows.each((_, tr) => {
+        tr.classList.add('dt-ml-filter-row');
+        let pos = 0;
+
+        $(tr).children('th, td').each((_, cell) => {
+            const span = cell.colSpan || 1;
+
+            cell.setAttribute('data-label', labels[pos] ?? '');
+            cell.classList.toggle('dt-ml-blank', !cell.querySelector(DT_FILTER_CONTROL));
+
+            pos += span;
+        });
+    });
+
+    if (container.querySelector(':scope .dt-ml-filter-toggle')) {
+        updateDtMobileFilterCount(container);
+
+        return;
+    }
+
+    const toggle = $(
+        '<button type="button" class="btn btn-sm dt-ml-filter-toggle">' +
+            '<i class="fa-solid fa-filter fa-sm"></i> Filter kolom ' +
+            '<span class="badge rounded-pill dt-ml-filter-count d-none">0</span>' +
+            '<i class="fa-solid fa-chevron-down fa-xs dt-ml-filter-caret"></i>' +
+        '</button>'
+    );
+
+    const header = $(container).find('div.dataTables_scrollHead, div.dt-scroll-head').first();
+
+    toggle.insertBefore(header.length ? header : $(api.table().node()));
+
+    toggle.on('click', () => {
+        container.classList.toggle('dt-ml-filter-open');
+    });
+
+    $(container).on('input change', '.dt-ml-filter-row input, .dt-ml-filter-row select', () => {
+        updateDtMobileFilterCount(container);
+    });
+
+    updateDtMobileFilterCount(container);
+}
+
+function updateDtMobileFilterCount(container) {
+    const active = $(container).find('.dt-ml-filter-row').find('input, select')
+        .filter((_, el) => el.type !== 'checkbox' && el.type !== 'radio' && String($(el).val() ?? '').trim() !== '')
+        .length;
+
+    $(container).find('.dt-ml-filter-count').text(active).toggleClass('d-none', active === 0);
+}
+
+function applyDtMobileList(api) {
+    const table = api.table().node();
+
+    // Tabel di dalam <form> (grid input) tetap tampil sebagai tabel
+    if (!table || table.matches('.dt-no-mobile-list, .no-mobile-view') || table.closest('form') || api.init().responsive) {
+        return;
+    }
+
+    table.classList.add('dt-mobile-list');
+
+    const summary = parseInt(table.dataset.mobileSummary, 10) || DT_MOBILE_SUMMARY_COLS;
+    const labels = dtHeaderLabels(api);
+
+    api.rows({ page: 'current' }).nodes().each((tr) => {
+        const cells = $(tr).children('td, th');
+
+        // Baris kosong / child row (1 sel colspan) tidak dijadikan kartu
+        if (cells.length < 2) {
+            return;
+        }
+
+        tr.classList.add('dt-ml-row');
+        tr.classList.toggle('dt-ml-has-extra', cells.length > summary);
+
+        cells.each((i, cell) => {
+            const meta = labels.meta[i] || { label: labels[i] ?? '', group: '' };
+            const prevMeta = labels.meta[i - 1];
+
+            // Header bertingkat: label pendek + sub-judul grup di sel pertama tiap grup
+            cell.setAttribute('data-label', meta.label);
+            cell.classList.toggle('dt-ml-extra', i >= summary);
+            cell.classList.toggle('dt-ml-group-start', !!meta.groupStart);
+            // Kolom biasa tepat setelah sebuah grup: beri pemisah supaya tidak terbaca ikut grup itu
+            cell.classList.toggle('dt-ml-group-break', !meta.group && !!prevMeta?.group);
+
+            if (meta.groupStart) {
+                cell.setAttribute('data-group', meta.group);
+
+                // Warna header grup: inline style dulu (chip header di mode kartu dipaksa putih)
+                const bg = meta.groupCell.style.backgroundColor || getComputedStyle(meta.groupCell).backgroundColor;
+                const isPlain = !bg || ['transparent', 'rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)', 'white', '#fff', '#ffffff'].includes(bg);
+
+                if (isPlain) {
+                    cell.style.removeProperty('--dt-ml-group-bg');
+                } else {
+                    cell.style.setProperty('--dt-ml-group-bg', bg);
+                }
+            } else {
+                cell.removeAttribute('data-group');
+            }
+        });
+    });
+
+    setupDtMobileFilter(api, labels);
+
+    // Footer (total/sum): jadi kartu ringkasan. Sel pertama / colspan jadi judul,
+    // sel lain diberi label kolom, sel kosong disembunyikan.
+    const tfoot = api.table().footer();
+
+    if (tfoot) {
+        tfoot.classList.add('dt-ml-tfoot');
+
+        $(tfoot).children('tr').each((_, tr) => {
+            tr.classList.add('dt-ml-foot-row');
+            let pos = 0;
+            let titleFound = false;
+
+            $(tr).children('th, td').each((_, cell) => {
+                const span = cell.colSpan || 1;
+                const text = cell.textContent.trim();
+                const isBlank = !text && !cell.querySelector('input, select, textarea, button');
+                // Judul = sel isi pertama yang colspan atau bukan angka (mis. "Total" di kolom mana pun).
+                // Sel tanpa teks (mis. berisi input) tidak pernah jadi judul, supaya tetap berlabel kolom.
+                const isTitle = !titleFound && text !== '' && (span > 1 || !/^[-+]?[\d.,\s]+%?$/.test(text));
+
+                if (!isBlank) {
+                    titleFound = true;
+                }
+
+                cell.classList.toggle('dt-ml-foot-title', isTitle);
+                cell.classList.toggle('dt-ml-blank', isBlank);
+                cell.setAttribute('data-label', isTitle ? '' : (labels[pos] ?? ''));
+
+                pos += span;
+            });
+        });
+    }
+}
+
+$(document).on('draw.dt column-visibility.dt', (e, settings) => {
+    if (!settings || !$.fn.dataTable) {
+        return;
+    }
+
+    applyDtMobileList(new $.fn.dataTable.Api(settings));
+});
+
+// Preferensi tampilan tabel di HP: default tabel compact, mode kartu bisa diaktifkan
+// lewat switch #dt-mobile-cards-switch di offcanvas user (disimpan di localStorage).
+const DT_MOBILE_CARDS_KEY = 'nds.dtMobileCards';
+
+function setDtMobileCards(enabled) {
+    document.documentElement.classList.toggle('dt-mobile-cards', enabled);
+
+    try {
+        localStorage.setItem(DT_MOBILE_CARDS_KEY, enabled ? '1' : '0');
+    } catch (e) {}
+
+    // Lebar kolom/header perlu dihitung ulang saat kembali ke mode tabel
+    if ($.fn.dataTable) {
+        $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+    }
+}
+
+(() => {
+    let enabled = false;
+
+    try {
+        enabled = localStorage.getItem(DT_MOBILE_CARDS_KEY) === '1';
+    } catch (e) {}
+
+    document.documentElement.classList.toggle('dt-mobile-cards', enabled);
+
+    $(() => {
+        $('#dt-mobile-cards-switch')
+            .prop('checked', enabled)
+            .on('change', function () {
+                setDtMobileCards(this.checked);
+            });
+    });
+})();
+
+$(document).on('click', 'table.dt-mobile-list > tbody > tr.dt-ml-has-extra', function (e) {
+    if (!dtMobileQuery.matches || !document.documentElement.classList.contains('dt-mobile-cards')) {
+        return;
+    }
+
+    // Klik pada elemen interaktif di dalam kartu tidak membuka/menutup kartu
+    if ($(e.target).closest('a, button, input, select, textarea, label, .select2-container, .dropdown-menu').length) {
+        return;
+    }
+
+    this.classList.toggle('dt-ml-open');
+});
