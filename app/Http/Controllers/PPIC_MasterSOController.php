@@ -1026,6 +1026,15 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
                 $qty_po                         = $qty_poArray[$key];
                 $po                             = $poArray[$key]; {
 
+                    // Barcode & No. PO dikunci bila sudah ada transaksi: pakai nilai lama dari DB.
+                    if ($this->ppicMasterSoTerpakai($txtid)) {
+                        $lama = DB::selectOne("select barcode, po from ppic_master_so where id = ?", [$txtid]);
+                        if ($lama) {
+                            $txtbarcode = $lama->barcode;
+                            $po         = $lama->po;
+                        }
+                    }
+
                     // Catat riwayat seperti edit per baris: old_tgl_shipment / old_qty_po / tgl_update / user_update.
                     // Hanya diisi jika nilainya benar-benar berubah (baris yang tidak diubah ikut tersimpan ulang).
                     // Kolom riwayat ditulis lebih dulu karena MySQL menilai SET dari kiri ke kanan (masih nilai lama).
@@ -1095,6 +1104,26 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
         // );
     }
 
+    /**
+     * true bila id ppic_master_so sudah ada transaksi (atau tidak ditemukan):
+     * packing line, trf garment, packing in, switching in/out, packing list, packing out.
+     */
+    private function ppicMasterSoTerpakai($id)
+    {
+        $row = DB::selectOne("
+            select (
+                exists(select 1 from signalbit_erp.output_rfts_packing_po where po_id = p.id)
+                or exists(select 1 from packing_trf_garment where id_ppic_master_so = p.id)
+                or exists(select 1 from packing_packing_in where id_ppic_master_so = p.id)
+                or exists(select 1 from packing_central_switching where tujuan_ppic_master_so_id = p.id or asal_ppic_master_so_id = p.id)
+                or exists(select 1 from packing_master_packing_list where id_ppic_master_so = p.id)
+                or exists(select 1 from packing_packing_out_scan o where o.barcode = p.barcode and o.po = p.po and o.dest = p.dest)
+            ) terpakai
+            from ppic_master_so p where p.id = ?", [$id]);
+
+        return !$row || $row->terpakai;
+    }
+
     public function hapus_multiple_ppic_master_so(Request $request)
     {
         $timestamp = Carbon::now();
@@ -1108,19 +1137,8 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
                 if ($value != '') {
                     $id         = $JmlArray[$key];
 
-                    // Tolak hapus bila sudah ada transaksi: packing line, trf garment, packing in,
-                    // switching in/out, packing list, packing out.
-                    $terpakai = DB::selectOne("
-                        select (
-                            exists(select 1 from signalbit_erp.output_rfts_packing_po where po_id = p.id)
-                            or exists(select 1 from packing_trf_garment where id_ppic_master_so = p.id)
-                            or exists(select 1 from packing_packing_in where id_ppic_master_so = p.id)
-                            or exists(select 1 from packing_central_switching where tujuan_ppic_master_so_id = p.id or asal_ppic_master_so_id = p.id)
-                            or exists(select 1 from packing_master_packing_list where id_ppic_master_so = p.id)
-                            or exists(select 1 from packing_packing_out_scan o where o.barcode = p.barcode and o.po = p.po and o.dest = p.dest)
-                        ) terpakai
-                        from ppic_master_so p where p.id = ?", [$id]);
-                    if (!$terpakai || $terpakai->terpakai) {
+                    // Tolak hapus bila sudah ada transaksi.
+                    if ($this->ppicMasterSoTerpakai($id)) {
                         $dilewati++;
                         continue;
                     }

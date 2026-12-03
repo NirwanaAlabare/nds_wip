@@ -1014,7 +1014,9 @@
                                     <tr>
                                         <th>ID SO Det</th><th>Buyer</th><th>Tgl Shipment</th><th>WS</th><th>Style</th><th>Barcode</th>
                                         <th class="q">Qty PO</th><th>No. PO</th><th>Reff</th><th>Dest</th><th>Desc</th><th>Color</th><th>Size</th>
-                                        <th class="q">Qty Trf Garment</th><th class="q">Qty Packing Out</th><th>User</th><th>Tgl Upload</th>
+                                        <th class="q">Qty Packing Line</th><th class="q">Qty Transfer Garment</th><th class="q">Qty Packing In</th>
+                                        <th class="q">Qty Switching Out</th><th class="q">Qty Switching In</th><th class="q">Qty Packing List</th><th class="q">Qty Packing Out</th>
+                                        <th>User</th><th>Tgl Upload</th>
                                     </tr>
                                 </thead>
                                 <tbody id="mm_edit_tb"></tbody>
@@ -1056,7 +1058,9 @@
                                     <tr>
                                         <th class="c"><input type="checkbox" class="mm-cb" id="mm_all" onclick="mmAll(this)" title="Pilih semua"></th>
                                         <th>Buyer</th><th>Tgl Shipment</th><th>WS</th><th>Style</th><th>Barcode</th><th class="q">Qty PO</th>
-                                        <th>No. PO</th><th>Reff</th><th>Dest</th><th>Desc</th><th>Color</th><th>Size</th><th class="q">Qty Trf</th>
+                                        <th>No. PO</th><th>Reff</th><th>Dest</th><th>Desc</th><th>Color</th><th>Size</th>
+                                        <th class="q">Qty Packing Line</th><th class="q">Qty Transfer Garment</th><th class="q">Qty Packing In</th>
+                                        <th class="q">Qty Switching Out</th><th class="q">Qty Switching In</th><th class="q">Qty Packing List</th><th class="q">Qty Packing Out</th>
                                         <th>User</th><th>Tgl Upload</th>
                                     </tr>
                                 </thead>
@@ -1349,14 +1353,14 @@ function mmPO(k){
 function mmList(k){
   const s=mmSel(k),po=s.po.val();
   if(!po){MM[k]=[];mmRender(k);return}
-  const cols=k==="edit"?17:16;
+  const cols=22;
   document.getElementById("mm_"+k+"_tb").innerHTML=`<tr><td colspan="${cols}" class="mm-empty">Memuat data...</td></tr>`;
   $.ajax({type:"GET",url:"{{ route('list_master_ppic_edit') }}",data:{ws:s.ws.val(),po:po},dataType:"json",
     success:res=>{MM[k]=res.data||[];mmRender(k)},
     error:()=>{MM[k]=[];mmRender(k);toast("Gagal memuat data","error")}});
 }
 function mmRender(k){
-  const rows=MM[k],tb=document.getElementById("mm_"+k+"_tb"),cols=k==="edit"?17:16;
+  const rows=MM[k],tb=document.getElementById("mm_"+k+"_tb"),cols=22;
   const q=(document.getElementById("mm_"+k+"_q").value||"").toLowerCase();
   if(k==="hapus")document.getElementById("mm_all").checked=false;
   if(!rows.length){
@@ -1367,30 +1371,35 @@ function mmRender(k){
   tb.innerHTML=rows.map(r=>{
     const hide=q&&!Object.values(r).join(" ").toLowerCase().includes(q);
     const id=esc(r.id), tr=hide?'<tr style="display:none">':'<tr>';
+    const bisa=n(r.qty_packing_line)===0&&n(r.qty_trf)===0&&n(r.qty_packing_in)===0
+             &&n(r.qty_switching_in)===0&&n(r.qty_switching_out)===0
+             &&n(r.qty_packing_list)===0&&n(r.qty_packing_out)===0;
+    const kunciTitle="Sudah ada Packing Line / Transfer Garment / Packing In / Switching / Packing List / Packing Out";
+    const qtyCols=`<td class="q">${fmt(n(r.qty_packing_line))}</td><td class="q">${fmt(n(r.qty_trf))}</td><td class="q">${fmt(n(r.qty_packing_in))}</td>
+      <td class="q">${fmt(n(r.qty_switching_out))}</td><td class="q">${fmt(n(r.qty_switching_in))}</td><td class="q">${fmt(n(r.qty_packing_list))}</td><td class="q">${fmt(n(r.qty_packing_out))}</td>`;
     if(k==="edit"){
-      const bcRo=n(r.qty_packing_out)!==0, poRo=!(n(r.qty_trf)===0&&r.id_pl===null);
+      const bcRo=!bisa, poRo=!bisa;
       return `${tr}
         <td class="mono">${esc(r.id_so_det)}<input type="hidden" name="id[${id}]" value="${id}"></td>
         <td>${esc(r.buyer)}</td>
         <td><input type="date" class="mm-in w-tgl" name="tgl_shipment[${id}]" value="${esc(r.tgl_shipment)}"></td>
         <td>${esc(r.ws)}</td><td>${esc(r.styleno)}</td>
-        <td><input type="text" class="mm-in w-bc" name="barcode[${id}]" value="${esc(r.barcode)}"${bcRo?' readonly title="Sudah ada Packing Out"':''}></td>
+        <td><input type="text" class="mm-in w-bc" name="barcode[${id}]" value="${esc(r.barcode)}"${bcRo?` readonly title="${kunciTitle}"`:''}></td>
         <td><input type="text" class="mm-in w-q" name="qty_po[${id}]" value="${esc(r.qty_po)}" inputmode="numeric"></td>
-        <td><input type="text" class="mm-in w-po" name="po[${id}]" value="${esc(r.po)}"${poRo?' readonly title="Sudah ada Transfer Garment / Packing List"':''}></td>
+        <td><input type="text" class="mm-in w-po" name="po[${id}]" value="${esc(r.po)}"${poRo?` readonly title="${kunciTitle}"`:''}></td>
         <td>${esc(r.reff_no)}</td><td>${esc(r.dest)}</td><td>${esc(r.desc)}</td><td>${esc(r.color)}</td><td>${esc(r.size)}</td>
-        <td class="q">${fmt(n(r.qty_trf))}</td><td class="q">${fmt(n(r.qty_packing_out))}</td>
+        ${qtyCols}
         <td>${esc(r.created_by)}</td><td>${esc(r.created_at)}</td></tr>`;
     }
-    const bisa=n(r.qty_packing_line)===0&&n(r.qty_trf)===0&&n(r.qty_packing_in)===0
-             &&n(r.qty_switching_in)===0&&n(r.qty_switching_out)===0
-             &&n(r.qty_packing_list)===0&&n(r.qty_packing_out)===0;
     const cb=bisa?`<input type="checkbox" class="mm-cb" name="cek_data[${id}]" value="${id}" onchange="mmCnt()">`
-                 :'<i class="fas fa-lock mm-lock" title="Sudah ada Packing Line / Transfer Garment / Packing In / Switching / Packing List / Packing Out"></i>';
+                 :`<i class="fas fa-lock mm-lock" title="${kunciTitle}"></i>`;
     return `${tr}
       <td class="c">${cb}</td>
       <td>${esc(r.buyer)}</td><td>${esc(r.tgl_shipment_fix)}</td><td>${esc(r.ws)}</td><td>${esc(r.styleno)}</td><td class="mono">${esc(r.barcode)}</td>
       <td class="q">${fmt(n(r.qty_po))}</td><td>${esc(r.po)}</td><td>${esc(r.reff_no)}</td><td>${esc(r.dest)}</td><td>${esc(r.desc)}</td>
-      <td>${esc(r.color)}</td><td>${esc(r.size)}</td><td class="q">${fmt(n(r.qty_trf))}</td><td>${esc(r.created_by)}</td><td>${esc(r.created_at)}</td></tr>`;
+      <td>${esc(r.color)}</td><td>${esc(r.size)}</td>
+      ${qtyCols}
+      <td>${esc(r.created_by)}</td><td>${esc(r.created_at)}</td></tr>`;
   }).join("");
   mmCnt();
 }
