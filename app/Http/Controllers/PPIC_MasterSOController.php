@@ -1026,12 +1026,15 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
                 $qty_po                         = $qty_poArray[$key];
                 $po                             = $poArray[$key]; {
 
-                    // Barcode & No. PO dikunci bila sudah ada transaksi: pakai nilai lama dari DB.
-                    if ($this->ppicMasterSoTerpakai($txtid)) {
+                    // No. PO dikunci bila sudah ada transaksi; Barcode hanya dikunci bila sudah ada Packing Out.
+                    // Nilai yang dikunci memakai nilai lama dari DB.
+                    $kunciPo = $this->ppicMasterSoTerpakai($txtid);
+                    $kunciBarcode = $this->ppicMasterSoSudahPackingOut($txtid);
+                    if ($kunciPo || $kunciBarcode) {
                         $lama = DB::selectOne("select barcode, po from ppic_master_so where id = ?", [$txtid]);
                         if ($lama) {
-                            $txtbarcode = $lama->barcode;
-                            $po         = $lama->po;
+                            if ($kunciBarcode) $txtbarcode = $lama->barcode;
+                            if ($kunciPo)      $po         = $lama->po;
                         }
                     }
 
@@ -1122,6 +1125,21 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
             from ppic_master_so p where p.id = ?", [$id]);
 
         return !$row || $row->terpakai;
+    }
+
+    /**
+     * true bila id ppic_master_so sudah masuk Packing Out (atau tidak ditemukan).
+     */
+    private function ppicMasterSoSudahPackingOut($id)
+    {
+        $row = DB::selectOne("
+            select exists(
+                select 1 from packing_packing_out_scan o
+                where o.barcode = p.barcode and o.po = p.po and o.dest = p.dest
+            ) sudah
+            from ppic_master_so p where p.id = ?", [$id]);
+
+        return !$row || $row->sudah;
     }
 
     public function hapus_multiple_ppic_master_so(Request $request)
