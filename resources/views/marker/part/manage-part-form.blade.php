@@ -24,7 +24,7 @@
         </div>
         <div class="card-body">
             <form action="#" method="post">
-                <div class="row">
+                <div class="row align-items-start">
                     <input type="hidden" class="form-control form-control-sm" name="id" id="id" value="{{ $part->id }}" readonly>
                     <div class="col-md-3">
                         <div class="mb-3">
@@ -62,10 +62,26 @@
                             <input type="text" class="form-control form-control-sm" name="panel" id="panel" value="{{ $part->panel }}" readonly>
                         </div>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-3">
+                        <div class="mb-3">
+                            <label><small><b>Panel Status</b></small></label>
+                            <input type="text" class="form-control form-control-sm" name="panel_status" id="panel_status" value="{{ strtoupper($part->panel_status) }}" readonly>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
                         <div class="mb-3">
                             <label><small><b>Parts</b></small></label>
-                            <input type="text" class="form-control form-control-sm" name="part_details" id="part_details" value="{{ $part->part_details }}" readonly>
+                            @php
+                                $partDetails = explode(", ", $part->part_details);
+                            @endphp
+                            <ul class="list-group">
+                                @if ($partDetails)
+                                    @for ($i = 0; $i < count($partDetails); $i++)
+                                        <li class="list-group-item">{{ $partDetails[$i] }}</li>
+                                    @endfor
+                                @endif
+                            </ul>
+                            {{-- <input type="text" class="form-control form-control-sm" name="part_details" id="part_details" value="{{ $part->part_details }}" readonly> --}}
                         </div>
                     </div>
                 </div>

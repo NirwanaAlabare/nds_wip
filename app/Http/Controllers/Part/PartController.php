@@ -113,7 +113,7 @@ class PartController extends Controller
         $partDetail = PartDetail::all();
         $masterParts = MasterPart::all();
         $masterTujuan = MasterTujuan::all();
-        $masterSecondary = MasterSecondary::all();
+        $masterSecondary = MasterSecondary::whereRaw("(cancel IS NULL OR cancel != 'Y')")->get();
 
         return view('marker.part.create-part', ['orders' => $orders, 'masterParts' => $masterParts, 'masterTujuan' => $masterTujuan, 'masterSecondary' => $masterSecondary, 'page' => 'dashboard-marker',  "subPageGroup" => "proses-marker", "subPage" => "part"]);
     }
@@ -241,14 +241,14 @@ class PartController extends Controller
     {
         if ($request->type) {
             if ($request->type == "non secondary") {
-                $masterSecondary = MasterSecondary::where("tujuan", "NON SECONDARY")->get();
+                $masterSecondary = MasterSecondary::where("tujuan", "NON SECONDARY")->whereRaw("(cancel IS NULL OR cancel != 'Y')")->get();
             } else if ($request->type == "secondary") {
-                $masterSecondary = MasterSecondary::whereIn("tujuan", ["SECONDARY DALAM", "SECONDARY LUAR"])->get();
+                $masterSecondary = MasterSecondary::whereIn("tujuan", ["SECONDARY DALAM", "SECONDARY LUAR"])->whereRaw("(cancel IS NULL OR cancel != 'Y')")->get();
             } else {
-                $masterSecondary = MasterSecondary::all();
+                $masterSecondary = MasterSecondary::whereRaw("(cancel IS NULL OR cancel != 'Y')")->get();
             }
         } else {
-            $masterSecondary = MasterSecondary::all();
+            $masterSecondary = MasterSecondary::whereRaw("(cancel IS NULL OR cancel != 'Y')")->get();
         }
 
         $masterSecondaryOptions = '';
@@ -831,6 +831,7 @@ class PartController extends Controller
                 part.style,
                 GROUP_CONCAT(DISTINCT master_sb_ws.color) color,
                 part.panel,
+                part.panel_status,
                 GROUP_CONCAT(DISTINCT CONCAT(master_part.nama_part, ' - ', master_part.bag) ORDER BY master_part.nama_part SEPARATOR ', ') part_details
             ")->
             leftJoin("part_detail", "part_detail.part_id", "=", "part.id")->
@@ -929,7 +930,7 @@ class PartController extends Controller
         // where part_id = '$id'");
 
         $data_part = MasterPart::all();
-        $data_secondary = MasterSecondary::all();
+        $data_secondary = MasterSecondary::whereRaw("(cancel IS NULL OR cancel != 'Y')")->get();
         $data_tujuan = DB::select("select tujuan isi, tujuan tampil from master_tujuan");
 
         $complementPanels = Part::select("part.id", "part.panel")->where("part.act_costing_id", $part->act_costing_id)->where("part.panel", "!=", $part->panel)->get();
@@ -1259,9 +1260,10 @@ class PartController extends Controller
                 left join signalbit_erp.bom_jo_item on bom_jo_item.id = part_detail_item.bom_jo_item_id
                 left join signalbit_erp.masteritem on masteritem.id_item = bom_jo_item.id_item
                 left join (
-                    select part_detail_id, COUNT(id) total
+                    select part_detail_id, COUNT(stocker_input.id) total
                     from stocker_input
-                    where part_detail_id = ?
+                    left join wip_out_det on wip_out_det.id_qr_stocker = stocker_input.id_qr_stocker
+                    where part_detail_id = ? and wip_out_det.id is not null
                     group by part_detail_id
                 ) stocker on stocker.part_detail_id = part_detail_item.part_detail_id
             WHERE
@@ -1285,12 +1287,16 @@ class PartController extends Controller
             );
         }
 
-        // Tidak bisa dihapus jika part detail sudah memiliki stocker
-        $stockerCount = Stocker::where("part_detail_id", $partDetailItem->part_detail_id)->count();
+        // Tidak bisa dihapus jika stocker part detail ini sudah ada yang WIP Out
+        // (sama dengan pengecekan total_stocker di getPartDetailItemList)
+        $stockerCount = Stocker::join("wip_out_det", "wip_out_det.id_qr_stocker", "=", "stocker_input.id_qr_stocker")
+            ->where("stocker_input.part_detail_id", $partDetailItem->part_detail_id)
+            ->distinct()
+            ->count("stocker_input.id");
         if ($stockerCount > 0) {
             return array(
                 'status' => 400,
-                'message' => 'Part Detail sudah memiliki '.$stockerCount.' Stocker, item tidak dapat dihapus.',
+                'message' => 'Part Detail sudah memiliki '.$stockerCount.' Stocker yang sudah WIP Out, item tidak dapat dihapus.',
                 'table' => 'datatable_part_detail_item',
                 'callback' => '',
             );
@@ -2036,7 +2042,7 @@ class PartController extends Controller
                 left join (
                     select
                         part_detail_id,
-                        GROUP_CONCAT(CONCAT(master_secondary.proses, ' - ', master_secondary.tujuan) SEPARATOR ' // ') as proses
+                        GROUP_CONCAT(CONCAT(master_secondary.proses, ' - ', master_secondary.tujuan) ORDER BY part_detail_secondary.urutan SEPARATOR ' // ') as proses
                     from
                         part_detail_secondary
                         left join master_secondary on master_secondary.id = part_detail_secondary.master_secondary_id
@@ -2099,7 +2105,7 @@ class PartController extends Controller
                 left join (
                     select
                         part_detail_id,
-                        GROUP_CONCAT(CONCAT(master_secondary.proses, ' - ', master_secondary.tujuan) SEPARATOR ' // ') as proses
+                        GROUP_CONCAT(CONCAT(master_secondary.proses, ' - ', master_secondary.tujuan) ORDER BY part_detail_secondary.urutan SEPARATOR ' // ') as proses
                     from
                         part_detail_secondary
                         left join master_secondary on master_secondary.id = part_detail_secondary.master_secondary_id

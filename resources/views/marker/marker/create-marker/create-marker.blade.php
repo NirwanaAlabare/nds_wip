@@ -79,11 +79,11 @@
                     <div class="col-12 col-md-6">
                         <div class="d-flex flex-column gap-2">
                             <input type="hidden" class="form-control" id="ws" name="ws" readonly>
-                            <div class="mb-1">
+                            <div class="mb-1 w-100">
                                 <label class="form-label small">Buyer</label>
                                 <input type="text" class="form-control form-control-sm" id="buyer" name="buyer" readonly>
                             </div>
-                            <div class="mb-1">
+                            <div class="mb-1 w-100">
                                 <label class="form-label small">Style</label>
                                 <input type="text" class="form-control form-control-sm" id="style" name="style" readonly>
                             </div>

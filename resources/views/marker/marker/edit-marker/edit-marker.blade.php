@@ -75,11 +75,11 @@
                     <div class="col-12 col-md-6">
                         <div class="d-flex flex-column">
                             <input type="hidden" class="form-control form-control-sm" id="ws" name="ws" value="{{ $marker->act_costing_ws }}" readonly>
-                            <div class="mb-1">
+                            <div class="mb-1 w-100">
                                 <label class="form-label small">Buyer</label>
                                 <input type="text" class="form-control form-control-sm" id="buyer" name="buyer" value="{{ $marker->buyer }}" readonly>
                             </div>
-                            <div class="mb-1">
+                            <div class="mb-1 w-100">
                                 <label class="form-label small">Style</label>
                                 <input type="text" class="form-control form-control-sm" id="style" name="style" value="{{ $marker->style }}" readonly>
                             </div>

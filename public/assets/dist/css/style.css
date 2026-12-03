@@ -281,12 +281,21 @@ body {
     background-color: var(--page-bg) !important;
 }
 
-/* Form: field dalam satu baris rata bawah, supaya input/tombol sejajar walau label beda tinggi.
-   Class align-items-* Bootstrap (pakai !important) tetap bisa menimpa per elemen.
-   Baris berisi card dikecualikan agar card .h-100 tetap sama tinggi (stretch). */
+/* Form: field dalam satu baris rata atas, supaya label sejajar walau tinggi isinya berbeda
+   (multi-select, list, textarea). Class align-items-* Bootstrap (pakai !important) tetap bisa
+   menimpa per elemen, mis. align-items-end untuk baris yang butuh tombol rata bawah.
+   Baris berisi card dikecualikan agar card .h-100 tetap sama tinggi (stretch).
+   .flex-column dikecualikan: di situ align-items mengatur lebar, flex-start membuat isinya
+   menyusut selebar konten (input jadi tidak penuh). */
 form .row:not(:has(> * > .card)),
-form .d-flex {
-    align-items: flex-end;
+form .d-flex:not(.flex-column) {
+    align-items: flex-start;
+}
+
+/* .form-group (AdminLTE/BS4) punya margin-bottom 1rem. Kalau sudah dibungkus elemen ber-class mb-*,
+   jaraknya diatur pembungkus, jadi margin form-group dinolkan agar jarak antar field seragam. */
+[class*="mb-"] > .form-group:last-child {
+    margin-bottom: 0;
 }
 
 th {
