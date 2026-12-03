@@ -13,7 +13,7 @@
             --green:#16a34a; --green-lt:#e8f7ee;
             --amber:#d97706; --amber-lt:#fff4e0;
             --violet:#7c3aed; --violet-lt:#f2ecff;
-            background:var(--bg);font-family:"Plus Jakarta Sans",Arial,sans-serif;color:var(--ink);font-size:14px;
+            font-family:"Plus Jakarta Sans",Arial,sans-serif;color:var(--ink);font-size:14px;
         }
         #dpp *{box-sizing:border-box}
         #dpp .wrap{padding:4px 20px 40px}
