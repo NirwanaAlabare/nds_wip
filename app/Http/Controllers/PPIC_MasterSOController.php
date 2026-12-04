@@ -1026,12 +1026,15 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
                 $qty_po                         = $qty_poArray[$key];
                 $po                             = $poArray[$key]; {
 
-                    // Barcode & No. PO dikunci bila sudah ada transaksi: pakai nilai lama dari DB.
-                    if ($this->ppicMasterSoTerpakai($txtid)) {
+                    // No. PO dikunci bila sudah ada transaksi; Barcode hanya dikunci bila sudah ada Packing Out.
+                    // Nilai yang dikunci memakai nilai lama dari DB.
+                    $kunciPo = $this->ppicMasterSoTerpakai($txtid);
+                    $kunciBarcode = $this->ppicMasterSoSudahPackingOut($txtid);
+                    if ($kunciPo || $kunciBarcode) {
                         $lama = DB::selectOne("select barcode, po from ppic_master_so where id = ?", [$txtid]);
                         if ($lama) {
-                            $txtbarcode = $lama->barcode;
-                            $po         = $lama->po;
+                            if ($kunciBarcode) $txtbarcode = $lama->barcode;
+                            if ($kunciPo)      $po         = $lama->po;
                         }
                     }
 
@@ -1040,17 +1043,17 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
                     // Kolom riwayat ditulis lebih dulu karena MySQL menilai SET dari kiri ke kanan (masih nilai lama).
                     $berubah = "NOT (tgl_shipment <=> ?) OR NOT (qty_po <=> ?) OR NOT (barcode <=> ?) OR NOT (po <=> ?)";
                     $update =  DB::update("
-            update ppic_master_so
-            set
-            old_tgl_shipment = IF(NOT (tgl_shipment <=> ?), tgl_shipment, old_tgl_shipment),
-            old_qty_po = IF(NOT (qty_po <=> ?), qty_po, old_qty_po),
-            user_update = IF($berubah, ?, user_update),
-            tgl_update = IF($berubah, ?, tgl_update),
-            barcode = ?,
-            tgl_shipment = ?,
-            qty_po = ?,
-            po = ?
-            where id = ?", [
+                            update ppic_master_so
+                            set
+                            old_tgl_shipment = IF(NOT (tgl_shipment <=> ?), tgl_shipment, old_tgl_shipment),
+                            old_qty_po = IF(NOT (qty_po <=> ?), qty_po, old_qty_po),
+                            user_update = IF($berubah, ?, user_update),
+                            tgl_update = IF($berubah, ?, tgl_update),
+                            barcode = ?,
+                            tgl_shipment = ?,
+                            qty_po = ?,
+                            po = ?
+                            where id = ?", [
                         $txttgl_shipment,
                         $qty_po,
                         $txttgl_shipment, $qty_po, $txtbarcode, $po, $user,
@@ -1061,31 +1064,25 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
                         $po,
                         $txtid,
                     ]);
+
+                    // Barcode belum terkunci (belum Packing Out): ikut sinkronkan barcode di
+                    // Trf Garment, Packing In & Packing List berdasarkan po_id (id_ppic_master_so) + id_so_det.
+                    if (!$kunciBarcode) {
+                        foreach (['packing_trf_garment', 'packing_packing_in', 'packing_master_packing_list'] as $tabel) {
+                            DB::update("
+                                update $tabel a
+                                inner join ppic_master_so p on a.id_ppic_master_so = p.id and a.id_so_det = p.id_so_det
+                                set a.barcode = p.barcode
+                                where p.id = ?
+                                and not (a.barcode <=> p.barcode)", [$txtid]
+                            );
+                        }
+                    }
                 }
             }
 
             // "callback" => "getdetail(`$no_form_modal`,`$txtket_modal`)"
         }
-
-        $po = array_shift($poArray);
-        // dd($po);
-        $update_packing_trf =  DB::update("
-        update packing_trf_garment a
-        INNER JOIN ppic_master_so p ON a.id_ppic_master_so = p.id
-        SET a.barcode = p.barcode
-        where a.po = '$po'");
-
-        $update_packing_in =  DB::update("
-        update packing_packing_in a
-        INNER JOIN ppic_master_so p ON a.id_ppic_master_so = p.id
-        SET a.barcode = p.barcode
-        where a.po = '$po'");
-
-        $update_packing_list =  DB::update("
-        update packing_master_packing_list a
-        INNER JOIN ppic_master_so p ON a.id_ppic_master_so = p.id
-        SET a.barcode = p.barcode
-        where a.po = '$po'");
 
         return array(
             'status' => 201,
@@ -1122,6 +1119,21 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
             from ppic_master_so p where p.id = ?", [$id]);
 
         return !$row || $row->terpakai;
+    }
+
+    /**
+     * true bila id ppic_master_so sudah masuk Packing Out (atau tidak ditemukan).
+     */
+    private function ppicMasterSoSudahPackingOut($id)
+    {
+        $row = DB::selectOne("
+            select exists(
+                select 1 from packing_packing_out_scan o
+                where o.barcode = p.barcode and o.po = p.po and o.dest = p.dest
+            ) sudah
+            from ppic_master_so p where p.id = ?", [$id]);
+
+        return !$row || $row->sudah;
     }
 
     public function hapus_multiple_ppic_master_so(Request $request)

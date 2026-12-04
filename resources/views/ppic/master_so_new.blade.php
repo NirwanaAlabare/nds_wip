@@ -1378,13 +1378,13 @@ function mmRender(k){
     const qtyCols=`<td class="q">${fmt(n(r.qty_packing_line))}</td><td class="q">${fmt(n(r.qty_trf))}</td><td class="q">${fmt(n(r.qty_packing_in))}</td>
       <td class="q">${fmt(n(r.qty_switching_out))}</td><td class="q">${fmt(n(r.qty_switching_in))}</td><td class="q">${fmt(n(r.qty_packing_list))}</td><td class="q">${fmt(n(r.qty_packing_out))}</td>`;
     if(k==="edit"){
-      const bcRo=!bisa, poRo=!bisa;
+      const bcRo=n(r.qty_packing_out)>0, poRo=!bisa;
       return `${tr}
         <td class="mono">${esc(r.id_so_det)}<input type="hidden" name="id[${id}]" value="${id}"></td>
         <td>${esc(r.buyer)}</td>
         <td><input type="date" class="mm-in w-tgl" name="tgl_shipment[${id}]" value="${esc(r.tgl_shipment)}"></td>
         <td>${esc(r.ws)}</td><td>${esc(r.styleno)}</td>
-        <td><input type="text" class="mm-in w-bc" name="barcode[${id}]" value="${esc(r.barcode)}"${bcRo?` readonly title="${kunciTitle}"`:''}></td>
+        <td><input type="text" class="mm-in w-bc" name="barcode[${id}]" value="${esc(r.barcode)}"${bcRo?` readonly title="Sudah ada Packing Out"`:''}></td>
         <td><input type="text" class="mm-in w-q" name="qty_po[${id}]" value="${esc(r.qty_po)}" inputmode="numeric"></td>
         <td><input type="text" class="mm-in w-po" name="po[${id}]" value="${esc(r.po)}"${poRo?` readonly title="${kunciTitle}"`:''}></td>
         <td>${esc(r.reff_no)}</td><td>${esc(r.dest)}</td><td>${esc(r.desc)}</td><td>${esc(r.color)}</td><td>${esc(r.size)}</td>
