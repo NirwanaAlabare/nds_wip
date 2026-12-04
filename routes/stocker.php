@@ -131,6 +131,13 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/preview-import-stocker-manual', 'previewImportStockerManual')->name('preview-import-stocker-manual');
         Route::post('/import-stocker-manual', 'importStockerManual')->name('import-stocker-manual');
+
+        // Inject Stocker Range (inject_stocker_range)
+        Route::get('/inject-stocker-range-list', 'injectStockerRangeList')->name('inject-stocker-range-list');
+        Route::get('/inject-stocker-range-parts', 'injectStockerRangeParts')->name('inject-stocker-range-parts');
+        Route::get('/inject-stocker-range-part-data', 'injectStockerRangePartData')->name('inject-stocker-range-part-data');
+        Route::post('/inject-stocker-range', 'storeInjectStockerRange')->name('store-inject-stocker-range');
+        Route::delete('/inject-stocker-range/{id?}', 'destroyInjectStockerRange')->name('destroy-inject-stocker-range');
         Route::get('/check-undo-import-stocker-manual', 'checkUndoImportStockerManual')->name('check-undo-import-stocker-manual');
         Route::delete('/undo-import-stocker-manual', 'undoImportStockerManual')->name('undo-import-stocker-manual');
 
