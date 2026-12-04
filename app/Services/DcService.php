@@ -3514,38 +3514,32 @@ class DcService
                 ) dc
                 group by
                     ws, color, size, panel, COALESCE(nama_part, '')
-                having
-                    (
-                        current_saldo_awal_adjustment != 0 OR
-                        qty_in != 0 OR
-                        kirim_secondary_dalam != 0 OR
-                        terima_repaired_secondary_dalam != 0 OR
-                        terima_good_secondary_dalam != 0 OR
-                        kirim_secondary_luar != 0 OR
-                        terima_repaired_secondary_luar != 0 OR
-                        terima_good_secondary_luar != 0 OR
-                        loading_qty != 0 OR
-                        kirim_secondary_dalam_before != 0 OR
-                        terima_repaired_secondary_dalam_before != 0 OR
-                        terima_good_secondary_dalam_before != 0 OR
-                        kirim_secondary_luar_before != 0 OR
-                        terima_repaired_secondary_luar_before != 0 OR
-                        terima_good_secondary_luar_before != 0 OR
-                        terima_repaired_secondary_luar_before_new != 0 OR
-                        terima_good_secondary_luar_before_new != 0 OR
-                        current_saldo_akhir_adjustment != 0 OR
-                        adjustment != 0 OR
-                        switching_in != 0 OR
-                        switching_out != 0 OR
-                        qty_adjustment_secondary_dalam_before != 0 OR
-                        qty_adjustment_secondary_dalam != 0 OR
-                        qty_adjustment_secondary_luar_before != 0 OR
-                        qty_adjustment_secondary_luar != 0 OR
-                        qty_adjustment_transit_terima_secondary_luar_before != 0 OR
-                        qty_adjustment_transit_terima_secondary_luar != 0 OR
-                        qty_transit_terima_secondary_luar_before != 0 OR
-                        qty_transit_terima_secondary_luar != 0
-                    )
+                having (
+                    current_saldo_awal_adjustment != 0 OR
+                    qty_in != 0 OR
+                    kirim_secondary_dalam != 0 OR
+                    terima_repaired_secondary_dalam != 0 OR
+                    terima_good_secondary_dalam != 0 OR
+                    kirim_secondary_luar != 0 OR
+                    terima_repaired_secondary_luar != 0 OR
+                    terima_good_secondary_luar != 0 OR
+                    loading_qty != 0 OR
+                    adjustment != 0 OR
+                    switching_in != 0 OR
+                    switching_out != 0 OR
+                    qty_adjustment_secondary_dalam != 0 OR
+                    qty_adjustment_secondary_luar != 0 OR
+                    qty_adjustment_transit_terima_secondary_luar != 0 OR
+                    qty_transit_terima_secondary_luar != 0 OR
+                    -- saldo_awal_secondary_dalam / saldo_akhir_secondary_dalam
+                    (CASE WHEN '".$dateFrom."' < '2026-06-01' THEN 0 ELSE ( kirim_secondary_dalam_before - terima_repaired_secondary_dalam_before - terima_good_secondary_dalam_before + qty_adjustment_secondary_dalam_before) END) != 0 OR
+                    -- saldo_awal_secondary_luar (format lama, hanya tampil di export bila dateTo < 2026-07-01)
+                    (CASE WHEN '".$dateFrom."' < '2026-06-01' OR '".$dateTo."' >= '2026-07-01' THEN 0 ELSE ( kirim_secondary_luar_before - terima_repaired_secondary_luar_before - terima_good_secondary_luar_before + qty_adjustment_secondary_luar_before) END) != 0 OR
+                    -- new_saldo_awal_secondary_luar (format baru, tampil bila dateTo >= 2026-07-01)
+                    (CASE WHEN '".$dateFrom."' < '2026-06-01' OR '".$dateTo."' < '2026-07-01' THEN 0 ELSE ( kirim_secondary_luar_before - qty_transit_terima_secondary_luar_before + qty_adjustment_secondary_luar_before - terima_repaired_secondary_luar_before - terima_good_secondary_luar_before) END) != 0 OR
+                    -- transit_saldo_awal_secondary_luar (format baru)
+                    (CASE WHEN '".$dateFrom."' <= '2026-07-01' OR '".$dateTo."' < '2026-07-01' THEN 0 ELSE ( qty_transit_terima_secondary_luar_before - terima_repaired_secondary_luar_before_new - terima_good_secondary_luar_before_new + qty_adjustment_transit_terima_secondary_luar_before) END) != 0
+                )
             ),
 
             form_list as (
@@ -3709,9 +3703,9 @@ class DcService
                         )
                 END
                 ) new_saldo_awal_secondary_luar,
-                kirim_secondary_luar AS new_terima_dc,
-                qty_transit_terima_secondary_luar AS new_kirim_dc,
-                qty_adjustment_secondary_luar AS new_qty_adjustment_secondary_luar,
+                SUM(kirim_secondary_luar) AS new_terima_dc,
+                SUM(qty_transit_terima_secondary_luar) AS new_kirim_dc,
+                SUM(qty_adjustment_secondary_luar) AS new_qty_adjustment_secondary_luar,
                 (
                         (
                                 CASE
@@ -3741,10 +3735,10 @@ class DcService
                         )
                 END
                 ) transit_saldo_awal_secondary_luar,
-                qty_transit_terima_secondary_luar AS transit_terima_secondary_luar,
-                terima_repaired_secondary_luar AS transit_kirim_rep_secondary_luar,
-                terima_good_secondary_luar AS transit_kirim_good_secondary_luar,
-                qty_adjustment_transit_terima_secondary_luar AS transit_qty_adjustment_transit_terima_secondary_luar,
+                SUM(qty_transit_terima_secondary_luar) AS transit_terima_secondary_luar,
+                SUM(terima_repaired_secondary_luar) AS transit_kirim_rep_secondary_luar,
+                SUM(terima_good_secondary_luar) AS transit_kirim_good_secondary_luar,
+                SUM(qty_adjustment_transit_terima_secondary_luar) AS transit_qty_adjustment_transit_terima_secondary_luar,
                 (
                         (
                                 CASE
