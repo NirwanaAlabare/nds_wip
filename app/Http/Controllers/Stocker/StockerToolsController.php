@@ -25,6 +25,7 @@ use App\Models\Stocker\StockerSeparate;
 use App\Models\Stocker\StockerSeparateDetail;
 use App\Models\Stocker\YearSequence;
 use App\Services\StockerService;
+use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -1401,7 +1402,7 @@ class StockerToolsController extends Controller
         ]);
     }
 
-    public function storeModifyPartSplit(Request $request) 
+    public function storeModifyPartSplit(Request $request)
     {
         $validatedRequest = $request->validate([
             "part_id" => "required",
@@ -1464,6 +1465,7 @@ class StockerToolsController extends Controller
 
         if ($createPartSplit) {
             // Reorder stocker numbering
+            $stockerService = new StockerService();
             $stockerService->reorderStockerNumbering($part->id);
 
             return response()->json([
@@ -1475,6 +1477,227 @@ class StockerToolsController extends Controller
         return response()->json([
             'status' => 400,
             'message' => 'Terjadi kesalahan saat menyimpan data part split'
+        ]);
+    }
+
+    /**
+     * Inject Stocker Range : daftar data inject_stocker_range.
+     * Data ini ikut dihitung sebagai range sebelumnya saat generate stocker (lihat StockerController).
+     */
+    public function injectStockerRangeList(Request $request)
+    {
+        $query = DB::table("inject_stocker_range")->selectRaw("
+                inject_stocker_range.id,
+                inject_stocker_range.act_costing_ws,
+                inject_stocker_range.style,
+                inject_stocker_range.color,
+                inject_stocker_range.panel,
+                inject_stocker_range.size,
+                inject_stocker_range.ratio,
+                inject_stocker_range.shade,
+                inject_stocker_range.group_stocker,
+                inject_stocker_range.qty_ply,
+                inject_stocker_range.range_awal,
+                inject_stocker_range.range_akhir,
+                inject_stocker_range.no_form,
+                inject_stocker_range.no_cut,
+                inject_stocker_range.created_at,
+                users.username created_by_username
+            ")->
+            leftJoin("users", "users.id", "=", "inject_stocker_range.created_by");
+
+        return DataTables::of($query)->
+            filterColumn('created_by_username', function ($query, $keyword) {
+                $query->whereRaw("users.username LIKE ?", ["%".$keyword."%"]);
+            })->
+            order(function ($query) {
+                $query->orderBy("inject_stocker_range.id", "desc");
+            })->
+            toJson();
+    }
+
+    /**
+     * Inject Stocker Range : pilihan part (WS / Color / Panel) untuk select2.
+     */
+    public function injectStockerRangeParts(Request $request)
+    {
+        $search = trim($request->search ?? "");
+
+        $parts = Part::selectRaw("
+                part.id,
+                part.kode,
+                part.act_costing_ws,
+                part.style,
+                part.color,
+                part.panel
+            ")->
+            when($search, function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where("part.kode", "like", "%".$search."%")->
+                        orWhere("part.act_costing_ws", "like", "%".$search."%")->
+                        orWhere("part.style", "like", "%".$search."%")->
+                        orWhere("part.color", "like", "%".$search."%")->
+                        orWhere("part.panel", "like", "%".$search."%");
+                });
+            })->
+            orderBy("part.id", "desc")->
+            limit(50)->
+            get();
+
+        return response()->json([
+            "results" => $parts->map(function ($part) {
+                return [
+                    "id" => $part->id,
+                    "text" => $part->kode." | ".$part->act_costing_ws." | ".$part->style." | ".$part->color." | ".$part->panel,
+                ];
+            })->values(),
+        ]);
+    }
+
+    /**
+     * Inject Stocker Range : pilihan size (dari order WS + color part) & form (opsional, dari part form).
+     */
+    public function injectStockerRangePartData(Request $request)
+    {
+        $part = Part::find($request->part_id);
+        if (!$part) {
+            return response()->json(["sizes" => [], "forms" => []]);
+        }
+
+        $sizes = DB::table("master_sb_ws")->selectRaw("
+                master_sb_ws.id_so_det so_det_id,
+                master_sb_ws.size,
+                (CASE WHEN master_sb_ws.dest IS NOT NULL AND master_sb_ws.dest != '-' THEN CONCAT(master_sb_ws.size, ' - ', master_sb_ws.dest) ELSE master_sb_ws.size END) size_dest
+            ")->
+            leftJoin("master_size_new", "master_size_new.size", "=", "master_sb_ws.size")->
+            where("master_sb_ws.id_act_cost", $part->act_costing_id)->
+            where("master_sb_ws.color", $part->color)->
+            groupBy("master_sb_ws.id_so_det")->
+            orderBy("master_size_new.urutan")->
+            get();
+
+        $forms = FormCutInput::selectRaw("
+                form_cut_input.id,
+                form_cut_input.no_form,
+                form_cut_input.no_cut,
+                form_cut_input.waktu_selesai
+            ")->
+            join("part_form", "part_form.form_id", "=", "form_cut_input.id")->
+            where("part_form.part_id", $part->id)->
+            groupBy("form_cut_input.id")->
+            orderBy("form_cut_input.no_cut", "asc")->
+            get();
+
+        return response()->json([
+            "sizes" => $sizes,
+            "forms" => $forms,
+        ]);
+    }
+
+    /**
+     * Inject Stocker Range : simpan ke inject_stocker_range.
+     * Tanpa form : no_cut 0 & waktu_selesai paling awal, jadi range ini dihitung sebelum semua form part.
+     * Dengan form : no_cut & waktu_selesai mengikuti form, dihitung mulai form tersebut.
+     */
+    public function storeInjectStockerRange(Request $request)
+    {
+        $validatedRequest = $request->validate([
+            "part_id" => "required",
+            "so_det_id" => "required",
+            "ratio" => "required|integer|min:1",
+            "shade" => "nullable",
+            "group_stocker" => "required|integer|min:1",
+            "qty_ply" => "required|integer|min:1",
+            "range_awal" => "required|integer|min:1",
+            "range_akhir" => "required|integer|gte:range_awal",
+            "form_cut_id" => "nullable",
+        ], [
+            "range_akhir.gte" => "Range akhir tidak boleh lebih kecil dari range awal.",
+        ]);
+
+        $part = Part::find($validatedRequest["part_id"]);
+        if (!$part) {
+            return response()->json(["status" => 400, "message" => "Part tidak ditemukan."]);
+        }
+
+        $size = DB::table("master_sb_ws")->
+            where("id_so_det", $validatedRequest["so_det_id"])->
+            where("id_act_cost", $part->act_costing_id)->
+            where("color", $part->color)->
+            first();
+        if (!$size) {
+            return response()->json(["status" => 400, "message" => "Size tidak sesuai dengan WS / Color part."]);
+        }
+
+        $form = null;
+        if ($validatedRequest["form_cut_id"] ?? null) {
+            $form = FormCutInput::join("part_form", "part_form.form_id", "=", "form_cut_input.id")->
+                where("part_form.part_id", $part->id)->
+                where("form_cut_input.id", $validatedRequest["form_cut_id"])->
+                select("form_cut_input.*")->
+                first();
+
+            if (!$form) {
+                return response()->json(["status" => 400, "message" => "Form tidak terhubung dengan part."]);
+            }
+
+            if (!$form->waktu_selesai) {
+                return response()->json(["status" => 400, "message" => "Form ".$form->no_form." belum selesai (waktu selesai kosong)."]);
+            }
+        }
+
+        $now = Carbon::now();
+
+        DB::table("inject_stocker_range")->insert([
+            "waktu_selesai" => $form ? $form->waktu_selesai : "2000-01-01 00:00:00",
+            "act_costing_id" => $part->act_costing_id,
+            "act_costing_ws" => $part->act_costing_ws,
+            "style" => $part->style,
+            "color" => $part->color,
+            "panel" => $part->panel,
+            "part_id" => $part->id,
+            "so_det_id" => $size->id_so_det,
+            "size" => $size->size,
+            "ratio" => $validatedRequest["ratio"],
+            "no_form" => $form ? $form->no_form : null,
+            "no_cut" => $form ? $form->no_cut : 0,
+            "stocker_id" => null,
+            "shade" => $validatedRequest["shade"] ?? null,
+            "group_stocker" => $validatedRequest["group_stocker"],
+            "qty_ply" => $validatedRequest["qty_ply"],
+            "range_awal" => $validatedRequest["range_awal"],
+            "range_akhir" => $validatedRequest["range_akhir"],
+            "created_by" => Auth::user()->id,
+            "created_at" => $now,
+            "updated_at" => $now,
+        ]);
+
+        return response()->json([
+            "status" => 200,
+            "message" => "Inject stocker range ".$part->act_costing_ws." ".$part->color." ".$part->panel." size ".$size->size." (".$validatedRequest["range_awal"]." - ".$validatedRequest["range_akhir"].") berhasil disimpan.",
+        ]);
+    }
+
+    /**
+     * Inject Stocker Range : hapus data inject_stocker_range.
+     */
+    public function destroyInjectStockerRange($id)
+    {
+        $inject = DB::table("inject_stocker_range")->where("id", $id)->first();
+        if (!$inject) {
+            return response()->json(["status" => 400, "message" => "Data inject tidak ditemukan."]);
+        }
+
+        DB::table("inject_stocker_range")->where("id", $id)->delete();
+
+        Log::info("Hapus Inject Stocker Range", [
+            "user" => Auth::user() ? Auth::user()->username : null,
+            "data" => (array) $inject,
+        ]);
+
+        return response()->json([
+            "status" => 200,
+            "message" => "Inject stocker range ".$inject->act_costing_ws." ".$inject->color." ".$inject->panel." size ".$inject->size." (".$inject->range_awal." - ".$inject->range_akhir.") berhasil dihapus.",
         ]);
     }
 }
