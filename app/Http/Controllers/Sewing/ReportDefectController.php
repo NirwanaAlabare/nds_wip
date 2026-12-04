@@ -10,6 +10,7 @@ use App\Models\SignalBit\DefectPacking;
 use App\Models\SignalBit\DefectType;
 use App\Models\SignalBit\DefectArea;
 use App\Exports\Sewing\ReportDefectExport;
+use App\Exports\Sewing\TopDefectFastExport;
 use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use DB;
@@ -917,6 +918,11 @@ class ReportDefectController extends Controller
                     DATE(output_rejects.updated_at),
                     COUNT(output_rejects.id) desc
             ";
+        }
+
+        // Hanya "Defect" yang dipilih -> pakai FastExcelWriter (avadim) supaya lebih cepat
+        if ($topDefectQuery && !$defectRateQuery && !$topRejectQuery) {
+            return (new TopDefectFastExport($topDefectQuery, $dateFrom, $dateTo, ($request->base_ws ? $request->base_ws : $ws), $style, $color, $sewingLine, $request->department))->download('report defect.xlsx');
         }
 
         if ($defectRateQuery || $topDefectQuery || $topRejectQuery) {
