@@ -5,6 +5,9 @@
         <div class="input-group">
             <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
             <input type="search" class="form-control tools-search-input" placeholder="Cari tools..." autocomplete="off">
+            @if (Route::has('all-tools'))
+                <a href="{{ route('all-tools') }}" class="btn btn-outline-primary text-nowrap" title="Cari di semua tools (semua modul)"><i class="fa-solid fa-toolbox"></i> Semua Tools</a>
+            @endif
         </div>
     </div>
 </div>
@@ -48,6 +51,31 @@
 
             flushHeader();
         });
+
+        // Dibuka dari All Tools (?tool=Judul Tool) : sorot card-nya lalu buka otomatis
+        const params = new URLSearchParams(window.location.search);
+        const toolTitle = (params.get('tool') || '').trim().toLowerCase();
+        if (toolTitle) {
+            const target = Array.from(grid.querySelectorAll('.home-item')).find(item => {
+                const title = item.querySelector('h5');
+                return title && title.textContent.trim().toLowerCase() === toolTitle;
+            });
+
+            // Hapus ?tool dari URL supaya refresh tidak membuka ulang
+            params.delete('tool');
+            window.history.replaceState(null, '', window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash);
+
+            if (target) {
+                const card = target.querySelector('.card') || target;
+                target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                card.style.transition = 'box-shadow .3s ease';
+                card.style.boxShadow = '0 0 0 3px var(--sb-color, #082149)';
+                setTimeout(() => { card.style.boxShadow = ''; }, 2500);
+
+                // Tunggu script halaman (fungsi onclick / modal) siap
+                window.addEventListener('load', () => setTimeout(() => target.click(), 300));
+            }
+        }
         });
     })();
 </script>
