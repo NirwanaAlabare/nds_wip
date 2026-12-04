@@ -2572,7 +2572,7 @@
                             }
                         }
 
-                        // await updateToNextProcessOne();
+                        await updateToNextProcessOne();
                         await updateToNextProcessTwo();
 
                         $.ajax({

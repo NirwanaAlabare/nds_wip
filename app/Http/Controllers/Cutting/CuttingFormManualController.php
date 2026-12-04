@@ -864,31 +864,42 @@ class CuttingFormManualController extends Controller
         }
 
         if ($totalQty > 0) {
-            if ($request->id_marker) {
-                $markerStore = Marker::where('kode', $request->id_marker)->first();
+            // Cek marker form dulu, sebelum marker dibuat / diubah (supaya tidak ada marker yatim)
+            $formCut = FormCutInput::where("id", $idForm)->first();
+            if ($formCut && ($formCut->marker_id || $formCut->id_marker) && (!$request->id_marker || $request->id_marker != $formCut->id_marker)) {
+                return array(
+                    "status" => 400,
+                    "message" => "Form sudah memiliki marker yang berbeda. Untuk mencegah form tertimpa, harap buat form baru.",
+                    "redirect" => route('create-manual-form-cut'),
+                    "additional" => [],
+                );
+            }
 
-                if ($markerStore) {
-                    $markerUpdate = Marker::where('kode', $request->id_marker)->
-                        update([
-                            'tgl_cutting' => $tglForm,
-                            'act_costing_id' => $validatedRequest['act_costing_id'],
-                            'act_costing_ws' => $validatedRequest['no_ws'],
-                            'buyer' => $validatedRequest['buyer'],
-                            'style' => $validatedRequest['style'],
-                            'cons_ws' => $validatedRequest['cons_ws_marker'] ? $validatedRequest['cons_ws_marker'] : '0',
-                            'unit_cons_ws' => $validatedRequest['unit_cons_ws_marker'] ? $validatedRequest['unit_cons_ws_marker'] : '0',
-                            'color' => $validatedRequest['color'],
-                            'panel_id' => $validatedRequest['panel_select'],
-                            'panel' => $validatedRequest['panel'],
-                            'gelar_qty' => $validatedRequest['gelar_qty'],
-                            'gelar_qty_balance' => $validatedRequest['gelar_qty'],
-                            'po_marker' => $request->po ? $request->po : '-',
-                            'urutan_marker' => $validatedRequest['urutan_marker'],
-                            'tipe_marker' => $validatedRequest['tipe_marker'],
-                            'notes' => $request->form_notes,
-                            'cancel' => 'N',
-                        ]);
-                }
+            // Marker yang sudah ada (id_marker = kode marker) diupdate, kalau belum ada dibuat baru
+            $markerStore = $request->id_marker ? Marker::where('kode', $request->id_marker)->first() : null;
+            $isMarkerUpdate = $markerStore ? true : false;
+
+            if ($markerStore) {
+                $markerUpdate = Marker::where('id', $markerStore->id)->
+                    update([
+                        'tgl_cutting' => $tglForm,
+                        'act_costing_id' => $validatedRequest['act_costing_id'],
+                        'act_costing_ws' => $validatedRequest['no_ws'],
+                        'buyer' => $validatedRequest['buyer'],
+                        'style' => $validatedRequest['style'],
+                        'cons_ws' => $validatedRequest['cons_ws_marker'] ? $validatedRequest['cons_ws_marker'] : '0',
+                        'unit_cons_ws' => $validatedRequest['unit_cons_ws_marker'] ? $validatedRequest['unit_cons_ws_marker'] : '0',
+                        'color' => $validatedRequest['color'],
+                        'panel_id' => $validatedRequest['panel_select'],
+                        'panel' => $validatedRequest['panel'],
+                        'gelar_qty' => $validatedRequest['gelar_qty'],
+                        'gelar_qty_balance' => $validatedRequest['gelar_qty'],
+                        'po_marker' => $request->po ? $request->po : '-',
+                        'urutan_marker' => $validatedRequest['urutan_marker'],
+                        'tipe_marker' => $validatedRequest['tipe_marker'],
+                        'notes' => $request->form_notes,
+                        'cancel' => 'N',
+                    ]);
             } else {
                 $markerStore = Marker::create([
                     'tgl_cutting' => $tglForm,
@@ -922,6 +933,23 @@ class CuttingFormManualController extends Controller
                 $markerDetailData = [];
 
                 for ($i = 0; $i < intval($request['total_size']); $i++) {
+                    // Marker diupdate : detail size yang sudah ada diupdate (id detail tetap, tidak dobel)
+                    if ($isMarkerUpdate) {
+                        $markerDetailExist = MarkerDetail::where("marker_id", $markerId)->where("so_det_id", $request["so_det_id"][$i])->first();
+
+                        if ($markerDetailExist) {
+                            MarkerDetail::where("id", $markerDetailExist->id)->update([
+                                "size" => $request["size"][$i],
+                                "ratio" => $request["ratio"][$i],
+                                "cut_qty" => $request["cut_qty"][$i],
+                                "cancel" => 'N',
+                                "updated_at" => $timestamp,
+                            ]);
+
+                            continue;
+                        }
+                    }
+
                     array_push($markerDetailData, [
                         "marker_id" => $markerId,
                         "so_det_id" => $request["so_det_id"][$i],
@@ -934,19 +962,8 @@ class CuttingFormManualController extends Controller
                     ]);
                 }
 
-                $markerDetailStore = MarkerDetail::insert($markerDetailData);
-            }
-
-            // check form marker
-            $formCut = FormCutInput::where("id", $idForm)->first();
-            if ($formCut->marker_id || $formCut->id_marker) {
-                if ($markerId != $formCut->marker_id && ($request->id_marker ? $request->id_marker != $formCut->id_marker : $markerCode != $formCut->id_marker)) {
-                    return array(
-                        "status" => 400,
-                        "message" => "Form sudah memiliki marker yang berbeda. Untuk mencegah form tertimpa, harap buat form baru.",
-                        "redirect" => route('create-manual-form-cut'),
-                        "additional" => [],
-                    );
+                if (count($markerDetailData) > 0) {
+                    $markerDetailStore = MarkerDetail::insert($markerDetailData);
                 }
             }
 
