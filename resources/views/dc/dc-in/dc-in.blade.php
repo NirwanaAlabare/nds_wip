@@ -9,6 +9,25 @@
     <!-- Select2 -->
     <link rel="stylesheet" href="{{ asset('plugins/select2/css/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css') }}">
+
+    <style>
+        /* Overlay loading di modal filter */
+        .filter-modal-loading {
+            position: absolute;
+            inset: 0;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, .75);
+            border-radius: inherit;
+        }
+
+        .filter-modal-loading.d-none {
+            display: none !important;
+        }
+    </style>
 @endsection
 
 @section('content')
@@ -148,7 +167,7 @@
             </ul>
             <br>
             <div class="table-responsive" id="list-dc">
-                <div class="d-flex justify-content-end gap-1">
+                <div class="d-flex justify-content-end align-items-start gap-1">
                     <button type="button" class="btn btn-primary btn-sm mb-3" data-bs-toggle="modal" data-bs-target="#filterDcModal"><i class="fa fa-filter"></i></button>
                     <button type="button" class="btn btn-success btn-sm mb-3" onclick="exportExcel('list')"><i class="fa fa-file-excel"></i> Excel</button>
                 </div>
@@ -197,7 +216,7 @@
             </div>
 
             <div class="table-responsive" id="detail-dc">
-                <div class="d-flex justify-content-end gap-1">
+                <div class="d-flex justify-content-end align-items-start gap-1">
                     <button type="button" class="btn btn-primary btn-sm mb-3" data-bs-toggle="modal" data-bs-target="#filterDetailDcModal"><i class="fa fa-filter"></i></button>
                     <button type="button" class="btn btn-success btn-sm mb-3" onclick="exportExcel('detail')"><i class="fa fa-file-excel"></i> Excel</button>
                 </div>
@@ -235,7 +254,11 @@
     <!-- Filter Modal -->
     <div class="modal fade" id="filterDcModal" tabindex="-1" aria-labelledby="filterDcModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-scrollable">
-            <div class="modal-content">
+            <div class="modal-content position-relative">
+                <div class="filter-modal-loading d-none">
+                    <div class="spinner-border text-sb" role="status"></div>
+                    <small class="fw-semibold mt-2">Memuat filter...</small>
+                </div>
                 <div class="modal-header bg-sb text-light">
                     <h1 class="modal-title fs-5" id="filterDcModalLabel"><i class="fa fa-filter"></i> Filter</h1>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -322,6 +345,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-danger me-auto" onclick="clearFilterModal('filterDcModal')"><i class="fa fa-eraser"></i> Bersihkan</button>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-sb" onclick="datatableReload()" data-bs-dismiss="modal">Simpan <i class="fa fa-check"></i></button>
                 </div>
@@ -332,7 +356,11 @@
     <!-- Filter Modal -->
     <div class="modal fade" id="filterDetailDcModal" tabindex="-1" aria-labelledby="filterDetailDcModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-scrollable">
-            <div class="modal-content">
+            <div class="modal-content position-relative">
+                <div class="filter-modal-loading d-none">
+                    <div class="spinner-border text-sb" role="status"></div>
+                    <small class="fw-semibold mt-2">Memuat filter...</small>
+                </div>
                 <div class="modal-header bg-sb text-light">
                     <h1 class="modal-title fs-5" id="filterDetailDcModalLabel"><i class="fa fa-filter"></i> Filter</h1>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -377,6 +405,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-danger me-auto" onclick="clearFilterModal('filterDetailDcModal')"><i class="fa fa-eraser"></i> Bersihkan</button>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-sb" onclick="datatableReload()" data-bs-dismiss="modal">Simpan <i class="fa fa-check"></i></button>
                 </div>
@@ -930,6 +959,18 @@
         })
     </script>
     <script>
+        // Chip filter aktif, badge, tombol Bersihkan & reload saat filter dikosongkan
+        // ditangani global oleh script.js (initActiveFilters).
+
+        // Tampilkan / sembunyikan overlay loading di modal filter
+        function setFilterModalLoading(modalId, isLoading) {
+            const overlay = document.querySelector('#' + modalId + ' .filter-modal-loading');
+            if (overlay) {
+                overlay.classList.toggle('d-none', !isLoading);
+            }
+        }
+
+
         function switchTable(type) {
             if (type == 'list') {
                 document.getElementById("dc-in-title").innerHTML = 'List Transaksi DC IN';
@@ -1117,9 +1158,14 @@
 
         async function updateFilterDcIn() {
             document.getElementById('loading').classList.remove('d-none');
+            setFilterModalLoading('filterDcModal', true);
 
             $.ajax({
                 url: '{{ route('filter-dc-in') }}',
+                complete: function() {
+                    // Selesai (sukses maupun gagal): hilangkan overlay
+                    setFilterModalLoading('filterDcModal', false);
+                },
                 dataType: 'json',
                 dataSrc: 'data',
                 data: {
@@ -1223,6 +1269,9 @@
                             });
                         }
                     }
+
+                    // Opsi filter dibangun ulang (selection bisa hilang), perbarui chip
+                    renderAllActiveFilters();
                 },
                 error: function(jqXHR) {
                     document.getElementById('loading').classList.add('d-none');
@@ -1234,9 +1283,14 @@
 
         async function updateFilterDetailDcIn() {
             document.getElementById('loading').classList.remove('d-none');
+            setFilterModalLoading('filterDetailDcModal', true);
 
             $.ajax({
                 url: '{{ route('filter-detail-dc-in') }}',
+                complete: function() {
+                    // Selesai (sukses maupun gagal): hilangkan overlay
+                    setFilterModalLoading('filterDetailDcModal', false);
+                },
                 dataType: 'json',
                 dataSrc: 'data',
                 data: {
@@ -1287,6 +1341,9 @@
                             });
                         }
                     }
+
+                    // Opsi filter dibangun ulang (selection bisa hilang), perbarui chip
+                    renderAllActiveFilters();
                 },
                 error: function(jqXHR) {
                     document.getElementById('loading').classList.add('d-none');

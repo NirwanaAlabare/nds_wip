@@ -76,7 +76,7 @@
         });
 
         const selectFilterColumns = {
-            18: [
+            20: [
                 { value: '', label: 'Semua' },
                 { value: '1', label: 'Active' },
                 { value: '0', label: 'Cancel' },
@@ -124,7 +124,7 @@
             ],
             columnDefs: [
                 {
-                    targets: [18],
+                    targets: [20],
                     render: (data) => (data === null || Number(data) === 1)
                         ? '<span class="badge bg-success">Active</span>'
                         : '<span class="badge bg-secondary">Cancel</span>',

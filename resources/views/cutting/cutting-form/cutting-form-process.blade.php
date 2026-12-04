@@ -21,7 +21,7 @@
                 </div>
 
                 <!-- Sisi Kanan: Tempat Tombol Undo (Sejajar & Rapi) -->
-                @role('superadmin') 
+                @role('superadmin')
                     <div class="d-flex gap-2 align-items-center">
                         <button class="btn btn-sm btn-danger fw-bold text-white"
                                 id="btn-undo"
@@ -62,6 +62,8 @@
                         <input type="hidden" name="cons_unlocked_by" id="cons_unlocked_by" value="{{ $formCutInputData->cons_unlocked_by }}" readonly>
                         <input type="hidden" name="selectmethod_locked" id="selectmethod_locked" value="{{ $formCutInputData->select_method_locked }}" readonly>
                         <input type="hidden" name="selectmethod_unlocked_by" id="selectmethod_unlocked_by" value="{{ $formCutInputData->select_method_unlocked_by }}" readonly>
+                        <input type="hidden" name="form_lock_locked" id="form_lock_locked" value="{{ $activeFormLock ? 1 : 0 }}" readonly>
+                        <input type="hidden" name="form_lock_notes" id="form_lock_notes" value="{{ $activeFormLock ? $activeFormLock->notes : '' }}" readonly>
                         <input type="hidden" name="multiple_locked_type" id="multiple_locked_type" value="{{ ($formCutInputData->locked ? "shortroll" : "") . ($formCutInputData->cons_locked ? ",consmarker" : "") . ($formCutInputData->select_method_locked ? ",selectmethod" : "")}}" readonly>
                         <input type="hidden" name="no_meja" id="no_meja" value="{{ $formCutInputData->no_meja }}" readonly>
 
@@ -1431,6 +1433,12 @@
                                 getItemList()
 
                                 status = "PENGERJAAN FORM CUTTING SPREAD"
+                            } else if (res.status == 423) {
+                                // Locked by form_cut_input_lock (panjang actual < panjang marker)
+                                $("#form_lock_locked").val(1);
+                                $("#form_lock_notes").val(res.message);
+
+                                showFormLengthLockDialog(res.message);
                             }
                         }
                     },
@@ -1873,7 +1881,14 @@
                         }
 
                         await updateToNextProcessOne();
-                        await updateToNextProcessTwo();
+                        let processTwoResult = await updateToNextProcessTwo();
+
+                        // Stop when locked by form_cut_input_lock
+                        if (processTwoResult && processTwoResult.status == 423) {
+                            document.getElementById("loading").classList.add("d-none");
+
+                            return;
+                        }
 
                         $.ajax({
                             url: '{{ route('finish-process-form-cut-input') }}/' + id,
@@ -2900,6 +2915,97 @@
                         allowOutsideClick: false,
                     });
                 }
+
+                // Lock by form_cut_input_lock (Panjang Actual < Panjang Marker)
+                if ($("#form_lock_locked").val() > 0) {
+                    Swal.close();
+
+                    showFormLengthLockDialog($("#form_lock_notes").val());
+                }
+            }
+
+            // -Form Lock (form_cut_input_lock) Dialog-
+            function showFormLengthLockDialog(message) {
+                return Swal.fire({
+                    icon: 'error',
+                    title: 'Form terkunci',
+                    html: `Karena
+                        <br>
+                        ` + (message ? message : 'Panjang Actual / Lebar Actual lebih pendek lebih dari 3 CM dari Panjang Marker / Lebar Marker') + `
+                        <br>
+                        Harap laporkan kepada atasan untuk dapat melanjutkan
+                        <input type='text' class='my-3 form-control form-control-sm' id='unlock_form_username' placeholder='Masukkan username...' onkeyup='if (event.keyCode == 13) unlockFormLength()'>
+                        <input type='password' class='my-3 form-control form-control-sm' id='unlock_form_password' placeholder='Masukkan password...' onkeyup='if (event.keyCode == 13) unlockFormLength()'>
+                        <button type='button' class='mb-3 btn btn-primary' id='submit_form_unlock_token' onclick='unlockFormLength()'>Lanjutkan Form</button>
+                    `,
+                    showCancelButton: false,
+                    showConfirmButton: false,
+                    allowOutsideClick: false,
+                });
+            }
+
+            // -Form Lock (form_cut_input_lock) Unlock-
+            function unlockFormLength() {
+                if (!($("#unlock_form_username").val() && $("#unlock_form_password").val())) {
+                    return iziToast.error({
+                        title: 'Form gagal dibuka',
+                        message: 'Harap isi kolom username dan password',
+                        position: 'topCenter'
+                    });
+                }
+
+                document.getElementById("loading").classList.remove('d-none');
+
+                $.ajax({
+                    url: '{{ route('form-cut-length-unlock') }}',
+                    method: 'POST',
+                    data: {
+                        id: $("#id").val(),
+                        username: $("#unlock_form_username").val(),
+                        password: $("#unlock_form_password").val(),
+                    },
+                    success: function (res) {
+                        document.getElementById("loading").classList.add('d-none');
+
+                        if (res && res.status == 200) {
+                            Swal.close();
+
+                            $("#form_lock_locked").val(0);
+                            $("#form_lock_notes").val("");
+
+                            iziToast.success({
+                                title: 'Berhasil',
+                                message: 'Form berhasil dibuka',
+                                position: 'topCenter'
+                            });
+
+                            // Continue the process that was blocked
+                            // if (status == "PENGERJAAN FORM CUTTING DETAIL") {
+                            //     nextProcessTwo();
+                            // }
+                            $("#p_act").focus();
+                        } else {
+                            iziToast.error({
+                                title: 'Form gagal dibuka',
+                                message: res && res.message ? res.message : 'Terjadi kesalahan saat membuka form',
+                                position: 'topCenter'
+                            });
+                        }
+                    },
+                    error: function (jqXHR) {
+                        document.getElementById("loading").classList.add('d-none');
+
+                        let message = jqXHR.responseJSON && jqXHR.responseJSON.message ? jqXHR.responseJSON.message : 'Terjadi kesalahan saat membuka form';
+
+                        iziToast.error({
+                            title: 'Form gagal dibuka',
+                            message: message,
+                            position: 'topCenter'
+                        });
+
+                        console.error(jqXHR);
+                    }
+                });
             }
 
             // -Clear General Form Value-

@@ -1639,3 +1639,71 @@ table.sticky-table .fixed-column {
 .dt-ml-filter-toggle {
     display: none;
 }
+
+/* ============================================================
+   Filter aktif (chip di bawah toolbar tombol modal filter) - lihat initActiveFilters di script.js
+   ============================================================ */
+.active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+    margin-bottom: .75rem;
+}
+
+.active-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    max-width: 100%;
+    padding: .2rem .35rem .2rem .65rem;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #0b3d91;
+    background: #e7f0fd;
+    border: 1px solid #c6dafa;
+    border-radius: 999px;
+}
+
+.active-filter-chip b {
+    font-weight: 600;
+}
+
+.active-filter-chip .chip-values {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 260px;
+}
+
+.active-filter-chip button {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    font-size: 10px;
+    color: inherit;
+    background: rgba(11, 61, 145, .1);
+    border: 0;
+    border-radius: 50%;
+}
+
+.active-filter-chip button:hover {
+    color: #fff;
+    background: #dc3545;
+}
+
+.active-filter-clear {
+    font-size: 12px;
+    padding: 0 .25rem;
+}
+
+.active-filter-count {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    font-size: 10px;
+}

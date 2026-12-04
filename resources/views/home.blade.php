@@ -12,6 +12,7 @@
         top: 0;
         z-index: 10;
         overflow: hidden;
+        border-radius: 0 0 26px 26px;
         transition: background .8s ease;
     }
 
@@ -131,10 +132,10 @@
         top: 0;
         z-index: 9;
         margin-bottom: 1rem;
-        background: #f0f4fc;
+        /* background: #f0f4fc; */
         padding-top: .5rem;
         padding-bottom: .5rem;
-        box-shadow: 0 8px 20px rgba(15,23,42,.06);
+        /* box-shadow: 0 8px 20px rgba(15,23,42,.06); */
     }
 
     .search-wrap .search-icon {
@@ -328,7 +329,7 @@
         .hero-logo { display: none; }
     }
     @media (max-width: 576px) {
-        .home-hero { padding: 1.2rem 1rem 4.5rem; }
+        .home-hero { padding: 1.2rem 1rem 4.5rem; border-radius: 0 0 20px 20px; }
         .menu-grid { grid-template-columns: repeat(3, 1fr); gap: .75rem; }
         .menu-card { padding: 1.2rem .5rem 1rem; }
         .menu-img-wrap { width: 72px; height: 72px; border-radius: 14px; }
@@ -381,6 +382,13 @@
 
     {{-- Menu Grid --}}
     <div class="menu-grid" id="menu-grid">
+
+        {{-- @role('admin')
+        <a href="{{ route('track-ws') }}" class="menu-card">
+            <div class="menu-img-wrap"><img src="{{ asset('dist/img/master_data.jpg') }}" alt="Worksheet"></div>
+            <span class="menu-label">Worksheet</span>
+        </a>
+        @endrole --}}
 
         @role('admin')
         <a href="{{ route('dashboard-marketing') }}" class="menu-card">
@@ -465,7 +473,7 @@
 
         @role('master_data')
         <a href="{{ route('dashboard-master-data') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/master_data.png') }}" alt="master data"></div>
+            <div class="menu-img-wrap"><img src="{{ asset('dist/img/master_data.jpg') }}" alt="master data"></div>
             <span class="menu-label">Master Data</span>
         </a>
         @endrole

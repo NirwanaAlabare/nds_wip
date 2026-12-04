@@ -449,12 +449,10 @@
                 },
                 xhrFields: { responseType : 'blob' },
                 success: function (res) {
-                    Swal.close();
-
-                    iziToast.success({
+                    Swal.fire({
+                        icon: 'success',
                         title: 'Success',
-                        message: 'Success',
-                        position: 'topCenter'
+                        text: 'Export berhasil',
                     });
 
                     var blob = new Blob([res]);
@@ -473,8 +471,6 @@
                     console.error(jqXHR);
                 }
             });
-
-            Swal.close();
         }
     </script>
 @endsection

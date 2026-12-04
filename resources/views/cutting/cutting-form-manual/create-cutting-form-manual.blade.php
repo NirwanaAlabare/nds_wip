@@ -12,6 +12,14 @@
 
     {{-- Header Style --}}
     @include('cutting.cutting-style')
+
+    <style>
+        /* Select2 readonly (nilai tetap ikut ter-submit, beda dengan disabled) */
+        select[readonly] + .select2-container .select2-selection {
+            background-color: #e9ecef;
+            cursor: not-allowed;
+        }
+    </style>
 @endsection
 
 @section('content')
@@ -184,7 +192,7 @@
                             <div class="col-4 col-md-4">
                                 <div class="mb-3">
                                     <label class="form-label small">Kode Marker</label>
-                                    <input type="text" class="form-control form-control-sm" id="id_marker" value="" readonly>
+                                    <input type="text" class="form-control form-control-sm" id="id_marker" name="id_marker" value="" readonly>
                                 </div>
                             </div>
                             <div class="col-4 col-md-4">
@@ -1752,6 +1760,8 @@
 
         // Reset Step
         async function resetStep() {
+            $("#act_costing_id, #color, #panel-select").removeAttr("readonly");
+
             await $("#act_costing_id").val(null).trigger("change");
             await $("#color").val(null).trigger("change");
             await $("#panel-select").val(null).trigger("change");
@@ -1759,10 +1769,16 @@
             await $("#panel-select").prop("disabled", true);
         }
 
+        // Select2 readonly: cegah dropdown terbuka, nilai tetap ikut ter-submit (beda dengan disabled)
+        $(document).on('select2:opening select2:unselecting', 'select[readonly]', function (e) {
+            e.preventDefault();
+        });
+
         function disableMarkerForm() {
-            $("#act_costing_id").prop("disabled", true);
-            $("#color").prop("disabled", true);
-            $("#panel-select").prop("disabled", true);
+            // Pakai readonly, bukan disabled, supaya WS / Color / Panel tetap ikut terkirim saat form marker disubmit ulang
+            $("#act_costing_id").prop("disabled", false).attr("readonly", true);
+            $("#color").prop("disabled", false).attr("readonly", true);
+            $("#panel-select").prop("disabled", false).attr("readonly", true);
             $("#tipe_marker").prop("readonly", true);
             $("#po").prop("readonly", true);
             $("#gelar_qty").prop("readonly", true);
@@ -1980,6 +1996,17 @@
 
         // -Process One-
         function nextProcessOne() {
+            // Marker sudah tersimpan (sudah lewat tahap marker) : tidak perlu simpan marker lagi
+            if (status != "PENGERJAAN MARKER" && document.getElementById("id_marker").value) {
+                iziToast.info({
+                    title: 'Info',
+                    message: 'Marker form sudah tersimpan',
+                    position: 'topCenter'
+                });
+
+                return;
+            }
+
             updateToNextProcessOne();
         }
 

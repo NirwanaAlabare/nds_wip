@@ -12,6 +12,7 @@ use App\Models\Cutting\FormCutInputDetailSambungan;
 use App\Models\Cutting\FormCutInputLostTime;
 use App\Models\Cutting\FormCutPiece;
 use App\Models\Cutting\FormCutSelectMethod;
+use App\Models\Cutting\FormCutInputLock;
 use App\Models\Cutting\FormCutPieceDetail;
 use App\Models\FormCutPieceDetailSizes;
 use App\Models\Cutting\ScannedItem;
@@ -319,9 +320,13 @@ class CuttingFormController extends Controller
             return Redirect::to('/home');
         }
 
+        // Active lock (form_cut_input_lock)
+        $activeFormLock = FormCutInputLock::where("form_cut_id", $id)->where("locked", 1)->orderBy("id", "desc")->first();
+
         return view("cutting.cutting-form.cutting-form-process", [
             'id' => $id,
             'formCutInputData' => $formCutInputData,
+            'activeFormLock' => $activeFormLock,
             'actCostingData' => $actCostingData,
             'markerDetailData' => $markerDetailData,
             'page' => 'dashboard-cutting',
@@ -427,6 +432,16 @@ class CuttingFormController extends Controller
         ]);
 
         if ($validatedRequest["p_act"] + $validatedRequest["comma_act"] > 0 && $validatedRequest["l_act"] > 0) {
+            // Lock when panjang actual is too short compared to panjang marker
+            $lengthLock = $this->checkFormCutLengthLock($id, $validatedRequest["p_act"], $validatedRequest["unit_p_act"], $validatedRequest["comma_act"], $validatedRequest["unit_comma_act"], $validatedRequest["l_act"], $validatedRequest["unit_l_act"]);
+            if ($lengthLock) {
+                return array(
+                    "status" => 423,
+                    "message" => $lengthLock->notes,
+                    "additional" => [$lengthLock],
+                );
+            }
+
             $updateFormCutInput = FormCutInput::where("id", $id)->update([
                 "status" => "PENGERJAAN FORM CUTTING SPREAD",
                 "p_act" => $validatedRequest['p_act'],
@@ -1213,7 +1228,147 @@ class CuttingFormController extends Controller
             'formNotes' => $request->formNotes
         ];
 
+        // Prevent finishing a locked form
+        $activeFormLock = FormCutInputLock::where("form_cut_id", $id)->where("locked", 1)->orderBy("id", "desc")->first();
+        if ($activeFormLock) {
+            return array(
+                "status" => 400,
+                "message" => "Form terkunci : ".$activeFormLock->notes."<br>Harap laporkan kepada atasan untuk dapat melanjutkan",
+                "additional" => [$activeFormLock],
+            );
+        }
+
         return $cuttingService->finishProcess($id, $data);
+    }
+
+    /**
+     * Batas selisih (CM) panjang+comma / lebar actual vs marker; kurang dari -batas ini form terkunci
+     * (lebih dari +batas sementara nonaktif, lihat checkFormCutLengthLock).
+     */
+    const FORM_CUT_LENGTH_LOCK_DIFF = 3;
+
+    /**
+     * Check & create form_cut_input_lock when panjang actual is shorter than panjang marker.
+     * Returns the active lock row, or null when the form may continue.
+     */
+    public function checkFormCutLengthLock($formCutId, $pAct, $unitPAct, $commaAct, $unitCommaAct, $lAct, $unitLebarAct)
+    {
+        // Already locked
+        $activeFormLock = FormCutInputLock::where("form_cut_id", $formCutId)->where("locked", 1)->orderBy("id", "desc")->first();
+        if ($activeFormLock) {
+            return $activeFormLock;
+        }
+
+        // Already unlocked (approved) by an unlocker
+        $approvedFormLock = FormCutInputLock::where("form_cut_id", $formCutId)->where("locked", 0)->whereNotNull("unlocked_by")->exists();
+        if ($approvedFormLock) {
+            return null;
+        }
+
+        $marker = FormCutInput::selectRaw("
+                marker_input.panjang_marker,
+                marker_input.unit_panjang_marker,
+                marker_input.comma_marker,
+                marker_input.unit_comma_marker,
+                marker_input.lebar_marker,
+                marker_input.unit_lebar_marker
+            ")->
+            leftJoin("marker_input", "marker_input.kode", "=", "form_cut_input.id_marker")->
+            where("form_cut_input.id", $formCutId)->
+            first();
+
+        if (!$marker || $marker->panjang_marker === null) {
+            return null;
+        }
+
+        $notes = [];
+
+        // Panjang (panjang + comma) dalam CM
+        $pActCm = $this->toCm($pAct, $unitPAct ?? $marker->unit_panjang_marker) + $this->toCm($commaAct, $unitCommaAct ?? $marker->unit_comma_marker);
+        $pMarkerCm = $this->toCm($marker->panjang_marker, $marker->unit_panjang_marker) + $this->toCm($marker->comma_marker, $marker->unit_comma_marker);
+        $pDiff = round($pActCm - $pMarkerCm, 3);
+
+        // Hanya kurang dari batas yang dikunci, lebih dari batas sementara nonaktif
+        if ($pDiff < -self::FORM_CUT_LENGTH_LOCK_DIFF /* || $pDiff > self::FORM_CUT_LENGTH_LOCK_DIFF */) {
+            $notes[] = "Selisih panjang actual dengan panjang marker ".$pDiff." CM <br> (batas -".self::FORM_CUT_LENGTH_LOCK_DIFF." CM) <br> Panjang Actual (".floatval($pAct)." ".strtoupper($unitPAct)." ".floatval($commaAct)." ".strtoupper($unitCommaAct).") <br> Panjang Marker (".floatval($marker->panjang_marker)." ".strtoupper($marker->unit_panjang_marker)." ".floatval($marker->comma_marker)." ".strtoupper($marker->unit_comma_marker).") <br>";
+        }
+
+        // Lebar dalam CM
+        if ($marker->lebar_marker !== null) {
+            $lActCm = $this->toCm($lAct, $unitLebarAct ?? $marker->unit_lebar_marker);
+            $lMarkerCm = $this->toCm($marker->lebar_marker, $marker->unit_lebar_marker);
+            $lDiff = round($lActCm - $lMarkerCm, 3);
+
+            // Hanya kurang dari batas yang dikunci, lebih dari batas sementara nonaktif
+            if ($lDiff < -self::FORM_CUT_LENGTH_LOCK_DIFF /* || $lDiff > self::FORM_CUT_LENGTH_LOCK_DIFF */) {
+                $notes[] = "Selisih lebar actual dengan lebar marker ".$lDiff." CM <br> (batas -".self::FORM_CUT_LENGTH_LOCK_DIFF." CM) <br> Lebar Actual (".floatval($lAct)." ".strtoupper($unitLebarAct).") <br> Lebar Marker (".floatval($marker->lebar_marker)." ".strtoupper($marker->unit_lebar_marker).") <br>";
+            }
+        }
+
+        if (count($notes) > 0) {
+            return FormCutInputLock::create([
+                "form_cut_id" => $formCutId,
+                "locked" => 1,
+                "locked_by" => Auth::user() ? Auth::user()->id : null,
+                "unlocked_by" => null,
+                "notes" => implode("<br> ", $notes),
+            ]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Konversi nilai ke CM berdasarkan unit (METER -> CM, dll).
+     */
+    private function toCm($value, $unit)
+    {
+        $value = floatval($value);
+
+        switch (strtoupper(trim($unit ?? ""))) {
+            case "METER":
+            case "M":
+                return $value * 100;
+            case "YARD":
+            case "YRD":
+            case "YD":
+                return $value * 91.44;
+            case "INCH":
+            case "INC":
+            case "IN":
+                return $value * 2.54;
+            default: // CM
+                return $value;
+        }
+    }
+
+    public function formCutLengthUnlock(Request $request) {
+        $validatedRequest = $request->validate([
+            "id" => "required",
+            "username" => "required",
+            "password" => "required",
+        ]);
+
+        if (!Auth::validate(['username' => $validatedRequest['username'], 'password' => $validatedRequest['password']])) {
+            return response()->json(['message' => 'Unauthorized: Invalid credentials'], 401);
+        }
+
+        $unlocker = User::where("username", $validatedRequest['username'])->whereIn("type", ["admin", "superadmin"])->where("cutting_unlocker", 1)->first();
+
+        if (!$unlocker) {
+            return response()->json(['message' => 'Unauthorized: User is not a cutting unlocker'], 401);
+        }
+
+        FormCutInputLock::where("form_cut_id", $validatedRequest['id'])->where("locked", 1)->update([
+            "locked" => 0,
+            "unlocked_by" => $unlocker->id,
+        ]);
+
+        return array(
+            "status" => 200,
+            "message" => "Form berhasil dibuka",
+            "additional" => [],
+        );
     }
 
     public function updateNoCut(Request $request) {

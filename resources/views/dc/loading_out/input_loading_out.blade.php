@@ -226,7 +226,8 @@
 
             <div class="row">
                 <!-- ================= LEFT SIDE : INPUT ================= -->
-                <div class="col-md-4 col-12 mb-3">
+                <div class="col-md-4 col-12 mb-3 mb-md-0 d-flex flex-column" id="scan-input-col">
+                    <div class="border rounded p-3 flex-grow-1">
 
                     <!-- No Karung -->
                     <div class="mb-3">
@@ -252,10 +253,11 @@
                         </div>
                     </div>
 
+                    </div>
                 </div>
 
                 <!-- ================= RIGHT SIDE : DATATABLE ================= -->
-                <div class="col-md-8 col-12">
+                <div class="col-md-8 col-12" id="scan-table-col">
 
                     <div class="table-responsive">
                         <table id="datatable_scan" class="table table-bordered table-hover align-middle w-100">
@@ -596,6 +598,32 @@
                 }
             });
         }
+
+        // Sejajarkan panel input (kiri) dengan tabel scan (kanan):
+        // panel kiri diberi jarak atas setinggi baris "Search" DataTables,
+        // sehingga atas panel = atas header tabel. Di HP (kolom bertumpuk) tidak perlu.
+        function alignScanInputPanel() {
+            const inputCol = document.getElementById('scan-input-col');
+            const tableCol = document.getElementById('scan-table-col');
+            const tableBox = tableCol ? tableCol.querySelector('.dt-scroll, table') : null;
+
+            if (!inputCol || !tableBox) {
+                return;
+            }
+
+            if (window.innerWidth < 768) {
+                inputCol.style.paddingTop = '';
+                return;
+            }
+
+            const offset = tableBox.getBoundingClientRect().top - tableCol.getBoundingClientRect().top;
+            inputCol.style.paddingTop = Math.max(offset, 0) + 'px';
+        }
+
+        $(window).on('resize', alignScanInputPanel);
+        $('#datatable_scan').on('init.dt draw.dt', function () {
+            setTimeout(alignScanInputPanel, 0);
+        });
 
         let datatable_scan = $('#datatable_scan').DataTable({
             ordering: false,

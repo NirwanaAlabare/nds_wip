@@ -1586,3 +1586,222 @@ $(document).on('click', 'table.dt-mobile-list > tbody > tr.dt-ml-has-extra', fun
 
     this.classList.toggle('dt-ml-open');
 });
+
+// ============================================================
+// Filter Aktif (global)
+// ------------------------------------------------------------
+// Otomatis untuk setiap tombol pembuka modal filter:
+//   <button data-bs-toggle="modal" data-bs-target="#...filter...">
+// - Chip "Label: nilai" untuk setiap field modal yang terisi, tampil di bawah toolbar tombol filter.
+// - Badge jumlah filter aktif di tombol filter.
+// - x di chip / "Hapus semua" / tombol "Bersihkan" di modal / mengosongkan field
+//   -> filter dikosongkan lalu tombol Simpan modal di-klik (reload data sesuai halaman).
+//
+// Tidak berlaku untuk komponen Livewire (DOM-nya dikelola Livewire) dan untuk tombol/modal
+// ber-class "no-active-filters".
+// ============================================================
+const ACTIVE_FILTER_FIELDS = 'select, textarea, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]):not(.select2-search__field)';
+const ACTIVE_FILTER_APPLY_TEXT = /simpan|terapkan|apply|cari|tampilkan/i;
+const ACTIVE_FILTER_IGNORE_TEXT = /bersihkan|reset|close|tutup|batal/i;
+
+// Tombol "Simpan" di footer modal filter
+function getFilterApplyButton(modal) {
+    const buttons = Array.from(modal.querySelectorAll('.modal-footer button, .modal-footer [type=submit]'));
+
+    return buttons.find(button => button.id === 'apply-filter')
+        || buttons.find(button => ACTIVE_FILTER_APPLY_TEXT.test(button.textContent) && !ACTIVE_FILTER_IGNORE_TEXT.test(button.textContent))
+        || null;
+}
+
+// Label field: <label> terdekat di dalam pembungkus field
+function getFilterFieldLabel(field) {
+    const wrapper = field.closest('.mb-3, .form-group, [class*="col"]') || field.parentElement;
+    const label = wrapper ? wrapper.querySelector('label') : null;
+
+    return (label ? label.textContent : (field.getAttribute('placeholder') || field.name || field.id || 'Filter'))
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+// Daftar filter yang terisi di sebuah modal: [{ field, label, text }]
+function readActiveFilters(modal) {
+    const result = [];
+
+    modal.querySelectorAll(ACTIVE_FILTER_FIELDS).forEach(field => {
+        let values = [];
+
+        if (field.tagName === 'SELECT') {
+            values = Array.from(field.selectedOptions)
+                .filter(option => option.value !== '')
+                .map(option => option.textContent.trim());
+        } else if (String(field.value).trim() !== '') {
+            values = [String(field.value).trim()];
+        }
+
+        if (values.length > 0) {
+            result.push({ field, label: getFilterFieldLabel(field), text: values.join(', ') });
+        }
+    });
+
+    return result;
+}
+
+// Kosongkan satu field tanpa memicu event change bawaan halaman (reload dilakukan sekali lewat Simpan)
+function clearFilterField(field) {
+    if (field.tagName === 'SELECT') {
+        $(field).val(field.multiple ? [] : '').trigger('change.select2');
+    } else {
+        field.value = '';
+    }
+}
+
+function renderActiveFilters(modalId) {
+    const modal = document.getElementById(modalId);
+    const container = document.querySelector('.active-filters[data-filter-modal="' + modalId + '"]');
+
+    if (!modal || !container) {
+        return;
+    }
+
+    const filters = readActiveFilters(modal);
+    container.innerHTML = '';
+
+    filters.forEach(filter => {
+        const chip = document.createElement('span');
+        chip.className = 'active-filter-chip';
+        chip.title = filter.label + ': ' + filter.text;
+
+        const text = document.createElement('span');
+        text.className = 'chip-values';
+        const label = document.createElement('b');
+        label.textContent = filter.label + ':';
+        text.append(label, ' ' + filter.text);
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.title = 'Hapus filter ' + filter.label;
+        remove.innerHTML = '<i class="fa fa-times"></i>';
+        remove.addEventListener('click', () => {
+            clearFilterField(filter.field);
+            applyFilterModal(modalId);
+        });
+
+        chip.append(text, remove);
+        container.append(chip);
+    });
+
+    if (filters.length > 1) {
+        const clearAll = document.createElement('button');
+        clearAll.type = 'button';
+        clearAll.className = 'btn btn-link btn-sm text-danger active-filter-clear';
+        clearAll.textContent = 'Hapus semua';
+        clearAll.addEventListener('click', () => clearFilterModal(modalId));
+        container.append(clearAll);
+    }
+
+    container.classList.toggle('d-none', filters.length === 0);
+
+    // Badge jumlah filter di tombol filter
+    document.querySelectorAll('[data-bs-target="#' + modalId + '"] .active-filter-count').forEach(badge => {
+        badge.textContent = filters.length;
+        badge.classList.toggle('d-none', filters.length === 0);
+    });
+}
+
+function renderAllActiveFilters() {
+    document.querySelectorAll('.active-filters[data-filter-modal]').forEach(container => {
+        renderActiveFilters(container.dataset.filterModal);
+    });
+}
+
+// Perbarui chip lalu jalankan Simpan modal (reload data sesuai fungsi halaman masing-masing)
+function applyFilterModal(modalId) {
+    const modal = document.getElementById(modalId);
+
+    renderActiveFilters(modalId);
+
+    const applyButton = modal ? getFilterApplyButton(modal) : null;
+    if (applyButton) {
+        applyButton.click();
+    }
+}
+
+// Kosongkan semua filter di modal lalu reload
+function clearFilterModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (!modal) {
+        return;
+    }
+
+    modal.querySelectorAll(ACTIVE_FILTER_FIELDS).forEach(clearFilterField);
+    applyFilterModal(modalId);
+}
+
+function initActiveFilters() {
+    const selector = '[data-bs-toggle="modal"][data-bs-target*="ilter"]:not(.no-active-filters)';
+
+    document.querySelectorAll(selector).forEach(button => {
+        const modalId = (button.getAttribute('data-bs-target') || '').replace('#', '');
+        const modal = modalId ? document.getElementById(modalId) : null;
+
+        if (!modal || modal.classList.contains('no-active-filters') || button.closest('[wire\\:id]') || modal.closest('[wire\\:id]')) {
+            return;
+        }
+
+        // Kontainer chip: baris sendiri tepat di bawah toolbar tombol filter (sekali per modal)
+        if (!document.querySelector('.active-filters[data-filter-modal="' + modalId + '"]')) {
+            const container = document.createElement('div');
+            container.className = 'active-filters d-none';
+            container.dataset.filterModal = modalId;
+            button.parentElement.after(container);
+        }
+
+        // Badge jumlah filter
+        if (!button.querySelector('.active-filter-count')) {
+            button.classList.add('position-relative');
+            const badge = document.createElement('span');
+            badge.className = 'active-filter-count badge rounded-pill bg-danger d-none';
+            button.append(badge);
+        }
+
+        if (modal.dataset.activeFiltersReady) {
+            return;
+        }
+        modal.dataset.activeFiltersReady = '1';
+
+        // Tombol "Bersihkan" di footer kalau modal belum punya
+        const footer = modal.querySelector('.modal-footer');
+        const hasClearButton = footer && Array.from(footer.querySelectorAll('button')).some(btn => /bersihkan|reset/i.test(btn.textContent));
+        if (footer && !hasClearButton) {
+            const clearButton = document.createElement('button');
+            clearButton.type = 'button';
+            clearButton.className = 'btn btn-outline-danger me-auto';
+            clearButton.innerHTML = '<i class="fa fa-eraser"></i> Bersihkan';
+            clearButton.addEventListener('click', () => clearFilterModal(modalId));
+            footer.prepend(clearButton);
+        }
+
+        // Chip diperbarui setiap modal ditutup
+        $(modal).on('hidden.bs.modal', () => renderActiveFilters(modalId));
+
+        // Field dikosongkan langsung oleh user -> langsung reload
+        $(modal).on('select2:clear select2:unselect', 'select', function () {
+            const select = this;
+            setTimeout(() => {
+                const value = $(select).val();
+                if (!value || value.length === 0) {
+                    applyFilterModal(modalId);
+                }
+            }, 0);
+        });
+    });
+
+    renderAllActiveFilters();
+}
+
+$(() => {
+    initActiveFilters();
+
+    // Opsi filter sering diisi lewat AJAX setelah halaman dimuat
+    $(document).ajaxStop(renderAllActiveFilters);
+});

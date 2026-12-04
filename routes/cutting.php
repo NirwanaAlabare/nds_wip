@@ -117,6 +117,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/form-cut-lock', 'formCutLock')->name('form-cut-lock');
             // unlock form
             Route::post('/form-cut-unlock', 'formCutUnlock')->name('form-cut-unlock');
+            // unlock form (form_cut_input_lock)
+            Route::post('/form-cut-length-unlock', 'formCutLengthUnlock')->name('form-cut-length-unlock');
             // undo step
             Route::post('/undo-step', 'undoStep')->name('form-cut-undo')->middleware("role:superadmin");;
             Route::post('/redo-step', 'redoStep')->name('form-cut-redo')->middleware("role:superadmin");;

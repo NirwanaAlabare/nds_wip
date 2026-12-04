@@ -194,7 +194,16 @@
                         <div class="card h-100">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Check & Undo Import Stocker Manual</h5>
-                            </div>  
+                            </div>
+                        </div>
+                    </a>
+                </div>
+                <div class="col-md-4">
+                    <a type="button" class="home-item" data-keywords="inject stocker range awal akhir qty ply" onclick="openInjectStockerRange()">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Inject Stocker Range</h5>
+                            </div>
                         </div>
                     </a>
                 </div>
@@ -663,6 +672,101 @@
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+
+    {{-- Inject Stocker Range --}}
+    <div class="modal fade" id="injectStockerRangeModal" tabindex="-1" aria-labelledby="injectStockerRangeModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-sb text-light">
+                    <h1 class="modal-title fs-5" id="injectStockerRangeModalLabel"><i class="fa-solid fa-gears"></i> Inject Stocker Range</h1>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 small mb-3">
+                        Range yang di-inject ikut dihitung sebagai range sebelumnya saat generate stocker part ini.
+                        Tanpa No. Form : dihitung sebelum semua form. Dengan No. Form : dihitung mulai form tersebut.
+                    </div>
+                    <form id="formInjectStockerRange" onsubmit="event.preventDefault(); storeInjectStockerRange();">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Part (WS / Color / Panel)</label>
+                                <select class="form-select form-select-sm" name="part_id" id="inject_part_id" style="width: 100%;" required></select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">Size</label>
+                                <select class="form-select form-select-sm" name="so_det_id" id="inject_so_det_id" required disabled>
+                                    <option value="">Pilih part dulu</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">No. Form <small class="text-muted">(opsional)</small></label>
+                                <select class="form-select form-select-sm" name="form_cut_id" id="inject_form_cut_id" disabled>
+                                    <option value="">Tanpa form</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">Ratio</label>
+                                <input type="number" class="form-control form-control-sm" name="ratio" id="inject_ratio" min="1" step="1" required>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">Shade</label>
+                                <input type="text" class="form-control form-control-sm" name="shade" id="inject_shade">
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">Group Stocker</label>
+                                <input type="number" class="form-control form-control-sm" name="group_stocker" id="inject_group_stocker" min="1" step="1" required>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">Qty Ply</label>
+                                <input type="number" class="form-control form-control-sm" name="qty_ply" id="inject_qty_ply" min="1" step="1" required>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">Range Awal</label>
+                                <input type="number" class="form-control form-control-sm" name="range_awal" id="inject_range_awal" min="1" step="1" required>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">Range Akhir</label>
+                                <input type="number" class="form-control form-control-sm" name="range_akhir" id="inject_range_akhir" min="1" step="1" required>
+                            </div>
+                            <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="resetInjectStockerRangeForm()"><i class="fa fa-eraser"></i> Bersihkan</button>
+                                <button type="submit" class="btn btn-success btn-sm"><i class="fa fa-save"></i> Simpan</button>
+                            </div>
+                        </div>
+                    </form>
+                    <hr>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm w-100" id="datatable-inject-stocker-range">
+                            <thead>
+                                <tr>
+                                    <th>Action</th>
+                                    <th>WS</th>
+                                    <th>Style</th>
+                                    <th>Color</th>
+                                    <th>Panel</th>
+                                    <th>Size</th>
+                                    <th>Ratio</th>
+                                    <th>Shade</th>
+                                    <th>Group</th>
+                                    <th>Qty Ply</th>
+                                    <th>Range Awal</th>
+                                    <th>Range Akhir</th>
+                                    <th>No. Form</th>
+                                    <th>No. Cut</th>
+                                    <th>Dibuat</th>
+                                    <th>Oleh</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1416,6 +1520,203 @@
             $('#importExcel').modal('show');
         }
 
+        // -Inject Stocker Range-
+        let datatableInjectStockerRange = null;
+
+        function openInjectStockerRange() {
+            $('#injectStockerRangeModal').modal('show');
+
+            if (!datatableInjectStockerRange) {
+                initInjectStockerRange();
+            } else {
+                datatableInjectStockerRange.ajax.reload(null, false);
+            }
+        }
+
+        // Tabel dibuat saat modal masih tersembunyi : rapikan lebar kolom setelah modal tampil
+        $('#injectStockerRangeModal').on('shown.bs.modal', function () {
+            if (datatableInjectStockerRange) {
+                datatableInjectStockerRange.columns.adjust();
+            }
+        });
+
+        function initInjectStockerRange() {
+            // Part : select2 ajax (cari kode / WS / style / color / panel)
+            $('#inject_part_id').select2({
+                theme: 'bootstrap4',
+                dropdownParent: $('#injectStockerRangeModal'),
+                placeholder: 'Cari kode / WS / style / color / panel',
+                allowClear: true,
+                ajax: {
+                    url: '{{ route('inject-stocker-range-parts') }}',
+                    dataType: 'json',
+                    delay: 300,
+                    data: (params) => ({ search: params.term }),
+                    processResults: (response) => response,
+                },
+            }).on('change', function () {
+                getInjectStockerRangePartData($(this).val());
+            });
+
+            datatableInjectStockerRange = $('#datatable-inject-stocker-range').DataTable({
+                processing: true,
+                serverSide: true,
+                ordering: false,
+                pageLength: 25,
+                scrollX: true,
+                ajax: {
+                    url: '{{ route('inject-stocker-range-list') }}',
+                },
+                columns: [
+                    { data: 'id' },
+                    { data: 'act_costing_ws' },
+                    { data: 'style' },
+                    { data: 'color' },
+                    { data: 'panel' },
+                    { data: 'size' },
+                    { data: 'ratio' },
+                    { data: 'shade' },
+                    { data: 'group_stocker' },
+                    { data: 'qty_ply' },
+                    { data: 'range_awal' },
+                    { data: 'range_akhir' },
+                    { data: 'no_form' },
+                    { data: 'no_cut' },
+                    { data: 'created_at' },
+                    { data: 'created_by_username' },
+                ],
+                columnDefs: [
+                    {
+                        targets: [0],
+                        render: (data) => `<button type="button" class="btn btn-sm btn-danger" onclick="destroyInjectStockerRange(${Number(data)})"><i class="fa fa-trash"></i></button>`
+                    },
+                    {
+                        targets: [12],
+                        render: (data) => data ? $('<div>').text(data).html() : '<span class="text-muted">-</span>'
+                    },
+                    {
+                        targets: [14],
+                        render: (data) => data ? formatDateTime(data) : '-'
+                    },
+                    {
+                        targets: '_all',
+                        className: 'text-nowrap',
+                        render: $.fn.dataTable.render.text()
+                    },
+                ],
+            });
+        }
+
+        // Size & form (opsional) mengikuti part yang dipilih
+        function getInjectStockerRangePartData(partId) {
+            let sizeSelect = $('#inject_so_det_id');
+            let formSelect = $('#inject_form_cut_id');
+
+            sizeSelect.html('<option value="">Pilih part dulu</option>').prop('disabled', true);
+            formSelect.html('<option value="">Tanpa form</option>').prop('disabled', true);
+
+            if (!partId) {
+                return;
+            }
+
+            $.ajax({
+                url: '{{ route('inject-stocker-range-part-data') }}',
+                type: 'get',
+                data: { part_id: partId },
+                success: function (response) {
+                    sizeSelect.html('<option value="">Pilih size</option>');
+                    (response.sizes || []).forEach((size) => {
+                        sizeSelect.append($('<option>').val(size.so_det_id).text(size.size_dest));
+                    });
+                    sizeSelect.prop('disabled', false);
+
+                    (response.forms || []).forEach((form) => {
+                        formSelect.append($('<option>').val(form.id).text(form.no_form + ' | Cut ' + form.no_cut + (form.waktu_selesai ? '' : ' (belum selesai)')));
+                    });
+                    formSelect.prop('disabled', false);
+                },
+                error: function (jqXHR) {
+                    console.error(jqXHR);
+
+                    iziToast.error({ title: 'Error', message: 'Gagal mengambil data size / form part', position: 'topCenter' });
+                }
+            });
+        }
+
+        function resetInjectStockerRangeForm() {
+            $('#formInjectStockerRange')[0].reset();
+            $('#inject_part_id').val(null).trigger('change');
+        }
+
+        function storeInjectStockerRange() {
+            if (Number($('#inject_range_awal').val()) > Number($('#inject_range_akhir').val())) {
+                return Swal.fire({ icon: 'warning', title: 'Range tidak valid', text: 'Range awal tidak boleh lebih besar dari range akhir.' });
+            }
+
+            Swal.fire({
+                title: 'Loading...',
+                text: 'Sedang menyimpan data',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            $.ajax({
+                url: '{{ route('store-inject-stocker-range') }}',
+                type: 'post',
+                data: $('#formInjectStockerRange').serialize(),
+                success: function (response) {
+                    if (response.status != 200) {
+                        return Swal.fire({ icon: 'error', title: 'Gagal', html: response.message });
+                    }
+
+                    Swal.fire({ icon: 'success', title: 'Berhasil', html: response.message });
+
+                    // Part & size tetap, supaya bisa lanjut input size / range lain
+                    $('#inject_ratio, #inject_shade, #inject_group_stocker, #inject_qty_ply, #inject_range_awal, #inject_range_akhir').val('');
+
+                    datatableInjectStockerRange.ajax.reload(null, false);
+                },
+                error: function (jqXHR) {
+                    let res = jqXHR.responseJSON;
+                    let message = res && res.errors ? Object.values(res.errors).flat().join('<br>') : (res && res.message ? res.message : 'Terjadi kesalahan saat menyimpan data.');
+
+                    Swal.fire({ icon: 'error', title: 'Gagal', html: message });
+                }
+            });
+        }
+
+        function destroyInjectStockerRange(id) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Hapus inject stocker range?',
+                showCancelButton: true,
+                confirmButtonText: 'Hapus',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#dc3545',
+            }).then((result) => {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                $.ajax({
+                    url: '{{ route('destroy-inject-stocker-range') }}/' + id,
+                    type: 'delete',
+                    success: function (response) {
+                        if (response.status != 200) {
+                            return Swal.fire({ icon: 'error', title: 'Gagal', html: response.message });
+                        }
+
+                        Swal.fire({ icon: 'success', title: 'Berhasil', html: response.message });
+
+                        datatableInjectStockerRange.ajax.reload(null, false);
+                    },
+                    error: function (jqXHR) {
+                        Swal.fire({ icon: 'error', title: 'Gagal', text: 'Terjadi kesalahan saat menghapus data.' });
+                    }
+                });
+            });
+        }
+
         function submitImportStockerManual(e, evt) {
             document.getElementById("loading").classList.remove("d-none");
 
@@ -1445,8 +1746,6 @@
                             showCancelButton: false,
                             showConfirmButton: true,
                             confirmButtonText: 'Oke',
-                            timer: 5000,
-                            timerProgressBar: true
                         })
                     }
                 },
@@ -2204,7 +2503,6 @@
                         icon: 'success',
                         title: 'Berhasil',
                         text: 'Preview berhasil ditampilkan',
-                        timer: 1500,
                         showConfirmButton: false
                     });
                 },
@@ -2262,7 +2560,6 @@
                         icon: 'success',
                         title: 'Berhasil',
                         text: response.message,
-                        timer: 1500,
                         showConfirmButton: false
                     });
 
@@ -2412,7 +2709,6 @@
                             icon: response.status == 200 ? 'success' : 'error',
                             title: response.status == 200 ? 'Berhasil' : 'Gagal',
                             text: response.message,
-                            timer: 1500,
                             showConfirmButton: false
                         });
                     },
@@ -2559,7 +2855,6 @@
                             icon: response.status == 200 ? 'success' : 'error',
                             title: response.status == 200 ? 'Berhasil' : 'Gagal',
                             text: response.message,
-                            timer: 1500,
                             showConfirmButton: false
                         });
                     },
@@ -2720,15 +3015,15 @@
                             confirmButtonColor: "#082149",
                         });
                     }
-                }, 
+                },
                 error: function (jqXHR) {
                     console.error(jqXHR);
-                    
+
                     iziToast.warning({
                         title: 'Error',
                         message: 'Terjadi kesalahan ketika memproses data part split.'
                     });
-                }, 
+                },
             });
         }
     </script>
