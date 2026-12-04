@@ -335,10 +335,13 @@
                         render: (data, type, row, meta) => {
                             switch (row.tipe) {
                                 case "REGULAR" :
-                                    return "<a href = '{{ route("detail-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>"
+                                    return "<a class='text-decoration-underline' href = '{{ route("detail-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>"
                                     break;
                                 case "PIECE" :
-                                    return "<a href = '{{ route("process-cutting-piece") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    return "<a class='text-decoration-underline' href = '{{ route("process-cutting-piece") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
+                                case "PENERIMAAN CUTTING" :
+                                    return "<a class='text-success text-decoration-underline' href = '{{ route("edit-penerimaan-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
                                     break;
                                 default :
                                     return data;
@@ -349,8 +352,31 @@
                         }
                     },
                     {
+                        // Qty & Sisa Kain : penerimaan cutting (qty masuk) ditandai hijau
+                        targets: [3, 7],
+                        render: (data, type, row, meta) => {
+                            if (row.tipe == "PENERIMAAN CUTTING") {
+                                return "<span class='text-success fw-bold'>"+data+"</span>";
+                            }
+
+                            if (row.tipe == "RETUR CUTTING") {
+                                return "<span class='text-danger fw-bold'>"+data+"</span>";
+                            }
+
+                            return data;
+                        }
+                    },
+                    {
                         targets: [8],
                         render: (data, type, row, meta) => {
+                            if (row.tipe == "PENERIMAAN CUTTING") {
+                                return "<span class='badge bg-success'>penerimaan</span>";
+                            }
+
+                            if (row.tipe == "RETUR CUTTING") {
+                                return "<span class='badge bg-danger'>retur</span>";
+                            }
+
                             switch (data) {
                                 case "need extension" :
                                     return "butuh sambungan";
@@ -385,7 +411,16 @@
                         targets: '_all',
                         className: 'text-nowrap'
                     }
-                ]
+                ],
+                createdRow: function (row, data) {
+                    // Pembeda baris : penerimaan cutting font hijau, retur cutting font merah
+                    // (class di td, karena warna teks tabel Bootstrap diatur per sel)
+                    if (data.tipe == "PENERIMAAN CUTTING") {
+                        $(row).find('td').addClass('text-success');
+                    } else if (data.tipe == "RETUR CUTTING") {
+                        $(row).find('td').addClass('text-danger');
+                    }
+                }
             })
 
             function datatableReload() {

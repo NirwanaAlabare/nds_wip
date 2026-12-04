@@ -1643,9 +1643,83 @@ class RollController extends Controller
                 AND form_cut_alokasi_gr_panel_barcode.updated_at >= DATE ( NOW()- INTERVAL 2 YEAR )
             GROUP BY
                 `form_cut_alokasi_gr_panel_barcode`.`id`
+
+            UNION
+
+            SELECT
+                penerimaan_cutting.id id_form,
+                whs_bppb_h.no_bppb no_form_cut_input,
+                '-' no_cut,
+                penerimaan_cutting.id_roll,
+                CONCAT('+ ', qty_konv) qty,
+                unit_konv unit,
+                0 total_pemakaian_roll,
+                0 short_roll,
+                CONCAT('+ ', qty_konv) sisa_kain,
+                '-' status_form,
+                '-' status,
+                COALESCE ( penerimaan_cutting.created_at, penerimaan_cutting.tanggal_terima ) updated_at,
+                edited_by,
+                edited_at,
+                'PENERIMAAN CUTTING' as tipe
+            FROM
+                `penerimaan_cutting`
+                left join signalbit_erp.whs_bppb_det on whs_bppb_det.id = penerimaan_cutting.whs_bppb_det_id
+                left join signalbit_erp.whs_bppb_h on whs_bppb_h.no_bppb = whs_bppb_det.no_bppb
+            WHERE
+                `penerimaan_cutting`.`id_roll` = '" . $request->id . "'
+                AND ( `penerimaan_cutting`.`id_roll` IS NOT NULL AND `penerimaan_cutting`.`id_roll` != '' )
+                AND penerimaan_cutting.updated_at >= DATE ( NOW()- INTERVAL 2 YEAR )
+            GROUP BY
+                `penerimaan_cutting`.`id`
+
+            UNION
+
+            SELECT
+                whs_lokasi_inmaterial.id id_form,
+                whs_lokasi_inmaterial.no_dok no_form_cut_input,
+                '-' no_cut,
+                whs_lokasi_inmaterial.no_barcode,
+                CONCAT(
+                    '- ',
+                    ROUND((CASE
+                        WHEN whs_lokasi_inmaterial.satuan = 'YRD' THEN whs_lokasi_inmaterial.qty_aktual * 0.9144
+                        ELSE whs_lokasi_inmaterial.qty_aktual
+                    END), 2)
+                ) AS qty,
+                (CASE
+                    WHEN whs_lokasi_inmaterial.satuan = 'YRD' THEN 'METER'
+                    WHEN whs_lokasi_inmaterial.satuan = 'KGM' THEN 'KGM'
+                    ELSE whs_lokasi_inmaterial.satuan
+                END) as unit,
+                0 total_pemakaian_roll,
+                0 short_roll,
+                CONCAT(
+                    '- ',
+                    ROUND((CASE
+                        WHEN whs_lokasi_inmaterial.satuan = 'YRD' THEN whs_lokasi_inmaterial.qty_aktual * 0.9144
+                        ELSE whs_lokasi_inmaterial.qty_aktual
+                    END), 2)
+                ) sisa_kain,
+                '-' status_form,
+                '-' status,
+                COALESCE ( whs_inmaterial_fabric.created_at, whs_inmaterial_fabric.tgl_dok ) updated_at,
+                '-' edited_by,
+                '-' edited_at,
+                'RETUR CUTTING' as tipe
+            FROM signalbit_erp.whs_lokasi_inmaterial
+            LEFT JOIN signalbit_erp.whs_inmaterial_fabric ON whs_inmaterial_fabric.no_dok = whs_lokasi_inmaterial.no_dok
+            WHERE
+                whs_lokasi_inmaterial.no_dok LIKE 'GK/RI%'
+                AND whs_inmaterial_fabric.supplier = 'Production - Cutting'
+                AND whs_lokasi_inmaterial.no_barcode = '" . $request->id . "'
+                AND whs_lokasi_inmaterial.updated_at >= DATE ( NOW()- INTERVAL 2 YEAR )
+            group by
+                whs_lokasi_inmaterial.id
+
             ORDER BY
-                updated_at asc,
-                qty desc
+                updated_at,
+                qty
         ");
 
         return DataTables::of($forms)->toJson();
