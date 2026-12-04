@@ -1242,7 +1242,8 @@ class CuttingFormController extends Controller
     }
 
     /**
-     * Batas selisih (CM) panjang+comma / lebar actual vs marker; di luar ±batas ini form terkunci.
+     * Batas selisih (CM) panjang+comma / lebar actual vs marker; kurang dari -batas ini form terkunci
+     * (lebih dari +batas sementara nonaktif, lihat checkFormCutLengthLock).
      */
     const FORM_CUT_LENGTH_LOCK_DIFF = 3;
 
@@ -1287,8 +1288,9 @@ class CuttingFormController extends Controller
         $pMarkerCm = $this->toCm($marker->panjang_marker, $marker->unit_panjang_marker) + $this->toCm($marker->comma_marker, $marker->unit_comma_marker);
         $pDiff = round($pActCm - $pMarkerCm, 3);
 
-        if ($pDiff < -self::FORM_CUT_LENGTH_LOCK_DIFF || $pDiff > self::FORM_CUT_LENGTH_LOCK_DIFF) {
-            $notes[] = "Selisih panjang actual dengan panjang marker ".$pDiff." CM <br> (batas ±".self::FORM_CUT_LENGTH_LOCK_DIFF." CM) <br> Panjang Actual (".floatval($pAct)." ".strtoupper($unitPAct)." ".floatval($commaAct)." ".strtoupper($unitCommaAct).") <br> Panjang Marker (".floatval($marker->panjang_marker)." ".strtoupper($marker->unit_panjang_marker)." ".floatval($marker->comma_marker)." ".strtoupper($marker->unit_comma_marker).") <br>";
+        // Hanya kurang dari batas yang dikunci, lebih dari batas sementara nonaktif
+        if ($pDiff < -self::FORM_CUT_LENGTH_LOCK_DIFF /* || $pDiff > self::FORM_CUT_LENGTH_LOCK_DIFF */) {
+            $notes[] = "Selisih panjang actual dengan panjang marker ".$pDiff." CM <br> (batas -".self::FORM_CUT_LENGTH_LOCK_DIFF." CM) <br> Panjang Actual (".floatval($pAct)." ".strtoupper($unitPAct)." ".floatval($commaAct)." ".strtoupper($unitCommaAct).") <br> Panjang Marker (".floatval($marker->panjang_marker)." ".strtoupper($marker->unit_panjang_marker)." ".floatval($marker->comma_marker)." ".strtoupper($marker->unit_comma_marker).") <br>";
         }
 
         // Lebar dalam CM
@@ -1297,8 +1299,9 @@ class CuttingFormController extends Controller
             $lMarkerCm = $this->toCm($marker->lebar_marker, $marker->unit_lebar_marker);
             $lDiff = round($lActCm - $lMarkerCm, 3);
 
-            if ($lDiff < -self::FORM_CUT_LENGTH_LOCK_DIFF || $lDiff > self::FORM_CUT_LENGTH_LOCK_DIFF) {
-                $notes[] = "Selisih lebar actual dengan lebar marker ".$lDiff." CM <br> (batas ±".self::FORM_CUT_LENGTH_LOCK_DIFF." CM) <br> Lebar Actual (".floatval($lAct)." ".strtoupper($unitLebarAct).") <br> Lebar Marker (".floatval($marker->lebar_marker)." ".strtoupper($marker->unit_lebar_marker).") <br>";
+            // Hanya kurang dari batas yang dikunci, lebih dari batas sementara nonaktif
+            if ($lDiff < -self::FORM_CUT_LENGTH_LOCK_DIFF /* || $lDiff > self::FORM_CUT_LENGTH_LOCK_DIFF */) {
+                $notes[] = "Selisih lebar actual dengan lebar marker ".$lDiff." CM <br> (batas -".self::FORM_CUT_LENGTH_LOCK_DIFF." CM) <br> Lebar Actual (".floatval($lAct)." ".strtoupper($unitLebarAct).") <br> Lebar Marker (".floatval($marker->lebar_marker)." ".strtoupper($marker->unit_lebar_marker).") <br>";
             }
         }
 

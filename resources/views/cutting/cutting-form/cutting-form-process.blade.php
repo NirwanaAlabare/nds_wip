@@ -2931,7 +2931,7 @@
                     title: 'Form terkunci',
                     html: `Karena
                         <br>
-                        ` + (message ? message : 'Panjang Actual / Lebar Actual selisih ± 3 CM dari Panjang Marker / Lebar Marker') + `
+                        ` + (message ? message : 'Panjang Actual / Lebar Actual lebih pendek lebih dari 3 CM dari Panjang Marker / Lebar Marker') + `
                         <br>
                         Harap laporkan kepada atasan untuk dapat melanjutkan
                         <input type='text' class='my-3 form-control form-control-sm' id='unlock_form_username' placeholder='Masukkan username...' onkeyup='if (event.keyCode == 13) unlockFormLength()'>
