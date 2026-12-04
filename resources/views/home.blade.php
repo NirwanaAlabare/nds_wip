@@ -566,10 +566,17 @@
             </a>
         @endrole
 
-        @role('superadmin')
+        {{-- @role('superadmin')
         <a href="{{ route('general-tools') }}" class="menu-card">
             <div class="menu-img-wrap"><img src="{{ asset('dist/img/general_tools.png') }}" alt="tools"></div>
             <span class="menu-label">General Tools</span>
+        </a>
+        @endrole --}}
+
+        @role(['superadmin', 'marker'])
+        <a href="{{ route('all-tools') }}" class="menu-card">
+            <div class="menu-img-wrap"><img src="{{ asset('dist/img/general_tools.png') }}" alt="all tools"></div>
+            <span class="menu-label">Tools</span>
         </a>
         @endrole
 
