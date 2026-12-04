@@ -23,12 +23,12 @@
                 <div class="d-flex align-items-end gap-3">
                     <div>
                         <label class="form-label">Dari </label>
-                        <input type="date" class="form-control" id="dateFrom" name="dateFrom" value="{{ date('Y-m-d') }}" onchange="reportDefectDatatableReload(); updateFilterOption();">
+                        <input type="date" class="form-control" id="dateFrom" name="dateFrom" value="{{ date('Y-m-d') }}">
                     </div>
                     <span class="mb-2"> - </span>
                     <div>
                         <label class="form-label">Sampai </label>
-                        <input type="date" class="form-control" id="dateTo" name="dateTo" value="{{ date('Y-m-d') }}" onchange="reportDefectDatatableReload(); updateFilterOption();">
+                        <input type="date" class="form-control" id="dateTo" name="dateTo" value="{{ date('Y-m-d') }}">
                     </div>
                     <div>
                         <label class="form-label">Department</label>
