@@ -984,7 +984,7 @@ class SecondaryInController extends Controller
                                                     ".$multiSecondaryBeforeSecondaryIn->qty_in." qty_awal,
                                                     s.lokasi lokasi_tujuan,
                                                     s.tempat tempat_tujuan,
-                                                    ".$currentPartDetailSecondary->urutan." as urutan
+                                                    ".$currentPartDetailSecondary->urutan." as urutan,
                                                     (CASE WHEN max_urutan.max_urutan IS NULL OR (max_urutan.max_urutan IS NOT NULL AND ".$currentPartDetailSecondary->urutan." >= max_urutan.max_urutan) THEN 'finish' ELSE 'process' END) status,
                                                     s.stocker_reject
                                                 from
