@@ -14,11 +14,23 @@
     <link href="{{ asset('plugins/apexcharts/apexcharts.css') }}" rel="stylesheet">
 
     <style>
+        /* Filter header menempel di bawah navbar (navbar juga sticky-top),
+           top diisi tinggi navbar lewat --sticky-filter-top (lihat script di bawah filter) */
         div.sticky {
             position: -webkit-sticky; /* Safari */
             position: sticky;
-            z-index:999;
-            top: 0;
+            z-index: 999;
+            top: var(--sticky-filter-top, 0px);
+            padding: .5rem 0;
+            box-shadow: 0 6px 8px -8px rgba(15, 23, 42, .25);
+        }
+
+        /* HP : filter bertumpuk dan tinggi, tidak perlu menempel */
+        @media (max-width: 767.98px) {
+            div.sticky {
+                position: static;
+                box-shadow: none;
+            }
         }
 
         th.dtfc-fixed-left,
@@ -32,55 +44,58 @@
     @php
         $firstWs = $ws->first();
     @endphp
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="text-sb fw-bold">{{ $firstWs ? $firstWs->ws : '-' }}</h5>
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+        <div>
+            <h5 class="text-sb fw-bold mb-0">{{ $firstWs ? $firstWs->ws : '-' }}</h5>
+            <small class="text-muted">{{ $firstWs ? $firstWs->styleno : '-' }}</small>
+        </div>
         <a href="{{ $page == "dashboard-stocker" ? route('dashboard-stocker') : route('track-stocker') }}" class="btn btn-primary btn-sm"><i class="fa fa-reply"></i> Kembali ke Stock List</a>
     </div>
     <input type="hidden" value="{{ $firstWs ? $firstWs->id_act_cost : '-' }}" id="id">
-    <div class="row sticky" style="background: #f4f6f9;">
-        <div class="col-md-3">
-            <div class="mb-3">
-                <label class="form-label form-label-sm">Worksheet</label>
-                <input type="text" class="form-control" value="{{ $firstWs ? $firstWs->ws : '-' }}" id="ws" readonly>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="mb-3">
-                <label class="form-label form-label-sm">Style</label>
-                <input type="text" class="form-control" value="{{ $firstWs ? $firstWs->styleno : '-' }}" id="style" readonly>
-            </div>
-        </div>
-        <div class="col-md-2">
-            <div class="mb-3">
-                <label class="form-label form-label-sm">Color</label>
-                <select class="form-select select2bs4" id="ws-color-filter">
-                    <option value="" selected>All Color</option>
-                    @foreach ($ws->groupBy("color")->keys() as $color)
-                        <option value="{{ $color }}">{{ $color }}</option>
-                    @endforeach
-                </select>
-            </div>
-        </div>
-        <div class="col-md-2">
-            <div class="mb-3">
-                <label class="form-label form-label-sm">Panel</label>
-                <select class="form-select select2bs4" id="ws-panel-filter">
-                    <option value="" selected>All Panel</option>
-                    @foreach ($panels as $panel)
-                        <option value="{{ $panel->panel }}">{{ $panel->panel }}</option>
-                    @endforeach
-                </select>
-            </div>
-        </div>
-        <div class="col-md-2">
-            <div class="mb-3">
-                <label class="form-label form-label-sm">Size</label>
-                <select class="form-select select2bs4" id="ws-size-filter">
-                    <option value="" selected>All Size</option>
-                    @foreach ($ws->sortBy("id")->groupBy("size")->keys() as $size)
-                        <option value="{{ $size }}">{{ $size }}</option>
-                    @endforeach
-                </select>
+    <script>
+        // Offset sticky filter = tinggi navbar (navbar sticky-top), diperbarui saat resize
+        (function () {
+            function setStickyFilterTop() {
+                let navbar = document.querySelector('.main-header');
+                document.documentElement.style.setProperty('--sticky-filter-top', (navbar ? navbar.offsetHeight : 0) + 'px');
+            }
+
+            setStickyFilterTop();
+            window.addEventListener('resize', setStickyFilterTop);
+            document.addEventListener('DOMContentLoaded', setStickyFilterTop);
+        })();
+    </script>
+    {{-- Filter (menempel di bawah navbar saat scroll) --}}
+    <div class="card sticky mb-3">
+        <div class="card-body">
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Color</label>
+                    <select class="form-select form-select-sm select2bs4" id="ws-color-filter">
+                        <option value="" selected>All Color</option>
+                        @foreach ($ws->groupBy("color")->keys() as $color)
+                            <option value="{{ $color }}">{{ $color }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Panel</label>
+                    <select class="form-select form-select-sm select2bs4" id="ws-panel-filter">
+                        <option value="" selected>All Panel</option>
+                        @foreach ($panels as $panel)
+                            <option value="{{ $panel->panel }}">{{ $panel->panel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Size</label>
+                    <select class="form-select form-select-sm select2bs4" id="ws-size-filter">
+                        <option value="" selected>All Size</option>
+                        @foreach ($ws->sortBy("id")->groupBy("size")->keys() as $size)
+                            <option value="{{ $size }}">{{ $size }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
         </div>
     </div>
