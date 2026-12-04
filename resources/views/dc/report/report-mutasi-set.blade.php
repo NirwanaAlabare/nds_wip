@@ -256,18 +256,18 @@
                     var contentType = jqXHR.getResponseHeader('Content-Type') || '';
 
                     if (contentType.indexOf('text/html') !== -1 || contentType.indexOf('application/json') !== -1) {
-                        iziToast.error({
+                        Swal.fire({
+                            icon: 'error',
                             title: 'Error',
-                            message: 'Export gagal, file tidak terbentuk',
-                            position: 'topCenter'
+                            text: 'Export gagal, file tidak terbentuk',
                         });
                         return;
                     }
 
-                    iziToast.success({
+                    Swal.fire({
+                        icon: 'success',
                         title: 'Success',
-                        message: 'Success',
-                        position: 'topCenter'
+                        text: 'Export berhasil',
                     });
 
                     var blob = new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -285,15 +285,13 @@
                     Swal.close();
                     console.error(jqXHR);
 
-                    iziToast.error({
+                    Swal.fire({
+                        icon: 'error',
                         title: 'Error',
-                        message: 'Export gagal (' + jqXHR.status + ')',
-                        position: 'topCenter'
+                        text: 'Export gagal (' + jqXHR.status + ')',
                     });
                 }
             });
-
-            Swal.close();
         }
     </script>
 @endsection

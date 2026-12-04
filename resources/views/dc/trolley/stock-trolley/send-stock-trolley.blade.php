@@ -278,7 +278,7 @@
             <div class="card-body">
                 <div class="send-toolbar d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div class="d-flex flex-wrap align-items-center gap-2" id="st-filter-group">
-                        <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" id="st-filter-btn" data-bs-toggle="modal" data-bs-target="#filterStockModal">
+                        <button type="button" class="btn btn-outline-primary btn-sm text-nowrap no-active-filters" id="st-filter-btn" data-bs-toggle="modal" data-bs-target="#filterStockModal">
                             <i class="fas fa-filter fa-sm"></i> Filter
                             <span class="badge rounded-pill bg-primary filter-count d-none" id="filter-count">0</span>
                         </button>
