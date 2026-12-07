@@ -3,6 +3,7 @@
 use App\Http\Controllers\General\ErdController;
 use App\Http\Controllers\General\WorkTrackerController;
 use App\Http\Controllers\General\ActionPointController;
+use App\Http\Controllers\General\AllToolsController;
 use App\Http\Controllers\General\GeneralController;
 use App\Http\Controllers\General\InjectAdjustmentController;
 use App\Http\Controllers\General\LockController;
@@ -13,6 +14,9 @@ use App\Http\Controllers\General\TrackController;
 use App\Http\Controllers\General\WorksheetController;
 
 Route::middleware('auth')->group(function () {
+    // All Tools (semua tools modul yang boleh diakses user, lihat config/tools.php)
+    Route::get('/all-tools', [AllToolsController::class, 'index'])->name('all-tools');
+
     // General
     Route::controller(GeneralController::class)->prefix("general")->group(function () {
         // generate unlock token
