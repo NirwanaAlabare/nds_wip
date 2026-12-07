@@ -53,8 +53,8 @@ class ReportFinishingController extends Controller
                             WHERE jd.cancel = 'N'
                         ) mb on output.so_det_id = mb.id_so_det
                         WHERE
-                            a.created_at >= '{$tglAwal} 00:00:00'
-                            AND a.created_at <= '{$tglAkhir} 23:59:59'
+                            a.updated_at >= '{$tglAwal} 00:00:00'
+                            AND a.updated_at <= '{$tglAkhir} 23:59:59'
                             AND mp.cancel = 'N'
                         GROUP BY
                             master.secondary,
@@ -214,8 +214,8 @@ class ReportFinishingController extends Controller
                             WHERE jd.cancel = 'N'
                         ) mb on output.so_det_id = mb.id_so_det
                         WHERE
-                            a.created_at >= '{$tglAwal} 00:00:00'
-                            AND a.created_at <= '{$tglAkhir} 23:59:59'
+                            a.updated_at >= '{$tglAwal} 00:00:00'
+                            AND a.updated_at <= '{$tglAkhir} 23:59:59'
                             AND mp.cancel = 'N'
                         GROUP BY
                             master.secondary,
@@ -266,8 +266,8 @@ class ReportFinishingController extends Controller
                             WHERE jd.cancel = 'N'
                         ) mb on output.so_det_id = mb.id_so_det
                         WHERE
-                            a.created_at >= '{$tglAwal} 00:00:00'
-                            AND a.created_at <= '{$tglAkhir} 23:59:59'
+                            a.updated_at >= '{$tglAwal} 00:00:00'
+                            AND a.updated_at <= '{$tglAkhir} 23:59:59'
                             AND mp.cancel = 'N'
                             AND (a.status = 'rft' OR a.status = 'rework')
                         GROUP BY
