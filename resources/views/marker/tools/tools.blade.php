@@ -67,6 +67,15 @@
         text-align: center;
         transition: color .2s ease-in-out;
         }
+
+        #markerToolsTab .nav-link {
+            color: #238380 !important;
+        }
+
+        #markerToolsTab .nav-link.active {
+            color: #082149 !important;
+            font-weight: 800;
+        }
     </style>
 @endsection
 
@@ -149,6 +158,16 @@
                                     <th class="text-center">Action</th>
                                     <th class="text-center">Perubahan</th>
                                     <th class="text-center">Oleh</th>
+                                </tr>
+                                <tr class="activity-log-filter">
+                                    <th class="sorting_disabled"></th>
+                                    <th class="sorting_disabled"><input type="text" class="form-control form-control-sm" data-col="1"></th>
+                                    <th class="sorting_disabled"><input type="text" class="form-control form-control-sm" data-col="2"></th>
+                                    <th class="sorting_disabled"><input type="text" class="form-control form-control-sm" data-col="3"></th>
+                                    <th class="sorting_disabled"><input type="text" class="form-control form-control-sm" data-col="4"></th>
+                                    <th class="sorting_disabled"></th>
+                                    <th class="sorting_disabled"></th>
+                                    <th class="sorting_disabled"><input type="text" class="form-control form-control-sm" data-col="7"></th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
@@ -498,9 +517,18 @@
         function tableReload() {
             if (table) table.destroy();
 
+            // Bawa nilai filter header yang sudah terisi ke inisialisasi baru
+            const searchCols = Array.from({ length: 8 }, () => null);
+            $('#activity-log-table thead tr.activity-log-filter input').each(function () {
+                if (this.value) searchCols[$(this).data('col')] = { search: this.value };
+            });
+
             table = $('#activity-log-table').DataTable({
+                searchCols: searchCols,
                 ordering: false,
-                searching: false,
+                searching: true,
+                dom: 'lrtip', // sembunyikan search global, filter via header
+                orderCellsTop: true,
                 processing: true,
                 serverSide: true,
                 ajax: {
@@ -580,20 +608,20 @@
                 ],
             });
 
-            // Header filter — skip kolom #, Action, Perubahan
-            const skipCols = [0, 5, 6];
-            $('#activity-log-table thead tr:eq(1)').remove();
-            $('#activity-log-table thead tr:eq(0)').clone(false).appendTo('#activity-log-table thead');
-            $('#activity-log-table thead tr:eq(1) th').each(function (i) {
-                if (skipCols.includes(i)) { $(this).html(''); return; }
-                $(this).html('<input type="text" class="form-control form-control-sm" style="width:100%;">');
-                $('input', this).on('keyup change', function () {
-                    if (table.column(i).search() !== this.value) {
-                        table.column(i).search(this.value).draw();
-                    }
-                });
-            });
         }
+
+        // Header filter (didaftarkan sekali, baris filter statis di HTML)
+        let activityLogFilterTimer = null;
+        $(document).on('keyup change', '#activity-log-table thead tr.activity-log-filter input', function () {
+            const col = $(this).data('col');
+            const val = this.value;
+            clearTimeout(activityLogFilterTimer);
+            activityLogFilterTimer = setTimeout(() => {
+                if (table && table.column(col).search() !== val) {
+                    table.column(col).search(val).draw();
+                }
+            }, 400);
+        });
 
         // ===== Sub Size: selection & mass delete =====
         let subSizeSelected = new Map(); // id => label
