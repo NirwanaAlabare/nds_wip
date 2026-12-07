@@ -78,14 +78,14 @@
         #pbj :is(#wsF, #poF) .select2-container--focus .select2-selection--multiple,
         #pbj :is(#wsF, #poF) .select2-container--open .select2-selection--multiple { border-color: var(--green); box-shadow: 0 0 0 3px var(--focus); }
         #pbj :is(#wsF, #poF) .select2-container--disabled .select2-selection--multiple { background: var(--input-ro); cursor: not-allowed; }
-        #pbj :is(#wsF, #poF) .select2-selection__rendered { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0; margin: 0; }
-        #pbj :is(#wsF, #poF) .select2-selection__choice { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: 0; background: var(--green-lt); color: var(--green-dk); border: 1px solid var(--green-bd); border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+        #pbj :is(#wsF, #poF) .select2-selection__rendered { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0; margin: 0; overflow: visible; white-space: normal; }
+        #pbj :is(#wsF, #poF) .select2-selection__choice { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: 0; background: var(--green-lt); color: var(--green-dk); border: 1px solid var(--green-bd); border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 13.5px; font-weight: 600; line-height: 1.4; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
         #pbj :is(#wsF, #poF) .select2-container--disabled .select2-selection__choice { padding-right: 8px; }
         #pbj :is(#wsF, #poF) .select2-selection__choice__remove { float: none; margin: 0; padding: 0 3px; border: 0; border-radius: 4px; color: var(--green-dk); font-size: 15px; line-height: 1; }
         #pbj :is(#wsF, #poF) .select2-selection__choice__remove:hover { background: var(--focus); color: var(--green-dk); }
-        #pbj :is(#wsF, #poF) .select2-search--inline { flex: 1; }
+        #pbj :is(#wsF, #poF) .select2-search--inline { flex: 1; min-width: 0; }
         #pbj :is(#wsF, #poF) .select2-search--inline .select2-search__field,
-        #pbj :is(#wsF, #poF) .select2-search--inline .select2-search__field:focus { margin: 0; height: 28px !important; min-width: 140px; width: 100% !important; font-size: 15px; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0; outline: none; }
+        #pbj :is(#wsF, #poF) .select2-search--inline .select2-search__field:focus { margin: 0; height: 28px !important; min-width: 80px; width: 100% !important; box-sizing: border-box; font-size: 15px; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0; outline: none; }
         #pbj :is(#wsF, #poF) .select2-selection__clear { margin-right: 4px; }
         #pbj :is(#wsF, #poF) .select2-dropdown { border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0002; overflow: hidden; margin-top: 4px; }
         #pbj :is(#wsF, #poF) .select2-results__options { max-height: 260px; }
@@ -879,9 +879,25 @@
                REFERENSI: PO atau WS
                ========================================================= */
             const $po = jQuery("#po"), $ws = jQuery("#ws");
+            // Opsi forceBelow: dropdown selalu di bawah kotak. Bawaan Select2 pindah ke atas kalau ruang bawah kurang
+            // (kotak PO/WS makin tinggi tiap tag ditambah, jadi dropdown sering loncat ke atas).
+            // require(string) = sinkron; require([..], cb) di almond asinkron -> patch telat, Select2 keburu init
+            (AttachBody => {
+                const orig = AttachBody.prototype._positionDropdown;
+                AttachBody.prototype._positionDropdown = function () {
+                    orig.call(this);
+                    if (!this.options.get("forceBelow") || !this.$dropdown.hasClass("select2-dropdown--above")) return;
+                    let $p = this.$dropdownParent;
+                    if ($p.css("position") === "static") $p = $p.offsetParent();
+                    const top = this.$container.offset().top + this.$container.outerHeight(false) - $p.offset().top;
+                    this.$dropdown.removeClass("select2-dropdown--above").addClass("select2-dropdown--below");
+                    this.$container.removeClass("select2-container--above").addClass("select2-container--below");
+                    this.$dropdownContainer.css("top", top);
+                };
+            })(jQuery.fn.select2.amd.require("select2/dropdown/attachBody"));
             // PO bisa lebih dari satu (tampilan sama dengan WS)
             $po.select2({
-                theme: "bootstrap4", placeholder: "Cari & pilih PO", allowClear: true,
+                theme: "bootstrap4", placeholder: "Cari & pilih PO", allowClear: true, forceBelow: true,
                 closeOnSelect: false, dropdownParent: jQuery("#poF"),
                 templateResult: d => {
                     if (!d.id) return d.text;
@@ -889,7 +905,7 @@
                 },
             });
             $ws.select2({
-                theme: "bootstrap4", placeholder: "Cari & pilih WS", allowClear: true,
+                theme: "bootstrap4", placeholder: "Cari & pilih WS", allowClear: true, forceBelow: true,
                 closeOnSelect: false, dropdownParent: jQuery("#wsF"),
                 templateResult: d => {
                     if (!d.id) return d.text;
