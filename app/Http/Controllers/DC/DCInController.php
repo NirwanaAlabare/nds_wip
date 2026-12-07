@@ -20,6 +20,7 @@ use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use \avadim\FastExcelLaravel\Excel as FastExcel;
 use Carbon\Carbon;
+use App\Services\DcService;
 use DB;
 
 class DCInController extends Controller
@@ -156,7 +157,7 @@ class DCInController extends Controller
                 left join part_detail pd_com on pd_com.id = pd.from_part_detail
                 left join part p_com on p_com.id = pd_com.part_id
                 left join master_part mp on mp.id = pd.master_part_id
-                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color AND (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= a.tgl_trans ELSE 1=1 END)
+                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color AND ".DcService::partCustomCondition('a.tgl_trans', 'f', 's', 'CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= a.tgl_trans ELSE 1=1 END')."
                 LEFT JOIN stocker_reject srej ON srej.id = s.stocker_reject
                 LEFT JOIN dc_in_input dc ON dc.id = srej.dc_in_id
                 LEFT JOIN secondary_inhouse_input sii ON sii.id = srej.secondary_inhouse_id
@@ -1294,6 +1295,9 @@ class DCInController extends Controller
         $timestamp = Carbon::now();
         $user = Auth::user()->name;
 
+        // Log : stocker yang akan disimpan (list tmp milik user)
+        $tmpToSave = $this->getTmpDcInToSave($user);
+
         // Check Close Order
         $tmpOrder = collect(DB::select("
             select
@@ -1320,9 +1324,11 @@ class DCInController extends Controller
             }
         }
         if ($closeOrderMessage) {
+            $failedMessage = 'Data gagal disimpan. Hapus stocker berikut dari List Data : <br>'.$closeOrderMessage;
+
             return array(
                 'status' => 400,
-                'message' => 'Data gagal disimpan. Hapus stocker berikut dari List Data : <br>'.$closeOrderMessage,
+                'message' => $failedMessage,
             );
         }
 
@@ -1348,135 +1354,170 @@ class DCInController extends Controller
         $message = "<br>";
         foreach ($dcRescan as $rescan) {
             if (checkClosingDate($rescan->tgl_trans)) {
+                $failedMessage = 'Stocker <b>'.$rescan->id_qr_stocker.'</b> tidak dapat di rescan karena periode sudah ditutup. <br><br> Tanggal scan : <b>'.$rescan->tgl_trans.'</b>';
+
                 return array(
                     'status' => 400,
-                    'message' => 'Stocker <b>'.$rescan->id_qr_stocker.'</b> tidak dapat di rescan karena periode sudah ditutup. <br><br> Tanggal scan : <b>'.$rescan->tgl_trans.'</b>',
+                    'message' => $failedMessage,
                 );
             }
             $message .= "<br> <span class='text-danger fw-bold'>" . $rescan->id_qr_stocker . " sudah discan pada tanggal " . $rescan->tgl_trans . "</span>";
         }
 
-        // DC In Input Insert
-        DB::insert("
-            REPLACE INTO dc_in_input
-            (
-                id_qr_stocker,
-                tgl_trans,
-                tujuan,
-                lokasi,
-                tempat,
-                qty_awal,
-                qty_reject,
-                qty_replace,
-                user,
-                status,
-                created_by,
-                created_by_username,
-                created_at,
-                updated_at,
-                rescanned,
-                rescanned_by,
-                rescanned_by_username,
-                rescanned_at
-            )
-            select
-                tmp.id_qr_stocker,
-                COALESCE(dc.tgl_trans, '$tgltrans') tgl_trans,
-                tmp.tujuan,
-                tmp.lokasi,
-                tmp.tempat,
-                (case when ms.qty_ply_mod > 0 THEN ms.qty_ply_mod ELSE ms.qty_ply END) qty_awal,
-                tmp.qty_reject,
-                tmp.qty_replace,
-                tmp.user,
-                'N',
-                COALESCE(dc.created_by, '" . Auth::user()->id . "') created_by,
-                COALESCE(dc.created_by_username,'" . Auth::user()->username . "') created_by_username,
-                COALESCE(dc.created_at, '$timestamp') created_at,
-                '$timestamp' updated_at,
-                (CASE WHEN dc.id IS NOT NULL THEN 1 ELSE 0 END) rescanned,
-                (CASE WHEN dc.id IS NOT NULL THEN '" . Auth::user()->id . "' ELSE null END) rescanned_by,
-                (CASE WHEN dc.id IS NOT NULL THEN '" . Auth::user()->username . "' ELSE null END) rescanned_by_username,
-                '$timestamp' rescanned_at
-            from
-                tmp_dc_in_input_new tmp
-                left join stocker_input ms on tmp.id_qr_stocker = ms.id_qr_stocker
-                left join dc_in_input dc on dc.id_qr_stocker = ms.id_qr_stocker
-            where
-                tmp.tujuan > '' and
-                tmp.lokasi > '' and
-                tmp.tempat > '' and
-                tmp.user = '$user'
-        ");
-
-        // Update Stocker
-        $data_tmp_dc_in = DB::select("
-            SELECT
-                s.id_qr_stocker,
-                (case when s.qty_ply_mod > 0 THEN s.qty_ply_mod ELSE s.qty_ply END) - coalesce(tmp.qty_reject,0) + coalesce(tmp.qty_replace,0) qty_in,
-                tmp.qty_reject,
-                tmp.qty_replace,
-                COALESCE(ms.tujuan, ms_old.tujuan) tujuan,
-                tmp.tempat,
-                tmp.lokasi,
-                tmp.ket,
-                concat(so_det_id,'_',range_awal,'_',range_akhir,'_',shade) kode
-            from
-                stocker_input s
-                left join part_detail pd on s.part_detail_id = pd.id
-                left join part_detail_secondary pds on pds.part_detail_id = pd.id
-                left join master_secondary ms on pds.master_secondary_id = ms.id
-                left join master_secondary ms_old on ms_old.id = pd.master_secondary_id
-                left join tmp_dc_in_input_new tmp on s.id_qr_stocker = tmp.id_qr_stocker
-            where
-                (s.cancel is null or s.cancel != 'y') and
-                (CASE WHEN pds.id IS NOT NULL THEN pds.urutan = 1 ELSE pd.id IS NOT NULL END) and
-                tmp.user = '" . $user . "' and
-                ms.tujuan = 'NON SECONDARY'
-            group by
-                concat(so_det_id,'_',range_awal,'_',range_akhir,'_',shade)
-        ");
-        foreach ($data_tmp_dc_in as $data_tmp) {
-            if ($data_tmp) {
-                Stocker::whereRaw("concat(so_det_id,'_',range_awal,'_',range_akhir,'_',shade) = '" . $data_tmp->kode . "'")->update([
-                    "tempat" => $data_tmp->tempat,
-                    "lokasi" => $data_tmp->lokasi,
-                ]);
-            }
+        // Log : data dc in lama dari stocker yang di-rescan (sebelum ditimpa REPLACE)
+        $rescanOldData = [];
+        $rescanIds = $dcRescan->pluck("dc_id")->toArray();
+        if (count($rescanIds) > 0) {
+            $rescanOldData = DB::table("dc_in_input")->
+                select("id", "id_qr_stocker", "tgl_trans", "tujuan", "lokasi", "tempat", "qty_awal", "qty_reject", "qty_replace", "created_by_username", "created_at")->
+                whereIn("id", $rescanIds)->
+                get()->
+                toArray();
         }
 
-        // Rack Detail Stocker Insert
-        DB::insert("
-            INSERT INTO rack_detail_stocker
-            (
-                detail_rack_id,
-                nm_rak,
-                stocker_id,
-                qty_in,
-                status,
-                created_at,
-                updated_at
-            )
-            select
-                r.id,nama_detail_rak,
-                tmp.id_qr_stocker,
-                (case when s.qty_ply_mod > 0 THEN s.qty_ply_mod ELSE s.qty_ply END) - qty_reject + qty_replace qty_in,
-                'active',
-                '$timestamp',
-                '$timestamp'
-            from
-                tmp_dc_in_input_new tmp
-                left join rack_detail r on tmp.lokasi = r.nama_detail_rak
-                left join stocker_input s on tmp.id_qr_stocker = s.id_qr_stocker
-            where
-                tmp.tujuan = 'NON SECONDARY' and
-                tmp.tempat = 'RAK' and
-                tmp.tujuan > '' and
-                tmp.lokasi > '' and
-                tmp.tempat > '' and
-                (s.cancel is null or s.cancel != 'y') and
-                user = '$user'
-        ");
+        DB::beginTransaction();
+        try {
+            // DC In Input Insert
+            // affectingStatement : supaya tahu ada baris yang berubah atau tidak (REPLACE menghitung 2 baris untuk tiap rescan)
+            $affected = DB::affectingStatement("
+                REPLACE INTO dc_in_input
+                (
+                    id_qr_stocker,
+                    tgl_trans,
+                    tujuan,
+                    lokasi,
+                    tempat,
+                    qty_awal,
+                    qty_reject,
+                    qty_replace,
+                    user,
+                    status,
+                    created_by,
+                    created_by_username,
+                    created_at,
+                    updated_at,
+                    rescanned,
+                    rescanned_by,
+                    rescanned_by_username,
+                    rescanned_at
+                )
+                select
+                    tmp.id_qr_stocker,
+                    COALESCE(dc.tgl_trans, '$tgltrans') tgl_trans,
+                    tmp.tujuan,
+                    tmp.lokasi,
+                    tmp.tempat,
+                    (case when ms.qty_ply_mod > 0 THEN ms.qty_ply_mod ELSE ms.qty_ply END) qty_awal,
+                    tmp.qty_reject,
+                    tmp.qty_replace,
+                    tmp.user,
+                    'N',
+                    COALESCE(dc.created_by, '" . Auth::user()->id . "') created_by,
+                    COALESCE(dc.created_by_username,'" . Auth::user()->username . "') created_by_username,
+                    COALESCE(dc.created_at, '$timestamp') created_at,
+                    '$timestamp' updated_at,
+                    (CASE WHEN dc.id IS NOT NULL THEN 1 ELSE 0 END) rescanned,
+                    (CASE WHEN dc.id IS NOT NULL THEN '" . Auth::user()->id . "' ELSE null END) rescanned_by,
+                    (CASE WHEN dc.id IS NOT NULL THEN '" . Auth::user()->username . "' ELSE null END) rescanned_by_username,
+                    '$timestamp' rescanned_at
+                from
+                    tmp_dc_in_input_new tmp
+                    left join stocker_input ms on tmp.id_qr_stocker = ms.id_qr_stocker
+                    left join dc_in_input dc on dc.id_qr_stocker = ms.id_qr_stocker
+                where
+                    tmp.tujuan > '' and
+                    tmp.lokasi > '' and
+                    tmp.tempat > '' and
+                    tmp.user = '$user'
+            ");
+
+            // Update Stocker
+            $data_tmp_dc_in = DB::select("
+                SELECT
+                    s.id_qr_stocker,
+                    (case when s.qty_ply_mod > 0 THEN s.qty_ply_mod ELSE s.qty_ply END) - coalesce(tmp.qty_reject,0) + coalesce(tmp.qty_replace,0) qty_in,
+                    tmp.qty_reject,
+                    tmp.qty_replace,
+                    COALESCE(ms.tujuan, ms_old.tujuan) tujuan,
+                    tmp.tempat,
+                    tmp.lokasi,
+                    tmp.ket,
+                    concat(so_det_id,'_',range_awal,'_',range_akhir,'_',shade) kode
+                from
+                    stocker_input s
+                    left join part_detail pd on s.part_detail_id = pd.id
+                    left join part_detail_secondary pds on pds.part_detail_id = pd.id
+                    left join master_secondary ms on pds.master_secondary_id = ms.id
+                    left join master_secondary ms_old on ms_old.id = pd.master_secondary_id
+                    left join tmp_dc_in_input_new tmp on s.id_qr_stocker = tmp.id_qr_stocker
+                where
+                    (s.cancel is null or s.cancel != 'y') and
+                    (CASE WHEN pds.id IS NOT NULL THEN pds.urutan = 1 ELSE pd.id IS NOT NULL END) and
+                    tmp.user = '" . $user . "' and
+                    ms.tujuan = 'NON SECONDARY'
+                group by
+                    concat(so_det_id,'_',range_awal,'_',range_akhir,'_',shade)
+            ");
+            foreach ($data_tmp_dc_in as $data_tmp) {
+                if ($data_tmp) {
+                    Stocker::whereRaw("concat(so_det_id,'_',range_awal,'_',range_akhir,'_',shade) = '" . $data_tmp->kode . "'")->update([
+                        "tempat" => $data_tmp->tempat,
+                        "lokasi" => $data_tmp->lokasi,
+                    ]);
+                }
+            }
+
+            // Rack Detail Stocker Insert
+            DB::insert("
+                INSERT INTO rack_detail_stocker
+                (
+                    detail_rack_id,
+                    nm_rak,
+                    stocker_id,
+                    qty_in,
+                    status,
+                    created_at,
+                    updated_at
+                )
+                select
+                    r.id,nama_detail_rak,
+                    tmp.id_qr_stocker,
+                    (case when s.qty_ply_mod > 0 THEN s.qty_ply_mod ELSE s.qty_ply END) - qty_reject + qty_replace qty_in,
+                    'active',
+                    '$timestamp',
+                    '$timestamp'
+                from
+                    tmp_dc_in_input_new tmp
+                    left join rack_detail r on tmp.lokasi = r.nama_detail_rak
+                    left join stocker_input s on tmp.id_qr_stocker = s.id_qr_stocker
+                where
+                    tmp.tujuan = 'NON SECONDARY' and
+                    tmp.tempat = 'RAK' and
+                    tmp.tujuan > '' and
+                    tmp.lokasi > '' and
+                    tmp.tempat > '' and
+                    (s.cancel is null or s.cancel != 'y') and
+                    user = '$user'
+            ");
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            // Batalkan semua perubahan, lalu lempar ulang supaya perilaku error tetap sama seperti sebelumnya
+            DB::rollBack();
+            throw $e;
+        }
+
+        // Log : hanya jika ada data dc in yang benar-benar berubah
+        if ($affected > 0) {
+            $this->writeDcInLog([
+                "status" => "success",
+                "message" => "Data DC In disimpan.",
+                "total" => count($tmpToSave),
+                "rescan_total" => count($rescanOldData),
+                "stockers" => $tmpToSave,
+                "rescan_old" => $rescanOldData,
+            ]);
+        }
 
         // Trolley Stocker Insert
         // $lastKode = DB::table('trolley_stocker')
@@ -1536,9 +1577,52 @@ class DCInController extends Controller
     {
         $user = Auth::user()->name;
 
-        DB::delete(
+        // Log : simpan dulu data yang akan dihapus (setelah dihapus tidak bisa dilacak lagi)
+        $tmpToDelete = $this->getTmpDcInToSave($user);
+
+        $deleted = DB::delete(
             "DELETE FROM tmp_dc_in_input_new where tujuan > '' and lokasi > '' and tempat > '' and user = '$user'"
         );
+
+        // Log : hanya jika ada baris yang benar-benar terhapus
+        if ($deleted > 0) {
+            $this->writeDcInLog([
+                "status" => "success",
+                "message" => "List DC In dihapus.",
+                "total" => $deleted,
+                "stockers" => $tmpToDelete,
+            ]);
+        }
+    }
+
+    /**
+     * Ambil list tmp DC In milik user yang siap disimpan
+     * (kondisinya sama dengan query di store() & destroy()).
+     */
+    private function getTmpDcInToSave($user)
+    {
+        return DB::table("tmp_dc_in_input_new")->
+            select("id_qr_stocker", "tujuan", "tempat", "lokasi", "qty_reject", "qty_replace", "ket")->
+            where("tujuan", ">", "")->
+            where("lokasi", ">", "")->
+            where("tempat", ">", "")->
+            where("user", $user)->
+            get()->
+            toArray();
+    }
+
+    /**
+     * Simpan log DC In ke activity_log_history (lewat helper logHistory).
+     * activity, subject_type & route_name terisi otomatis dari route.
+     * Kalau log gagal disimpan, transaksi tetap jalan (error hanya dicatat di laravel.log).
+     */
+    private function writeDcInLog(array $properties)
+    {
+        try {
+            logHistory(null, $properties);
+        } catch (\Throwable $e) {
+            \Log::warning("Log DC In gagal disimpan : ".$e->getMessage());
+        }
     }
 
     public function dcInList(Request $request)

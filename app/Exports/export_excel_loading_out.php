@@ -8,6 +8,7 @@ use Maatwebsite\Excel\Concerns\FromView;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Events\AfterSheet;
+use App\Services\DcService;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
@@ -65,7 +66,7 @@ class export_excel_loading_out implements FromView, ShouldAutoSize, WithEvents
             left join part prt on prt.id = p.part_id
             LEFT JOIN part_detail pd_com ON pd_com.id = p.from_part_detail AND p.part_status = 'complement'
             LEFT JOIN part p_com ON p_com.id = pd_com.part_id
-            LEFT JOIN part_custom pcust ON pcust.part_id = prt.id and pcust.part_detail_id = p.id and pcust.color = si.color
+            LEFT JOIN part_custom pcust ON pcust.part_id = prt.id and pcust.part_detail_id = p.id and pcust.color = si.color AND ".DcService::partCustomCondition('a.tgl_form', null, 'si')."
             left join master_part mp on p.master_part_id = mp.id
             left join part_detail_item pdi on p.id = pdi.part_detail_id
             left join signalbit_erp.bom_jo_item k on pdi.bom_jo_item_id = k.id
