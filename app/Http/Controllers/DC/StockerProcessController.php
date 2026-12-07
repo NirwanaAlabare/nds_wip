@@ -6,6 +6,7 @@ use App\Models\Stocker\Stocker;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use \avadim\FastExcelLaravel\Excel as FastExcel;
+use App\Services\DcService;
 use DB;
 
 class StockerProcessController extends Controller
@@ -268,7 +269,7 @@ class StockerProcessController extends Controller
             LEFT JOIN master_sb_ws ON master_sb_ws.id_so_det = stocker_input.so_det_id
             LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
             LEFT JOIN part ON part.id = part_detail.part_id
-            LEFT JOIN part_custom pcust ON pcust.part_id = part.id AND pcust.part_detail_id = part_detail.id AND pcust.color = master_sb_ws.color
+            LEFT JOIN part_custom pcust ON pcust.part_id = part.id AND pcust.part_detail_id = part_detail.id AND pcust.color = master_sb_ws.color AND ".DcService::partCustomCondition('DATE(stocker_input.created_at)', null, 'stocker_input')."
             LEFT JOIN part_detail pd_com ON pd_com.id = part_detail.from_part_detail
             LEFT JOIN part p_com ON p_com.id = pd_com.part_id
             LEFT JOIN master_part ON master_part.id = part_detail.master_part_id

@@ -17,6 +17,7 @@ use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use \avadim\FastExcelLaravel\Excel as FastExcel;
 use Carbon\Carbon;
+use App\Services\DcService;
 use DB;
 
 class SecondaryInController extends Controller
@@ -172,7 +173,7 @@ class SecondaryInController extends Controller
             left join form_cut_piece fp on fp.id = s.form_piece_id
             left join part_detail pd on s.part_detail_id = pd.id
             left join part p on p.id = pd.part_id
-            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('a.tgl_trans', 'f')."
             left join part_detail pd_com on pd_com.id = pd.from_part_detail
             left join part p_com on p_com.id = pd_com.part_id
             left join master_secondary ms on ms.id = pd.master_secondary_id
@@ -238,7 +239,7 @@ class SecondaryInController extends Controller
             left join form_cut_piece fp on fp.id = s.form_piece_id
             left join part_detail pd on s.part_detail_id = pd.id
             left join part p on p.id = pd.part_id
-            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('a.tgl_trans', 'f')."
             left join part_detail pd_com on pd_com.id = pd.from_part_detail
             left join part p_com on p_com.id = pd_com.part_id
             left join master_secondary ms on ms.id = pd.master_secondary_id
@@ -349,7 +350,7 @@ class SecondaryInController extends Controller
                     left join form_cut_piece fp on fp.id = s.form_piece_id
                     left join part_detail pd on s.part_detail_id = pd.id
                     left join part p on pd.part_id = p.id
-                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('a.tgl_trans', 'f')."
                     left join master_secondary ms on ms.id = pd.master_secondary_id
                     left join master_part mp on mp.id = pd.master_part_id
                     left join dc_in_input dc on a.id_qr_stocker = dc.id_qr_stocker
@@ -590,7 +591,7 @@ class SecondaryInController extends Controller
                                 left join form_cut_piece c on s.form_piece_id = c.id
                                 left join part_detail pd on s.part_detail_id = pd.id
                                 left join part p on p.id = pd.part_id
-                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                 left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                 left join part p_com on p_com.id = pd_com.part_id
                                 left join (
@@ -702,7 +703,7 @@ class SecondaryInController extends Controller
                                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                                     left join part p_com on p_com.id = pd_com.part_id
                                                     left join part_detail_secondary pds on pds.part_detail_id = pd.id
-                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                                     left join master_part mp on pd.master_part_id = mp.id
                                                     left join master_secondary ms on ms.id = pds.master_secondary_id
                                                     left join marker_input mi on a.id_marker = mi.kode
@@ -765,7 +766,7 @@ class SecondaryInController extends Controller
                                                 left join part p on p.id = pd.part_id
                                                 left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                                 left join part p_com on p_com.id = pd_com.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                                 left join part_detail_secondary pds on pds.part_detail_id = pd.id
                                                 left join master_part mp on pd.master_part_id = mp.id
                                                 left join master_secondary ms on ms.id = pds.master_secondary_id
@@ -864,7 +865,7 @@ class SecondaryInController extends Controller
                                                         left join part p on p.id = pd.part_id
                                                         left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                                         left join part p_com on p_com.id = pd_com.part_id
-                                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                                         left join part_detail_secondary pds on pds.part_detail_id = pd.id
                                                         left join master_part mp on pd.master_part_id = mp.id
                                                         left join master_secondary ms on ms.id = pds.master_secondary_id
@@ -925,7 +926,7 @@ class SecondaryInController extends Controller
                                                         left join part p on p.id = pd.part_id
                                                         left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                                         left join part p_com on p_com.id = pd_com.part_id
-                                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                                         left join part_detail_secondary pds on pds.part_detail_id = pd.id
                                                         left join master_part mp on pd.master_part_id = mp.id
                                                         left join master_secondary ms on ms.id = pds.master_secondary_id
@@ -997,7 +998,7 @@ class SecondaryInController extends Controller
                                                     left join part p on p.id = pd.part_id
                                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                                     left join part p_com on p_com.id = pd_com.part_id
-                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                                     left join part_detail_secondary pds on pds.part_detail_id = pd.id
                                                     left join master_part mp on pd.master_part_id = mp.id
                                                     left join master_secondary ms on ms.id = pds.master_secondary_id
@@ -1073,7 +1074,7 @@ class SecondaryInController extends Controller
                                             left join part p on p.id = pd.part_id
                                             left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                             left join part p_com on p_com.id = pd_com.part_id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                             left join (
                                                 select
                                                     part_detail_id,
@@ -1156,7 +1157,7 @@ class SecondaryInController extends Controller
                                                     left join part p on p.id = pd.part_id
                                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                                     left join part p_com on p_com.id = pd_com.part_id
-                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                                     left join part_detail_secondary pds on pds.part_detail_id = pd.id
                                                     left join master_part mp on pd.master_part_id = mp.id
                                                     left join master_secondary ms on ms.id = pds.master_secondary_id
@@ -1241,7 +1242,7 @@ class SecondaryInController extends Controller
                                         left join form_cut_piece c on s.form_piece_id = c.id
                                         left join part_detail pd on s.part_detail_id = pd.id
                                         left join part p on p.id = pd.part_id
-                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                                         left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                         left join part p_com on p_com.id = pd_com.part_id
                                         left join (
@@ -1311,7 +1312,7 @@ class SecondaryInController extends Controller
                             left join part p on p.id = pd.part_id
                             left join part_detail pd_com on pd_com.id = pd.from_part_detail
                             left join part p_com on p_com.id = pd_com.part_id
-                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                             left join master_part mp on pd.master_part_id = mp.id
                             left join marker_input mi on a.id_marker = mi.kode
                             left join dc_in_input dc on s.id_qr_stocker = dc.id_qr_stocker
@@ -1383,7 +1384,7 @@ class SecondaryInController extends Controller
             left join part p on p.id = pd.part_id
             left join part_detail pd_com on pd_com.id = pd.from_part_detail
             left join part p_com on p_com.id = pd_com.part_id
-            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
             left join master_part mp on pd.master_part_id = mp.id
             left join marker_input mi on a.id_marker = mi.kode
             left join dc_in_input dc on s.id_qr_stocker = dc.id_qr_stocker
