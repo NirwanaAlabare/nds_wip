@@ -462,25 +462,27 @@ class PengeluaranBarangJadiSoController extends Controller
     // Baris detail + mode per PO, dipakai get_detail & store (store menghitung ulang stok dari data terbaru)
     private function detailRows(Request $request)
     {
-        $po = trim((string) $request->input('po', ''));
-        $perPo = $po !== '' || $request->boolean('per_po');
+        // PO bisa lebih dari satu (po[]); tetap terima string tunggal
+        $po = array_values(array_unique(array_filter(array_map(fn ($p) => trim((string) $p), (array) $request->input('po', [])), 'strlen')));
+        $perPo = $po || $request->boolean('per_po');
+        $inPo = implode(',', array_fill(0, count($po), '?'));
 
-        if ($po !== '' && $request->boolean('all')) {
+        if ($po && $request->boolean('all')) {
             // Buyer SEWING: PO tidak difilter buyer, sama dengan get_ref all=1
             $ids = array_map(fn ($r) => (int) $r->id_cost, DB::connection('mysql_sb')->select("
                 select distinct m.id_act_cost as id_cost
                 from laravel_nds.master_sb_ws m
                 inner join laravel_nds.ppic_master_so p on p.id_so_det = m.id_so_det
-                where p.po = ?
-            ", [$po]));
-        } elseif ($po !== '') {
+                where p.po in ($inPo)
+            ", $po));
+        } elseif ($po) {
             $ids = array_map(fn ($r) => (int) $r->id_cost, DB::connection('mysql_sb')->select("
                 select distinct m.id_act_cost as id_cost
                 from laravel_nds.master_sb_ws m
                 inner join laravel_nds.ppic_master_so p on p.id_so_det = m.id_so_det
                 inner join act_costing ac on ac.id = m.id_act_cost
-                where p.po = ? and ac.id_buyer = ?
-            ", [$po, $request->id_buyer]));
+                where p.po in ($inPo) and ac.id_buyer = ?
+            ", array_merge($po, [$request->id_buyer])));
         } else {
             $ids = array_map('intval', (array) $request->input('ws_ids', []));
         }
@@ -1016,13 +1018,13 @@ class PengeluaranBarangJadiSoController extends Controller
 
     // Detail per so_det + PO dari laravel_nds.ppic_master_so
     // (so.id_cost -> master_sb_ws.id_act_cost, lalu master_sb_ws.id_so_det -> ppic_master_so.id_so_det).
-    // $po diisi (mode PO) -> hanya PO tsb. Pola stok sama dengan pemasukan:
+    // $po diisi (mode PO, bisa lebih dari satu) -> hanya PO tsb. Pola stok sama dengan pemasukan:
     // masuk = bpb nds (po_fg), keluar = bppb SJ-FG yang no_sb-nya ada di fg_fg_out dengan PO tsb (NORMAL & RETUR).
-    private function detailPerPo($idCost, $tgl, $po = '')
+    private function detailPerPo($idCost, $tgl, array $po = [])
     {
         $soDetWs = "select id_so_det from laravel_nds.master_sb_ws where id_act_cost in ($idCost)";
-        $wherePpicPo = $po !== '' ? 'and p.po = ?' : '';
-        $bindPo = $po !== '' ? [$po] : [];
+        $wherePpicPo = $po ? 'and p.po in (' . implode(',', array_fill(0, count($po), '?')) . ')' : '';
+        $bindPo = $po;
 
         return DB::connection('mysql_sb')->select("
             select m.*,

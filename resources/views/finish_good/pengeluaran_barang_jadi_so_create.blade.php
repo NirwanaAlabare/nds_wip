@@ -73,31 +73,31 @@
         #pbj .opt2 small { color: var(--muted); }
         #pbj .select2-results__option--highlighted .opt2 small { color: inherit; opacity: .8; }
 
-        /* Select2 WS (multiple): tag tema + list ber-checkbox */
-        #pbj #wsF .select2-selection--multiple { min-height: 38px; border: 1px solid #cfd6de; border-radius: 7px; padding: 2px 6px; background: #fff; transition: border .15s, box-shadow .15s; }
-        #pbj #wsF .select2-container--focus .select2-selection--multiple,
-        #pbj #wsF .select2-container--open .select2-selection--multiple { border-color: var(--green); box-shadow: 0 0 0 3px var(--focus); }
-        #pbj #wsF .select2-container--disabled .select2-selection--multiple { background: var(--input-ro); cursor: not-allowed; }
-        #pbj #wsF .select2-selection__rendered { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0; margin: 0; }
-        #pbj #wsF .select2-selection__choice { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: 0; background: var(--green-lt); color: var(--green-dk); border: 1px solid var(--green-bd); border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 13.5px; font-weight: 600; line-height: 1.4; }
-        #pbj #wsF .select2-container--disabled .select2-selection__choice { padding-right: 8px; }
-        #pbj #wsF .select2-selection__choice__remove { float: none; margin: 0; padding: 0 3px; border: 0; border-radius: 4px; color: var(--green-dk); font-size: 15px; line-height: 1; }
-        #pbj #wsF .select2-selection__choice__remove:hover { background: var(--focus); color: var(--green-dk); }
-        #pbj #wsF .select2-search--inline { flex: 1; }
-        #pbj #wsF .select2-search--inline .select2-search__field,
-        #pbj #wsF .select2-search--inline .select2-search__field:focus { margin: 0; height: 28px !important; min-width: 140px; width: 100% !important; font-size: 15px; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0; outline: none; }
-        #pbj #wsF .select2-selection__clear { margin-right: 4px; }
-        #pbj #wsF .select2-dropdown { border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0002; overflow: hidden; margin-top: 4px; }
-        #pbj #wsF .select2-results__options { max-height: 260px; }
-        #pbj #wsF .select2-results__option { padding: 0; background: #fff; color: var(--ink); }
-        #pbj #wsF .select2-results__option--highlighted { background: var(--green-lt); color: var(--ink); }
-        #pbj #wsF .select2-results__message { padding: 10px 12px; color: var(--muted); font-size: 14px; }
+        /* Select2 WS & PO (multiple): tag tema + list ber-checkbox */
+        #pbj :is(#wsF, #poF) .select2-selection--multiple { min-height: 38px; border: 1px solid #cfd6de; border-radius: 7px; padding: 2px 6px; background: #fff; transition: border .15s, box-shadow .15s; }
+        #pbj :is(#wsF, #poF) .select2-container--focus .select2-selection--multiple,
+        #pbj :is(#wsF, #poF) .select2-container--open .select2-selection--multiple { border-color: var(--green); box-shadow: 0 0 0 3px var(--focus); }
+        #pbj :is(#wsF, #poF) .select2-container--disabled .select2-selection--multiple { background: var(--input-ro); cursor: not-allowed; }
+        #pbj :is(#wsF, #poF) .select2-selection__rendered { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0; margin: 0; }
+        #pbj :is(#wsF, #poF) .select2-selection__choice { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: 0; background: var(--green-lt); color: var(--green-dk); border: 1px solid var(--green-bd); border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+        #pbj :is(#wsF, #poF) .select2-container--disabled .select2-selection__choice { padding-right: 8px; }
+        #pbj :is(#wsF, #poF) .select2-selection__choice__remove { float: none; margin: 0; padding: 0 3px; border: 0; border-radius: 4px; color: var(--green-dk); font-size: 15px; line-height: 1; }
+        #pbj :is(#wsF, #poF) .select2-selection__choice__remove:hover { background: var(--focus); color: var(--green-dk); }
+        #pbj :is(#wsF, #poF) .select2-search--inline { flex: 1; }
+        #pbj :is(#wsF, #poF) .select2-search--inline .select2-search__field,
+        #pbj :is(#wsF, #poF) .select2-search--inline .select2-search__field:focus { margin: 0; height: 28px !important; min-width: 140px; width: 100% !important; font-size: 15px; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0; outline: none; }
+        #pbj :is(#wsF, #poF) .select2-selection__clear { margin-right: 4px; }
+        #pbj :is(#wsF, #poF) .select2-dropdown { border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0002; overflow: hidden; margin-top: 4px; }
+        #pbj :is(#wsF, #poF) .select2-results__options { max-height: 260px; }
+        #pbj :is(#wsF, #poF) .select2-results__option { padding: 0; background: #fff; color: var(--ink); }
+        #pbj :is(#wsF, #poF) .select2-results__option--highlighted { background: var(--green-lt); color: var(--ink); }
+        #pbj :is(#wsF, #poF) .select2-results__message { padding: 10px 12px; color: var(--muted); font-size: 14px; }
         #pbj .ws-opt { padding: 8px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
         #pbj .ws-opt .t { flex: none; }
         #pbj .ws-opt small { color: var(--muted); margin-left: auto; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #pbj .ws-opt .ck { width: 18px; height: 18px; border: 1.5px solid #b5bec8; border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 12px; color: #fff; }
-        #pbj #wsF .select2-results__option[aria-selected=true] .ck { background: var(--green); border-color: var(--green); }
-        #pbj #wsF .select2-results__option[aria-selected=true] .ck:before { content: "✓"; }
+        #pbj :is(#wsF, #poF) .select2-results__option[aria-selected=true] .ck { background: var(--green); border-color: var(--green); }
+        #pbj :is(#wsF, #poF) .select2-results__option[aria-selected=true] .ck:before { content: "✓"; }
 
         /* segmented (grade, PO/WS) */
         #pbj .seg { display: flex; height: 38px; border: 1px solid #cfd6de; border-radius: 7px; overflow: hidden; }
@@ -390,8 +390,8 @@
                                     <div class="hint" id="refHint"></div>
                                 </div>
                                 <div class="f" data-req="po" id="poF">
-                                    <label>PO<span class="req">*</span></label>
-                                    <select id="po" class="form-control select2bs4" style="width: 100%;"></select>
+                                    <label>PO<span class="req">*</span> <span style="font-weight:400;color:var(--muted)">(bisa pilih lebih dari satu)</span></label>
+                                    <select id="po" class="form-control select2bs4" multiple style="width: 100%;"></select>
                                     <div class="hint" id="poHint"></div>
                                 </div>
                                 <div class="f s2" data-req="ws" id="wsF">
@@ -568,7 +568,7 @@
                         <h6><span>4. Referensi Order</span> <button type="button" class="gd-show" data-spot='#pbj .sec[data-sec="2"]'><i class="fa fa-crosshairs"></i> Tunjukkan di halaman</button></h6>
                         <table class="table table-sm gd-t">
                             <tr><td><b>Pilih Berdasarkan</b></td><td><span class="gd-btn">PO</span> atau <span class="gd-btn">WS</span>. PO hanya aktif untuk Penjualan Lokal, Penjualan Ekspor, dan Retur ke Produksi. Mengganti pilihan ini mengosongkan detail.</td></tr>
-                            <tr><td><b>PO</b></td><td>Daftar PO milik buyer. Setelah PO dipilih, <b>WS di dalamnya otomatis terisi</b> (terkunci).</td></tr>
+                            <tr><td><b>PO</b></td><td>Daftar PO milik buyer, <b>bisa pilih lebih dari satu</b>. Setelah PO dipilih, <b>WS di dalamnya otomatis terisi</b> (terkunci). Color/size yang sama tidak bisa diisi di dua PO dalam satu BPPB.</td></tr>
                             <tr><td><b>WS</b></td><td>Mode WS: bisa pilih lebih dari satu. Detail dimuat ulang setiap WS berubah.</td></tr>
                             <tr><td><b>Invoice</b></td><td>Nomor invoice, contoh <i>INV/NAG/2611/0087</i>.</td></tr>
                             <tr><td><b>Grade</b></td><td>Klik <span class="gd-btn">A</span> <span class="gd-btn">B</span> atau <span class="gd-btn">C</span>. Kolom stok di tabel detail mengikuti grade ini; tabel baru tampil setelah grade dipilih.</td></tr>
@@ -680,7 +680,7 @@
                STATE
                ========================================================= */
             // buyer & sentTo = id_supplier / id_agent, nama untuk tampilan di buyerName & sentToName. ws = id act_costing
-            const state = {buyer: "", buyerName: "", sentTo: "", sentToName: "", jenis: "", typeDoc: "", refBy: "po", po: "", ws: [], invoice: "", grade: "", remark: "",
+            const state = {buyer: "", buyerName: "", sentTo: "", sentToName: "", jenis: "", typeDoc: "", refBy: "po", po: [], ws: [], invoice: "", grade: "", remark: "",
                 qty: {}, ctn: {}, q: "", onlyStock: true}; // ctn = {id baris: [no carton terpilih]} khusus Retur ke Produksi
             const LABEL = {buyer: "Buyer", sentTo: "Sent To", jenis: "Jenis Pengeluaran", typeDoc: "Type Document", po: "PO", ws: "WS", invoice: "Invoice", grade: "Grade", detail: "Detail"};
             const reqKeys = () => ["buyer", "sentTo", "jenis", "typeDoc", ...(state.refBy === "po" ? ["po"] : []), "ws", "invoice", "grade", "detail"];
@@ -690,7 +690,7 @@
                 return {q, over, rows};
             }
             function filled(k) {
-                if (k === "ws") return state.ws.length > 0;
+                if (k === "ws" || k === "po") return state[k].length > 0;
                 if (k === "detail") { const t = totals(); return t.q > 0 && !t.over; }
                 return !!state[k];
             }
@@ -725,6 +725,14 @@
             jQuery(document).on("select2:open", () => document.querySelector(".select2-container--open .select2-search__field")?.focus());
             // Isi ulang opsi Select2 tanpa memicu handler change
             function fillSelect($el, items, selected) {
+                // Opsi sama -> cukup set pilihan. Option jangan dibuat ulang selagi dropdown terbuka
+                // (multi-select closeOnSelect:false), karena centang berikutnya akan menunjuk option lama yang sudah dihapus.
+                // Dibandingkan per value saja (option.text dirapikan browser, spasi bisa beda)
+                const cur = [...$el[0].options].filter(o => o.value).map(o => o.value);
+                if (items.length && cur.length === items.length && items.every((it, i) => cur[i] === String(it.id))) {
+                    $el.val($el.prop("multiple") ? (selected || []) : ((selected || [])[0] || "")).trigger("change.select2");
+                    return;
+                }
                 $el.empty();
                 if (!$el.prop("multiple")) $el.append(new Option("", "", false, false));
                 items.forEach(it => { const sel = (selected || []).includes(it.id); $el.append(new Option(it.text, it.id, sel, sel)); });
@@ -788,7 +796,7 @@
             let sentReq = 0;
             function setBuyer(b) {
                 if (state.buyer === b) return;
-                state.buyer = b; state.buyerName = selText($buyer); state.po = ""; state.ws = []; clearDetail();
+                state.buyer = b; state.buyerName = selText($buyer); state.po = []; state.ws = []; clearDetail();
                 const seq = ++sentReq;
                 // Ganti buyer -> Sent To otomatis jadi buyer itu, lalu agent-nya ditambahkan ke grup atas
                 fillSent([]); setSent(b ? "C|" + b : "");
@@ -871,7 +879,15 @@
                REFERENSI: PO atau WS
                ========================================================= */
             const $po = jQuery("#po"), $ws = jQuery("#ws");
-            $po.select2({theme: "bootstrap4", placeholder: "Pilih PO", allowClear: true});
+            // PO bisa lebih dari satu (tampilan sama dengan WS)
+            $po.select2({
+                theme: "bootstrap4", placeholder: "Cari & pilih PO", allowClear: true,
+                closeOnSelect: false, dropdownParent: jQuery("#poF"),
+                templateResult: d => {
+                    if (!d.id) return d.text;
+                    return jQuery(`<div class="ws-opt"><span class="ck"></span><span class="t">${esc(d.text)}</span><small>${esc((PO[d.id] || []).map(wsName).join(", "))}</small></div>`);
+                },
+            });
             $ws.select2({
                 theme: "bootstrap4", placeholder: "Cari & pilih WS", allowClear: true,
                 closeOnSelect: false, dropdownParent: jQuery("#wsF"),
@@ -883,10 +899,11 @@
 
             $("#refBy").addEventListener("click", e => {
                 const c = e.target.closest(".chip"); if (!c || c.dataset.v === state.refBy) return;
-                state.refBy = c.dataset.v; state.po = ""; state.ws = []; clearDetail();
+                state.refBy = c.dataset.v; state.po = []; state.ws = []; clearDetail();
                 setupRef(); renderDetail(); update();
             });
-            function setupRef() {
+            // keepPo = true -> daftar PO tidak diisi ulang (dipanggil dari change PO, dropdown masih terbuka)
+            function setupRef(keepPo = false) {
                 const isPo = state.refBy === "po", ready = !!(state.buyer && state.jenis); // PO/WS baru bisa dipilih setelah Buyer & Jenis
                 setChip("refBy", state.refBy);
                 // Buyer baru bisa dipilih setelah Jenis Pengeluaran.
@@ -899,9 +916,11 @@
                 $("#wsMulti").textContent = isPo ? "(otomatis dari PO)" : "(bisa pilih lebih dari satu)";
                 // PO = ppic_master_so.po milik buyer
                 const pos = ready ? Object.keys(PO) : [];
-                fillSelect($po, pos.map(p => ({id: p, text: p})), [state.po]);
-                $po.prop("disabled", !ready || refLoading);
-                $("#poHint").textContent = refLoading ? "Memuat PO…" : state.po && PO[state.po] ? `Berisi ${PO[state.po].map(wsName).join(", ")}` : (ready && !pos.length ? "Tidak ada PO untuk buyer ini" : "");
+                if (!keepPo) {
+                    fillSelect($po, pos.map(p => ({id: p, text: p})), state.po);
+                    $po.prop("disabled", !ready || refLoading);
+                }
+                $("#poHint").textContent = refLoading ? "Memuat PO…" : state.po.length ? `${state.po.length} PO, berisi ${state.ws.map(wsName).join(", ")}` : (ready && !pos.length ? "Tidak ada PO untuk buyer ini" : "");
                 // WS: mode PO -> terkunci (isi dari PO), mode WS -> pilih bebas dari WS milik buyer
                 // Jenis berbasis PO -> hanya WS yang punya PO di ppic_master_so (ws_ids dari daftar PO)
                 // Per SO (tanpa PO): Pengiriman Sample -> hanya WS berawalan SM/, jenis lain -> WS selain SM/
@@ -912,9 +931,10 @@
                 $ws.prop("disabled", !ready || isPo || refLoading);
             }
             $po.on("change", () => {
-                state.po = $po.val() || ""; clearDetail();
-                state.ws = state.po ? [...(PO[state.po] || [])] : [];
-                setupRef(); loadDetail(); update();
+                state.po = $po.val() || []; clearDetail();
+                // WS = gabungan WS dari semua PO terpilih
+                state.ws = [...new Set(state.po.flatMap(p => PO[p] || []))];
+                setupRef(true); loadDetail(); update();
             });
             $ws.on("change", () => {
                 state.ws = $ws.val() || [];
@@ -926,8 +946,8 @@
             // Parameter detail, dipakai juga saat simpan supaya server menghitung stok dengan referensi yang sama.
             // Penjualan Lokal / Ekspor di mode WS -> tetap per PO (satu baris per so_det + PO)
             function detailParams() {
-                const po = state.refBy === "po" ? state.po : "";
-                return po ? {po, id_buyer: state.buyer, all: isAll() ? 1 : 0} : {ws_ids: state.ws, per_po: perPo() ? 1 : 0};
+                const po = state.refBy === "po" ? state.po : [];
+                return po.length ? {po, id_buyer: state.buyer, all: isAll() ? 1 : 0} : {ws_ids: state.ws, per_po: perPo() ? 1 : 0};
             }
             function loadDetail() {
                 const seq = ++detReq;
@@ -1126,7 +1146,7 @@
                 $("#barFill").style.width = pct + "%"; $("#progPct").textContent = pct + "%";
                 $("#progTxt").textContent = `${done} dari ${R.length} wajib terisi`; $("#mProg").textContent = `${done}/${R.length}`;
                 const rows = [["Tanggal", dateTxt()], ["Jenis", state.jenis], ["Dokumen", state.typeDoc], ["Buyer", state.buyerName], ["Sent To", state.sentToName]];
-                if (state.refBy === "po") rows.push(["PO", state.po]);
+                if (state.refBy === "po") rows.push(["PO", state.po.join(", ")]);
                 rows.push(["WS", state.ws.map(wsName).join(", ")], ["Invoice", state.invoice], ["Grade", state.grade]);
                 $("#sum").innerHTML = rows.map(([l, v]) => `<li><span>${l}</span><b class="${v ? '' : 'empty'}">${v ? esc(v) : '—'}</b></li>`).join("");
                 const t = totals();
@@ -1199,7 +1219,7 @@
                ========================================================= */
             // Kosongkan semua isian kecuali Jenis Pengeluaran & tanggal (dipakai saat ganti jenis & reset)
             function clearForm() {
-                Object.assign(state, {buyer: "", buyerName: "", typeDoc: "", refBy: "po", po: "", ws: [], invoice: "", grade: "", remark: ""}); clearDetail();
+                Object.assign(state, {buyer: "", buyerName: "", typeDoc: "", refBy: "po", po: [], ws: [], invoice: "", grade: "", remark: ""}); clearDetail();
                 ["invoice", "remark"].forEach(id => $("#" + id).value = "");
                 setSel("typeDoc", "");
                 fillBuyers(); // pilihan Buyer disaring ulang sesuai jenis (buyer sudah dikosongkan)
