@@ -254,8 +254,19 @@ class PPIC_LaporanTrackingController extends Controller
                                 GROUP BY supplier
                                 order by supplier asc");
 
+        // return view(
+        //     'ppic.monitoring_order',
+        //     [
+        //         'page' => 'dashboard-ppic',
+        //         "subPageGroup" => "ppic-laporan",
+        //         "subPage" => "ppic_monitoring_order",
+        //         "containerFluid" => true,
+        //         "data_buyer" => $data_buyer
+        //     ]
+        // );
+
         return view(
-            'ppic.monitoring_order',
+            'ppic.monitoring_order_new',
             [
                 'page' => 'dashboard-ppic',
                 "subPageGroup" => "ppic-laporan",
@@ -835,6 +846,7 @@ class PPIC_LaporanTrackingController extends Controller
             styleno_prod,
             reff_no,
             tgl_shipment,
+            MAX(ac.close_order) close_order,
             sum(qty_po) qty_po
             FROM
             laravel_nds.ppic_master_so p
@@ -1488,8 +1500,8 @@ class PPIC_LaporanTrackingController extends Controller
                                     master_sb_ws.styleno_prod,
                                     master_sb_ws.reff_no,
                                     master_sb_ws.id_so_det,
-                                    wip_switching_adj.panel,
-                                    wip_switching_adj.part,
+                                    wip_switching_adj.from_panel panel,
+                                    wip_switching_adj.from_part part,
                                     0 qty,
                                     SUM(from_qty) as from_qty
                                 FROM
@@ -1606,6 +1618,72 @@ class PPIC_LaporanTrackingController extends Controller
             GROUP BY
             ws, color, size,styleno_prod, reff_no
             ),
+            reject_sewing as (
+            select
+            m.ws,
+            m.color,
+            m.size,
+            m.styleno_prod,
+            m.reff_no,
+            SUM(r.qty_reject) qty_reject_sewing
+            from
+            (
+                SELECT
+                    so_det_id,
+                    COUNT(id) qty_reject
+                FROM signalbit_erp.output_rejects
+                GROUP BY so_det_id
+            ) r
+            left join laravel_nds.master_sb_ws m on r.so_det_id = m.id_so_det
+            where buyer = '$buyer' $cond_reff_nds $cond_ws_nds $cond_color_nds $cond_size_nds
+            GROUP BY
+            ws, color, size,styleno_prod, reff_no
+            ),
+            reject_finishing_proses as (
+            select
+            m.ws,
+            m.color,
+            m.size,
+            m.styleno_prod,
+            m.reff_no,
+            SUM(r.qty_reject) qty_reject_fns_proses
+            from
+            (
+                SELECT
+                    output_rfts.so_det_id,
+                    COUNT(output_secondary_out_reject.id) qty_reject
+                FROM signalbit_erp.output_secondary_out_reject
+                LEFT JOIN signalbit_erp.output_secondary_out ON output_secondary_out.id = output_secondary_out_reject.secondary_out_id
+                LEFT JOIN signalbit_erp.output_secondary_in ON output_secondary_in.id = output_secondary_out.secondary_in_id
+                LEFT JOIN signalbit_erp.output_rfts ON output_rfts.id = output_secondary_in.rft_id
+                GROUP BY output_rfts.so_det_id
+            ) r
+            left join laravel_nds.master_sb_ws m on r.so_det_id = m.id_so_det
+            where buyer = '$buyer' $cond_reff_nds $cond_ws_nds $cond_color_nds $cond_size_nds
+            GROUP BY
+            ws, color, size,styleno_prod, reff_no
+            ),
+            reject_qc_finishing as (
+            select
+            m.ws,
+            m.color,
+            m.size,
+            m.styleno_prod,
+            m.reff_no,
+            SUM(r.qty_reject) qty_reject_qc_finishing
+            from
+            (
+                SELECT
+                    so_det_id,
+                    COUNT(id) qty_reject
+                FROM signalbit_erp.output_rejects_packing
+                GROUP BY so_det_id
+            ) r
+            left join laravel_nds.master_sb_ws m on r.so_det_id = m.id_so_det
+            where buyer = '$buyer' $cond_reff_nds $cond_ws_nds $cond_color_nds $cond_size_nds
+            GROUP BY
+            ws, color, size,styleno_prod, reff_no
+            ),
             mut_trans as (
             SELECT
             ws, color, size,styleno_prod, reff_no,
@@ -1704,6 +1782,7 @@ class PPIC_LaporanTrackingController extends Controller
             a.styleno_prod,
             a.reff_no,
             a.tgl_shipment,
+            a.close_order,
             a.qty_po,
             qty_cut,
             qty_loading,
@@ -1714,6 +1793,9 @@ class PPIC_LaporanTrackingController extends Controller
             qty_fns_proses_trigger output_fns_proses_trigger,
             qty_scan,
             qty_fg,
+            qty_reject_sewing,
+            qty_reject_fns_proses,
+            qty_reject_qc_finishing,
             ROW_NUMBER() OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) AS rn,
             SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) AS prev_tot_po,
             qty_cut  - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_cut,
@@ -1724,13 +1806,19 @@ class PPIC_LaporanTrackingController extends Controller
             qty_fns_proses - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_output_fns_proses,
             qty_fns_proses_trigger - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_output_fns_proses_trigger,
             qty_scan - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_qty_scan,
-            qty_fg - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_qty_fg
+            qty_fg - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_qty_fg,
+            qty_reject_sewing - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_reject_sewing,
+            qty_reject_fns_proses - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_reject_fns_proses,
+            qty_reject_qc_finishing - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_reject_qc_finishing
             from master_data a
             left join mut_trans mt on a.ws = mt.ws and a.color = mt.color and a.size = mt.size and a.styleno_prod = mt.styleno_prod and a.reff_no = mt.reff_no
             left join cutt on a.ws = cutt.ws and a.color = cutt.color and a.size = cutt.size and a.styleno_prod = cutt.styleno_prod and a.reff_no = cutt.reff_no
             left join ps on a.ws = ps.ws and a.color = ps.color and a.size = ps.size and a.styleno_prod = ps.styleno_prod and a.reff_no = ps.reff_no
             -- and a.tgl_shipment = ps.tgl_shipment
             left join fg on a.ws = fg.ws and a.color = fg.color and a.size = fg.size and a.styleno_prod = fg.styleno_prod and a.reff_no = fg.reff_no
+            left join reject_sewing sr on a.ws = sr.ws and a.color = sr.color and a.size = sr.size and a.styleno_prod = sr.styleno_prod and a.reff_no = sr.reff_no
+            left join reject_finishing_proses rfp on a.ws = rfp.ws and a.color = rfp.color and a.size = rfp.size and a.styleno_prod = rfp.styleno_prod and a.reff_no = rfp.reff_no
+            left join reject_qc_finishing rqc on a.ws = rqc.ws and a.color = rqc.color and a.size = rqc.size and a.styleno_prod = rqc.styleno_prod and a.reff_no = rqc.reff_no
             )
 
             SELECT
@@ -1742,6 +1830,7 @@ class PPIC_LaporanTrackingController extends Controller
             CTE.styleno_prod,
             CTE.reff_no,
             CTE.tgl_shipment,
+            CASE WHEN CTE.close_order = 'Y' THEN 'Close Order' ELSE 'Open Order' END status_order,
             DATE_FORMAT(CTE.tgl_shipment, '%d-%m-%Y') tgl_shipment_fix,
             qty_po,
             coalesce(qty_cut,0) qty_cut,
@@ -1803,6 +1892,16 @@ class PPIC_LaporanTrackingController extends Controller
             then '0'
             end,0) - qty_po blc_output_rfts,
 
+            -- reject sewing: dialokasikan berurutan per shipment (sama seperti kolom lain)
+            coalesce(case
+            when LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_reject_sewing >= qty_po then qty_po
+            when LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_reject_sewing <= qty_po then qty_reject_sewing
+            when LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) >= qty_po then qty_po
+            when LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_reject_sewing and LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) > '0'
+            then LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment)
+            when LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_reject_sewing and LAG(balance_reject_sewing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
+            then '0'
+            end,0) as qty_reject_sewing,
 
             coalesce(output_finishing,0) output_finishing,
             coalesce(case
@@ -1823,6 +1922,17 @@ class PPIC_LaporanTrackingController extends Controller
             when LAG(balance_output_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= output_finishing and LAG(balance_output_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
             then '0'
             end,0) - qty_po blc_output_finishing,
+
+            -- reject qc finishing: dialokasikan berurutan per shipment (sama seperti kolom lain)
+            coalesce(case
+            when LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_reject_qc_finishing >= qty_po then qty_po
+            when LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_reject_qc_finishing <= qty_po then qty_reject_qc_finishing
+            when LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) >= qty_po then qty_po
+            when LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_reject_qc_finishing and LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) > '0'
+            then LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment)
+            when LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_reject_qc_finishing and LAG(balance_reject_qc_finishing) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
+            then '0'
+            end,0) as qty_reject_qc_finishing,
 
 
             coalesce(output_rfts_packing,0) output_rfts_packing,
@@ -1864,6 +1974,17 @@ class PPIC_LaporanTrackingController extends Controller
             when LAG(balance_output_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= output_fns_proses and LAG(balance_output_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
             then '0'
             end,0) - qty_po blc_output_fns_proses,
+
+            -- reject finishing proses: dialokasikan berurutan per shipment (sama seperti kolom lain)
+            coalesce(case
+            when LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_reject_fns_proses >= qty_po then qty_po
+            when LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_reject_fns_proses <= qty_po then qty_reject_fns_proses
+            when LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) >= qty_po then qty_po
+            when LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_reject_fns_proses and LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) > '0'
+            then LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment)
+            when LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_reject_fns_proses and LAG(balance_reject_fns_proses) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
+            then '0'
+            end,0) as qty_reject_fns_proses,
 
             coalesce(output_fns_proses_trigger,0) output_fns_proses_trigger,
             coalesce(case
