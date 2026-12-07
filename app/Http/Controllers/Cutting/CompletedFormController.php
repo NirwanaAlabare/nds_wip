@@ -1179,19 +1179,34 @@ class CompletedFormController extends Controller
     }
 
     /**
-     * Atur ulang urutan roll pada form dengan menukar created_at.
+     * REORDER ROLL (atur ulang urutan roll)
      *
-     * "order" berisi id baris kepala (baris yang tampil sebagai roll di summary) sesuai urutan baru.
-     * Baris lanjutan sambungan (setelah 'need extension') dan baris tersembunyi ('extension' / 'not complete')
-     * selalu ikut pindah bersama baris kepala sebelumnya.
+     * Urutan roll di form ditentukan oleh kolom created_at.
+     * Jadi untuk mengubah urutan, yang dilakukan adalah membagikan ulang created_at ke setiap baris.
+     *
+     * Data yang dikirim :
+     * - id    : id form
+     * - order : daftar id baris kepala (roll yang tampil di summary) sesuai urutan baru
+     * - force : 1 jika user memilih "Force" (lihat langkah 8)
+     *
+     * Catatan :
+     * Baris lanjutan sambungan dan baris tersembunyi ('extension' / 'not complete')
+     * selalu ikut pindah bersama baris kepalanya (lihat getRollBlocks()).
      */
     public function reorderRoll(Request $request, CuttingService $cuttingService) {
         $validatedRequest = $request->validate([
             "id" => "required",
             "order" => "required|array|min:1",
             "order.*" => "required|string",
+            "force" => "nullable|boolean",
         ]);
 
+        $isForce = false;
+        if (!empty($validatedRequest["force"])) {
+            $isForce = true;
+        }
+
+        // 1. Ambil data form
         $formCut = FormCutInput::where("id", $validatedRequest["id"])->first();
         if (!$formCut) {
             return array(
@@ -1200,46 +1215,78 @@ class CompletedFormController extends Controller
             );
         }
 
-        $notEditable = $this->checkFormDetailEditable($formCut);
-        if ($notEditable) {
-            return $notEditable;
+        // 2. Cek apakah form masih boleh diubah (closing, stocker, switching)
+        $errorNotEditable = $this->checkFormDetailEditable($formCut);
+        if ($errorNotEditable) {
+            return $errorNotEditable;
         }
 
-        [$details, $blocks] = $this->getRollBlocks($formCut);
+        // 3. Ambil semua baris detail form
+        $rollBlocks = $this->getRollBlocks($formCut);
+        $details = $rollBlocks[0]; // semua baris, urut created_at lama
+        $blocks = $rollBlocks[1];  // [id baris kepala => daftar baris di blok tersebut]
 
-        $order = array_map("strval", $validatedRequest["order"]);
-        $headIds = array_map("strval", array_values(array_filter(array_keys($blocks), fn ($key) => $key !== "_leading")));
+        // 4. Pastikan daftar roll dari halaman sama dengan data di database
+        //    (kalau beda, berarti ada yang mengubah data roll sejak halaman dibuka)
+        $newOrder = [];
+        foreach ($validatedRequest["order"] as $headId) {
+            $newOrder[] = (string) $headId;
+        }
 
-        $sortedOrder = $order;
-        $sortedHeadIds = $headIds;
-        sort($sortedOrder);
-        sort($sortedHeadIds);
-        if ($sortedOrder !== $sortedHeadIds) {
+        $headIdsInDatabase = [];
+        foreach ($blocks as $blockKey => $blockRows) {
+            if ($blockKey !== "_leading") {
+                $headIdsInDatabase[] = (string) $blockKey;
+            }
+        }
+
+        $sortedNewOrder = $newOrder;
+        $sortedHeadIdsInDatabase = $headIdsInDatabase;
+        sort($sortedNewOrder);
+        sort($sortedHeadIdsInDatabase);
+
+        if ($sortedNewOrder !== $sortedHeadIdsInDatabase) {
             return array(
                 "status" => 400,
                 "message" => "Data roll sudah berubah. Silahkan refresh halaman lalu coba lagi.",
             );
         }
 
-        // Susun urutan baru
-        $newRows = isset($blocks["_leading"]) ? $blocks["_leading"] : [];
-        foreach ($order as $headId) {
+        // 5. Susun semua baris sesuai urutan baru
+        //    Baris tersembunyi sebelum roll pertama ("_leading") tetap di paling depan.
+        $newRows = [];
+
+        if (isset($blocks["_leading"])) {
+            foreach ($blocks["_leading"] as $row) {
+                $newRows[] = $row;
+            }
+        }
+
+        foreach ($newOrder as $headId) {
             foreach ($blocks[$headId] as $row) {
                 $newRows[] = $row;
             }
         }
 
-        // Roll yang sama tidak boleh berubah urutan relatifnya (sisa kain roll mengalir ke pemakaian berikutnya)
-        $oldSequence = [];
+        // 6. Roll yang dipakai lebih dari sekali di form ini tidak boleh dibalik urutannya
+        //    (sisa kain dari pemakaian pertama dipakai lagi di pemakaian berikutnya)
+        $oldRollSequence = []; // [id roll => daftar id baris, urutan lama]
         foreach ($details as $detail) {
-            $oldSequence[$detail->id_roll][] = $detail->id;
+            $oldRollSequence[$detail->id_roll][] = $detail->id;
         }
-        $newSequence = [];
+
+        $newRollSequence = []; // [id roll => daftar id baris, urutan baru]
         foreach ($newRows as $row) {
-            $newSequence[$row->id_roll][] = $row->id;
+            $newRollSequence[$row->id_roll][] = $row->id;
         }
-        foreach ($oldSequence as $idRoll => $ids) {
-            if ($idRoll && $newSequence[$idRoll] !== $ids) {
+
+        foreach ($oldRollSequence as $idRoll => $oldRowIds) {
+            // baris tanpa id roll dilewati
+            if (!$idRoll) {
+                continue;
+            }
+
+            if ($newRollSequence[$idRoll] !== $oldRowIds) {
                 return array(
                     "status" => 400,
                     "message" => "Roll ".$idRoll." dipakai lebih dari sekali di form ini, urutan pemakaiannya tidak boleh dibalik.",
@@ -1247,73 +1294,156 @@ class CompletedFormController extends Controller
             }
         }
 
-        // Pool created_at lama, dibuat naik tegas agar urutan tidak ambigu
-        $pool = [];
+        // 7. Kumpulkan waktu (created_at) lama, urut dari yang paling awal.
+        //    Waktu-waktu ini nanti dibagikan ulang ke baris sesuai urutan baru.
+        //    Kalau ada waktu yang sama / mundur, dibuat +1 detik supaya urutannya jelas.
+        $availableTimes = [];
+        $lastTime = null;
+
         foreach ($details as $detail) {
             $time = Carbon::parse($detail->created_at);
-            if (count($pool) > 0 && $time->lte(end($pool))) {
-                $time = end($pool)->copy()->addSecond();
+
+            if ($lastTime != null && $time->lte($lastTime)) {
+                $time = $lastTime->copy()->addSecond();
             }
-            $pool[] = $time;
+
+            $availableTimes[] = $time;
+            $lastTime = $time;
         }
 
-        // Tolak jika roll yang created_at-nya berubah sudah punya penerimaan cutting setelah detail tsb
+        // 8. Tentukan waktu baru untuk setiap baris
+        $newTimes = [];
+
+        if ($isForce == false) {
+            // NORMAL : baris ke-1 dapat waktu ke-1, baris ke-2 dapat waktu ke-2, dst.
+            $newTimes = $availableTimes;
+        } else {
+            // FORCE : sama seperti normal, tapi waktunya digeser kalau perlu supaya :
+            //  - tetap setelah baris sebelumnya (urutan baru), dan
+            //  - tidak melewati pemakaian roll yang sama di form / piping lain
+            $previousRowTime = null;
+
+            foreach ($newRows as $index => $row) {
+                $time = $availableTimes[$index]->copy();
+
+                // Batas waktu paling awal : 1 detik setelah baris sebelumnya
+                $earliestTime = null;
+                if ($previousRowTime != null) {
+                    $earliestTime = $previousRowTime->copy()->addSecond();
+                }
+
+                // Batas waktu paling akhir : belum ada
+                $latestTime = null;
+                $nextUsageTime = null;
+
+                if ($row->id_roll) {
+                    $oldTime = Carbon::parse($row->created_at)->format("Y-m-d H:i:s");
+                    $otherUsage = $this->getOtherRollUsageBounds($row->id_roll, $formCut->id, $oldTime);
+
+                    // Harus setelah pemakaian roll ini di form / piping lain yang sebelumnya
+                    if ($otherUsage["before"] != null) {
+                        $afterPreviousUsage = Carbon::parse($otherUsage["before"])->addSecond();
+
+                        if ($earliestTime == null || $afterPreviousUsage->gt($earliestTime)) {
+                            $earliestTime = $afterPreviousUsage;
+                        }
+                    }
+
+                    // Harus sebelum pemakaian roll ini di form / piping lain yang berikutnya
+                    if ($otherUsage["after"] != null) {
+                        $nextUsageTime = $otherUsage["after"];
+                        $latestTime = Carbon::parse($nextUsageTime)->subSecond();
+                    }
+                }
+
+                // Geser waktu supaya masuk ke dalam batas
+                if ($earliestTime != null && $time->lt($earliestTime)) {
+                    $time = $earliestTime->copy();
+                }
+                if ($latestTime != null && $time->gt($latestTime)) {
+                    $time = $latestTime->copy();
+                }
+
+                // Kalau setelah digeser masih sebelum batas awal, berarti tidak ada waktu yang cocok
+                if ($earliestTime != null && $time->lt($earliestTime)) {
+                    return array(
+                        "status" => 400,
+                        "message" => "Roll ".$row->id_roll." tidak dapat ditempatkan setelah roll sebelumnya tanpa melewati pemakaiannya di form / piping lain (".$nextUsageTime."), urutan tidak dapat diubah.",
+                    );
+                }
+
+                $newTimes[] = $time;
+                $previousRowTime = $time;
+            }
+        }
+
+        // 9. Cek setiap roll yang waktunya berubah
         foreach ($newRows as $index => $row) {
+            // baris tanpa id roll tidak perlu dicek
             if (!$row->id_roll) {
                 continue;
             }
 
-            $oldCreatedAt = Carbon::parse($row->created_at);
-            $newCreatedAt = $pool[$index];
+            $oldTime = Carbon::parse($row->created_at)->format("Y-m-d H:i:s");
+            $newTime = $newTimes[$index]->format("Y-m-d H:i:s");
 
-            if ($oldCreatedAt->format("Y-m-d H:i:s") == $newCreatedAt->format("Y-m-d H:i:s")) {
+            // waktunya tidak berubah, tidak perlu dicek
+            if ($oldTime == $newTime) {
                 continue;
             }
 
-            $penerimaan = DB::table("penerimaan_cutting")->
-                where("id_roll", $row->id_roll)->
-                where("created_at", ">", $oldCreatedAt->min($newCreatedAt)->format("Y-m-d H:i:s"))->
-                first();
+            // Cari mana yang lebih awal & lebih akhir antara waktu lama dan waktu baru
+            // (format "Y-m-d H:i:s" bisa dibandingkan langsung sebagai teks)
+            if ($oldTime < $newTime) {
+                $earlierTime = $oldTime;
+                $laterTime = $newTime;
+            } else {
+                $earlierTime = $newTime;
+                $laterTime = $oldTime;
+            }
 
-            if ($penerimaan) {
+            // 9a. Roll sudah ada penerimaan cutting setelah waktu gelar
+            if ($this->hasPenerimaanCuttingAfter($row->id_roll, $earlierTime)) {
                 return array(
                     "status" => 400,
                     "message" => "Roll ".$row->id_roll." sudah memiliki penerimaan cutting setelah waktu gelar, urutan tidak dapat diubah.",
                 );
             }
 
-            // Pemakaian roll yang sama di form lain / piping tidak boleh terlewati (rantai qty roll berubah)
-            $from = $oldCreatedAt->min($newCreatedAt)->format("Y-m-d H:i:s");
-            $to = $oldCreatedAt->max($newCreatedAt)->format("Y-m-d H:i:s");
-            $otherUsage = DB::table("form_cut_input_detail")->
-                where("id_roll", $row->id_roll)->
-                where("form_cut_id", "!=", $formCut->id)->
-                whereBetween("created_at", [$from, $to])->
-                exists() ||
-                DB::table("form_cut_piping")->
-                where("id_roll", $row->id_roll)->
-                whereBetween("created_at", [$from, $to])->
-                exists();
-
-            if ($otherUsage) {
+            // 9b. Roll dipakai di form / piping lain di antara waktu lama dan baru
+            //     (kalau terlewati, perhitungan sisa qty roll jadi berubah)
+            if ($this->isRollUsedElsewhereBetween($row->id_roll, $formCut->id, $earlierTime, $laterTime)) {
                 return array(
                     "status" => 400,
+                    "can_force" => ($isForce == false), // tawarkan force hanya jika belum force
                     "message" => "Roll ".$row->id_roll." dipakai di form / piping lain di antara waktu gelar lama dan baru, urutan tidak dapat diubah.",
                 );
             }
         }
 
+        // 10. Simpan waktu baru ke database
         DB::beginTransaction();
         try {
-            foreach ($newRows as $index => $row) {
-                $newCreatedAt = $pool[$index]->format("Y-m-d H:i:s");
+            $newRowIds = [];
 
-                if (Carbon::parse($row->created_at)->format("Y-m-d H:i:s") != $newCreatedAt) {
-                    DB::table("form_cut_input_detail")->where("id", $row->id)->update(["created_at" => $newCreatedAt]);
+            foreach ($newRows as $index => $row) {
+                $oldTime = Carbon::parse($row->created_at)->format("Y-m-d H:i:s");
+                $newTime = $newTimes[$index]->format("Y-m-d H:i:s");
+
+                // hanya update baris yang waktunya berubah
+                if ($oldTime != $newTime) {
+                    DB::table("form_cut_input_detail")->where("id", $row->id)->update(["created_at" => $newTime]);
                 }
+
+                $newRowIds[] = $row->id;
             }
 
-            Log::info("User : '".Auth::user()->id."' Username : '".Auth::user()->username."' Reorder Roll Form ID : '".$formCut->id."' No. Form : '".$formCut->no_form."' Order : ".json_encode(array_map(fn ($row) => $row->id, $newRows)));
+            $forceLabel = "";
+            if ($isForce) {
+                $forceLabel = " (Force)";
+            }
+
+            Log::info("User : '".Auth::user()->id."' Username : '".Auth::user()->username."' Reorder Roll".$forceLabel." Form ID : '".$formCut->id."' No. Form : '".$formCut->no_form."' Order : ".json_encode($newRowIds));
 
             DB::commit();
         } catch (\Throwable $e) {
@@ -1325,11 +1455,236 @@ class CompletedFormController extends Controller
             );
         }
 
+        // 11. Hitung ulang form
         $cuttingService->afterFormDetailChanged($formCut->id);
 
         return array(
             "status" => 200,
             "message" => "Urutan roll berhasil disimpan.",
+        );
+    }
+
+    /**
+     * UBAH CREATED AT SATU BARIS ROLL
+     *
+     * Data yang dikirim :
+     * - id         : id form
+     * - detail_id  : id baris (form_cut_input_detail)
+     * - created_at : waktu baru (Y-m-d H:i:s)
+     *
+     * Aturannya mirip reorder :
+     * - urutan baris tidak boleh berubah (waktu baru harus di antara baris sebelum & sesudahnya),
+     *   untuk pindah urutan gunakan drag & drop (reorderRoll)
+     * - tidak boleh melewati penerimaan cutting
+     * - tidak boleh melewati pemakaian roll yang sama di form / piping lain
+     */
+    public function updateRollCreatedAt(Request $request, CuttingService $cuttingService) {
+        $validatedRequest = $request->validate([
+            "id" => "required",
+            "detail_id" => "required",
+            "created_at" => "required|date",
+        ]);
+
+        // 1. Ambil data form
+        $formCut = FormCutInput::where("id", $validatedRequest["id"])->first();
+        if (!$formCut) {
+            return array(
+                "status" => 400,
+                "message" => "Form tidak ditemukan.",
+            );
+        }
+
+        // 2. Cek apakah form masih boleh diubah (closing, stocker, switching)
+        $errorNotEditable = $this->checkFormDetailEditable($formCut);
+        if ($errorNotEditable) {
+            return $errorNotEditable;
+        }
+
+        // 3. Ambil semua baris detail form (urut created_at), lalu cari baris yang diubah
+        $rollBlocks = $this->getRollBlocks($formCut);
+        $details = $rollBlocks[0];
+
+        $rowIndex = null;
+        foreach ($details as $index => $detail) {
+            if ((string) $detail->id === (string) $validatedRequest["detail_id"]) {
+                $rowIndex = $index;
+                break;
+            }
+        }
+
+        if ($rowIndex === null) {
+            return array(
+                "status" => 400,
+                "message" => "Data roll sudah berubah. Silahkan refresh halaman lalu coba lagi.",
+            );
+        }
+
+        $row = $details[$rowIndex];
+        $oldTime = Carbon::parse($row->created_at)->format("Y-m-d H:i:s");
+        $newTime = Carbon::parse($validatedRequest["created_at"])->format("Y-m-d H:i:s");
+
+        if ($oldTime == $newTime) {
+            return array(
+                "status" => 400,
+                "message" => "Created at tidak berubah.",
+            );
+        }
+
+        // 4. Waktu baru harus di antara baris sebelumnya dan baris berikutnya
+        //    (format "Y-m-d H:i:s" bisa dibandingkan langsung sebagai teks)
+        $previousRowTime = null;
+        if ($rowIndex > 0) {
+            $previousRowTime = Carbon::parse($details[$rowIndex - 1]->created_at)->format("Y-m-d H:i:s");
+        }
+
+        $nextRowTime = null;
+        if ($rowIndex < $details->count() - 1) {
+            $nextRowTime = Carbon::parse($details[$rowIndex + 1]->created_at)->format("Y-m-d H:i:s");
+        }
+
+        $isBeforePreviousRow = ($previousRowTime != null && $newTime <= $previousRowTime);
+        $isAfterNextRow = ($nextRowTime != null && $newTime >= $nextRowTime);
+
+        if ($isBeforePreviousRow || $isAfterNextRow) {
+            return array(
+                "status" => 400,
+                "message" => "Created at harus di antara baris sebelumnya (".($previousRowTime ?? "-").") dan baris berikutnya (".($nextRowTime ?? "-")."). Gunakan drag & drop untuk mengubah urutan roll.",
+            );
+        }
+
+        // 5. Cek roll (baris tanpa id roll tidak perlu dicek)
+        if ($row->id_roll) {
+            // Cari mana yang lebih awal & lebih akhir antara waktu lama dan waktu baru
+            if ($oldTime < $newTime) {
+                $earlierTime = $oldTime;
+                $laterTime = $newTime;
+            } else {
+                $earlierTime = $newTime;
+                $laterTime = $oldTime;
+            }
+
+            // 5a. Roll sudah ada penerimaan cutting setelah waktu gelar
+            if ($this->hasPenerimaanCuttingAfter($row->id_roll, $earlierTime)) {
+                return array(
+                    "status" => 400,
+                    "message" => "Roll ".$row->id_roll." sudah memiliki penerimaan cutting setelah waktu gelar, created at tidak dapat diubah.",
+                );
+            }
+
+            // 5b. Roll dipakai di form / piping lain di antara waktu lama dan baru
+            if ($this->isRollUsedElsewhereBetween($row->id_roll, $formCut->id, $earlierTime, $laterTime)) {
+                $otherUsage = $this->getOtherRollUsageBounds($row->id_roll, $formCut->id, $oldTime);
+
+                return array(
+                    "status" => 400,
+                    "message" => "Roll ".$row->id_roll." dipakai di form / piping lain di antara waktu gelar lama dan baru, created at tidak dapat diubah. Batas pemakaian lain : setelah ".($otherUsage["before"] ?? "-")." dan sebelum ".($otherUsage["after"] ?? "-").".",
+                );
+            }
+        }
+
+        // 6. Simpan waktu baru ke database
+        DB::beginTransaction();
+        try {
+            DB::table("form_cut_input_detail")->where("id", $row->id)->update(["created_at" => $newTime]);
+
+            Log::info("User : '".Auth::user()->id."' Username : '".Auth::user()->username."' Update Roll Created At Form ID : '".$formCut->id."' No. Form : '".$formCut->no_form."' Detail ID : '".$row->id."' ID Roll : '".$row->id_roll."' From : '".$oldTime."' To : '".$newTime."'");
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return array(
+                "status" => 400,
+                "message" => "Gagal menyimpan created at. ".$e->getMessage(),
+            );
+        }
+
+        // 7. Hitung ulang form
+        $cuttingService->afterFormDetailChanged($formCut->id);
+
+        return array(
+            "status" => 200,
+            "message" => "Created at berhasil disimpan.",
+        );
+    }
+
+    /**
+     * Apakah roll sudah punya penerimaan cutting setelah waktu tertentu?
+     */
+    private function hasPenerimaanCuttingAfter($idRoll, $time) {
+        return DB::table("penerimaan_cutting")->
+            where("id_roll", $idRoll)->
+            where("created_at", ">", $time)->
+            exists();
+    }
+
+    /**
+     * Apakah roll dipakai di form lain / piping di antara 2 waktu?
+     */
+    private function isRollUsedElsewhereBetween($idRoll, $formCutId, $fromTime, $toTime) {
+        $usedInOtherForm = DB::table("form_cut_input_detail")->
+            where("id_roll", $idRoll)->
+            where("form_cut_id", "!=", $formCutId)->
+            whereBetween("created_at", [$fromTime, $toTime])->
+            exists();
+
+        $usedInPiping = DB::table("form_cut_piping")->
+            where("id_roll", $idRoll)->
+            whereBetween("created_at", [$fromTime, $toTime])->
+            exists();
+
+        if ($usedInOtherForm || $usedInPiping) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Cari pemakaian roll yang sama di form lain / piping, tepat sebelum dan tepat sesudah waktu tertentu.
+     *
+     * Hasil : ["before" => created_at pemakaian sebelumnya atau null, "after" => created_at pemakaian berikutnya atau null]
+     */
+    private function getOtherRollUsageBounds($idRoll, $formCutId, $time) {
+        // Pemakaian terakhir SEBELUM $time
+        $beforeInOtherForm = DB::table("form_cut_input_detail")->
+            where("id_roll", $idRoll)->
+            where("form_cut_id", "!=", $formCutId)->
+            where("created_at", "<", $time)->
+            max("created_at");
+
+        $beforeInPiping = DB::table("form_cut_piping")->
+            where("id_roll", $idRoll)->
+            where("created_at", "<", $time)->
+            max("created_at");
+
+        // Pemakaian pertama SESUDAH $time
+        $afterInOtherForm = DB::table("form_cut_input_detail")->
+            where("id_roll", $idRoll)->
+            where("form_cut_id", "!=", $formCutId)->
+            where("created_at", ">", $time)->
+            min("created_at");
+
+        $afterInPiping = DB::table("form_cut_piping")->
+            where("id_roll", $idRoll)->
+            where("created_at", ">", $time)->
+            min("created_at");
+
+        // Ambil yang paling dekat dengan $time
+        // (sebelum : yang paling akhir, sesudah : yang paling awal)
+        $before = $beforeInOtherForm;
+        if ($beforeInPiping != null && ($before == null || $beforeInPiping > $before)) {
+            $before = $beforeInPiping;
+        }
+
+        $after = $afterInOtherForm;
+        if ($afterInPiping != null && ($after == null || $afterInPiping < $after)) {
+            $after = $afterInPiping;
+        }
+
+        return array(
+            "before" => $before,
+            "after" => $after,
         );
     }
 

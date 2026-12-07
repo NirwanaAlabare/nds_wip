@@ -393,6 +393,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/cutting/destroy-roll/{id?}', 'destroySpreadingRoll')->name('destroy-spreading-roll');
             Route::post('/cutting/recalculate-form/{id?}', 'recalculateForm')->name('recalculate-spreading-form');
             Route::post('/cutting/reorder-roll', 'reorderRoll')->name('reorder-spreading-roll')->middleware("role:superadmin");
+            Route::post('/cutting/update-roll-created-at', 'updateRollCreatedAt')->name('update-created-at-spreading-roll')->middleware("role:superadmin");
             Route::get('/cutting/insert-time', 'getInsertTime')->name('get-insert-time-spreading-roll')->middleware("role:superadmin");
             Route::post('/cutting/store-roll', 'storeAddedRoll')->name('store-added-spreading-roll')->middleware("role:superadmin");
             Route::get('/check-stocker-form', 'checkStockerForm')->name('check-stocker-form');
