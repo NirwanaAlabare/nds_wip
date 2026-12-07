@@ -29,6 +29,33 @@ class DcService
     protected $rekapEndDate = '2026-06-30';
 
     /**
+     * Mulai tanggal ini part_custom hanya berlaku untuk form yang tanggalnya
+     * >= tanggal_berlaku. Transaksi sebelumnya tetap memakai perilaku lama
+     * (part_custom ikut tanpa melihat tanggal_berlaku).
+     */
+    const PART_CUSTOM_CUTOFF_DATE = '2026-10-31';
+
+    /**
+     * Kondisi tambahan untuk LEFT JOIN part_custom pcust.
+     * Dipakai juga oleh controller DC (DcService::partCustomCondition(...)).
+     *
+     * @param string      $tglTrans     ekspresi tanggal transaksi baris tersebut (mis. a.tgl_trans, CURRENT_DATE())
+     * @param string|null $formAlias    alias form_cut_input yang sudah di-join; null = ambil lewat {$stockerAlias}.form_cut_id
+     * @param string      $stockerAlias alias stocker_input
+     * @param string      $old          kondisi untuk transaksi sebelum cutoff (default: tanpa filter tanggal_berlaku)
+     */
+    public static function partCustomCondition($tglTrans, $formAlias = null, $stockerAlias = 's', $old = '1=1')
+    {
+        $tanggalForm = $formAlias
+            ? "COALESCE( DATE( {$formAlias}.waktu_selesai ), DATE( {$formAlias}.waktu_mulai ), DATE( {$formAlias}.tgl_input ))"
+            : "(SELECT COALESCE( DATE( fcust.waktu_selesai ), DATE( fcust.waktu_mulai ), DATE( fcust.tgl_input )) FROM form_cut_input fcust WHERE fcust.id = {$stockerAlias}.form_cut_id)";
+
+        $new = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= {$tanggalForm} ELSE 1=1 END)";
+
+        return "(CASE WHEN {$tglTrans} < '".self::PART_CUSTOM_CUTOFF_DATE."' THEN ({$old}) ELSE {$new} END)";
+    }
+
+    /**
      * CTE dasar (dc_before_saldo, dc_current_saldo, dc_in_dump_before, dc_before_saldo_secondary)
      * yang dipakai bersama oleh buildQuery() dan runRekap().
      *
@@ -83,7 +110,7 @@ class DcService
                                             left join form_cut_piece fp on fp.id = s.form_piece_id
                                             left join part_detail pd on s.part_detail_id = pd.id
                                             left join part p on pd.part_id = p.id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('a.tgl_trans', 'f')."
                                             left join master_part mp on mp.id = pd.master_part_id
                                     where
                                             a.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
@@ -123,7 +150,7 @@ class DcService
                                             left join part p on pd.part_id = p.id
                                             left join part_detail pdcom on pdcom.id = pd.from_part_detail
                                             left join part pcom on pcom.id = pdcom.part_id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('a.tgl_trans', 'f')."
                                             left join master_part mp on mp.id = pd.master_part_id
                                     where
                                             a.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
@@ -160,7 +187,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii_in.tgl_trans')."
                                     WHERE
                                             sii_in.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii_in.tgl_trans < '".$dateFrom."' AND
@@ -195,7 +222,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii_in.tgl_trans')."
                                     WHERE
                                             sii_in.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii_in.tgl_trans < '".$dateFrom."' AND
@@ -233,7 +260,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii.tgl_trans')."
                                     WHERE
                                             sii.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii.tgl_trans < '".$dateFrom."' AND
@@ -268,7 +295,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii.tgl_trans')."
                                     WHERE
                                             sii.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii.tgl_trans < '".$dateFrom."' AND
@@ -306,7 +333,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -347,7 +374,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -389,7 +416,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -431,7 +458,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -473,8 +500,8 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
-                                            left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('wo.tgl_form')."
                                     WHERE
                                             wo.tgl_form > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             wo.tgl_form < '".$dateFrom."' AND
@@ -510,8 +537,8 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
-                                            left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('wo.tgl_form')."
                                     WHERE
                                             wo.tgl_form > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             wo.tgl_form < '".$dateFrom."' AND
@@ -550,7 +577,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -591,7 +618,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -633,7 +660,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -675,7 +702,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -733,7 +760,7 @@ class DcService
                                     LEFT JOIN part p ON p.id = pd.part_id
                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                     LEFT JOIN part p_com ON p_com.id = pd_com.part_id
-                                    LEFT JOIN part_custom pcust ON pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                    LEFT JOIN part_custom pcust ON pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('ll.tanggal_loading')."
                                     WHERE
                                             ll.tanggal_loading > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             ll.tanggal_loading < '".$dateFrom."'
@@ -760,7 +787,7 @@ class DcService
                                                     left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                                     left join part p on p.id = pd.part_id
-                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('ll.tanggal_loading')."
                                                     left join part p_com on p_com.id = pd_com.part_id
                                             where
                                                     ll.tanggal_loading > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
@@ -965,7 +992,7 @@ class DcService
                                             left join form_cut_piece fp on fp.id = s.form_piece_id
                                             left join part_detail pd on s.part_detail_id = pd.id
                                             left join part p on pd.part_id = p.id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('a.tgl_trans', 'f')."
                                             left join master_part mp on mp.id = pd.master_part_id
                                     where
                                             a.tgl_trans between '".$dateFrom."' AND '$dateTo' AND
@@ -1004,7 +1031,7 @@ class DcService
                                             left join part p on pd.part_id = p.id
                                             left join part_detail pdcom on pdcom.id = pd.from_part_detail
                                             left join part pcom on pcom.id = pdcom.part_id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('a.tgl_trans', 'f')."
                                             left join master_part mp on mp.id = pd.master_part_id
                                     where
                                             a.tgl_trans between '".$dateFrom."' AND '$dateTo' AND
@@ -1040,7 +1067,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                             left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                             left join part p on p.id = pd.part_id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii_in.tgl_trans')."
                                     WHERE
                                             sii_in.tgl_trans between '".$dateFrom."' AND '$dateTo' AND
                                             s.id is not null AND
@@ -1074,7 +1101,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                             left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                             left join part p on p.id = pd.part_id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii_in.tgl_trans')."
                                     WHERE
                                             sii_in.tgl_trans between '".$dateFrom."' AND '$dateTo' AND
                                             s.id is not null AND
@@ -1110,7 +1137,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii.tgl_trans')."
                                     WHERE
                                             sii.tgl_trans between '".$dateFrom."' AND '$dateTo' AND
                                             s.id is not null AND
@@ -1144,7 +1171,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii.tgl_trans')."
                                     WHERE
                                             sii.tgl_trans between '".$dateFrom."' AND '$dateTo' AND
                                             s.id is not null AND
@@ -1179,7 +1206,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1219,7 +1246,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1260,7 +1287,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1301,7 +1328,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1342,8 +1369,8 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
-                                            left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('wo.tgl_form')."
                                     WHERE
                                             wo.tgl_form between '".$dateFrom."' AND '$dateTo' and
                                             s.id is not null AND
@@ -1378,8 +1405,8 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
-                                            left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('wo.tgl_form')."
                                     WHERE
                                             wo.tgl_form between '".$dateFrom."' AND '$dateTo' and
                                             s.id is not null AND
@@ -1417,7 +1444,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1457,7 +1484,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1498,7 +1525,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1539,7 +1566,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -1596,7 +1623,7 @@ class DcService
                                     LEFT JOIN part p ON p.id = pd.part_id
                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                     LEFT JOIN part p_com ON p_com.id = pd_com.part_id
-                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('ll.tanggal_loading')."
                                     WHERE
                                             ll.tanggal_loading BETWEEN '$dateFrom' AND '$dateTo'
                                             AND COALESCE(s.cancel, 'n') != 'y'
@@ -1622,7 +1649,7 @@ class DcService
                                                             left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                             left join part p on p.id = pd.part_id
                                                             left join part_detail pd_com on pd_com.id = pd.from_part_detail
-                                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('ll.tanggal_loading')."
                                                             left join part p_com on p_com.id = pd_com.part_id
                                                     where
                                                             ll.tanggal_loading between '".$dateFrom."' AND '$dateTo' AND
@@ -1811,7 +1838,7 @@ class DcService
                                             left join part_detail pd on s.part_detail_id = pd.id
                                             left join part p on pd.part_id = p.id
                                             left join master_part mp on mp.id = pd.master_part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('a.tgl_trans', 'f')."
                                     where
                                             a.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             a.tgl_trans < '".$dateFrom."' AND
@@ -1852,7 +1879,7 @@ class DcService
                                             left join form_cut_piece fp on fp.id = s.form_piece_id
                                             left join part_detail pd on s.part_detail_id = pd.id
                                             left join part p on pd.part_id = p.id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('a.tgl_trans', 'f')."
                                             left join part_detail pdcom on pdcom.id = pd.from_part_detail
                                             left join part pcom on pcom.id = pdcom.part_id
                                             left join master_part mp on mp.id = pd.master_part_id
@@ -1895,7 +1922,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii_in.tgl_trans')."
                                     WHERE
                                             sii_in.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii_in.tgl_trans < '".$dateFrom."' AND
@@ -1935,7 +1962,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii_in.tgl_trans')."
                                     WHERE
                                             sii_in.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii_in.tgl_trans < '".$dateFrom."' AND
@@ -1978,7 +2005,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii.tgl_trans')."
                                     WHERE
                                             sii.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii.tgl_trans < '".$dateFrom."' AND
@@ -2018,7 +2045,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('sii.tgl_trans')."
                                     WHERE
                                             sii.tgl_trans > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             sii.tgl_trans < '".$dateFrom."' AND
@@ -2060,7 +2087,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2106,7 +2133,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2153,7 +2180,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2200,7 +2227,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2247,8 +2274,8 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
-                                            left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('wo.tgl_form')."
                                     WHERE
                                             wo.tgl_form > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             wo.tgl_form < '".$dateFrom."' AND
@@ -2289,8 +2316,8 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
-                                            left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join wip_out wo on wo.id = wod.id_wip_out
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('wo.tgl_form')."
                                     WHERE
                                             wo.tgl_form > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             wo.tgl_form < '".$dateFrom."' AND
@@ -2334,7 +2361,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2380,7 +2407,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('si.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2427,7 +2454,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2474,7 +2501,7 @@ class DcService
                                             left join part_detail pd on pd.id = s.part_detail_id
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('siu.tgl_trans')."
                                             left join master_secondary ms on ms.id = pd.master_secondary_id
                                             left join part_detail_secondary pds on pds.part_detail_id = pd.id and si.urutan = pds.urutan
                                             left join master_secondary mms on mms.id = pds.master_secondary_id
@@ -2536,7 +2563,7 @@ class DcService
                                     LEFT JOIN part p ON p.id = pd.part_id
                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
                                     LEFT JOIN part p_com ON p_com.id = pd_com.part_id
-                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color
+                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and ".$this->partCustomCondition('ll.tanggal_loading')."
                                     WHERE
                                             ll.tanggal_loading > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
                                             ll.tanggal_loading < '".$dateFrom."'
@@ -2563,7 +2590,7 @@ class DcService
                                                 left join master_sb_ws msb on msb.id_so_det = s.so_det_id
                                                 left join part p on p.id = pd.part_id
                                                     left join part_detail pd_com on pd_com.id = pd.from_part_detail
-                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$this->partCustomCondition('ll.tanggal_loading')."
                                                     left join part p_com on p_com.id = pd_com.part_id
                                             where
                                                     ll.tanggal_loading > COALESCE((select MAX(tanggal) from dc_rekap), '2026-01-01') AND
@@ -3513,7 +3540,7 @@ class DcService
                         ws, color, size, panel, part
                 ) dc
                 group by
-                    ws, color, size, panel, COALESCE(nama_part, '')
+                    ws, color, size, panel, (CASE WHEN '".$dateFrom."' < '2026-11-01' THEN COALESCE(nama_part, '') ELSE (CASE WHEN nama_part IS NULL OR nama_part = '' THEN '-' ELSE nama_part END) END)
                 having (
                     current_saldo_awal_adjustment != 0 OR
                     qty_in != 0 OR
@@ -3596,7 +3623,8 @@ class DcService
                             part.id IS NOT NULL AND
                             -- part tanpa master part / nama part kosong tidak dibuatkan baris 0
                             mp.id IS NOT NULL AND COALESCE(mp.nama_part, '') != '' AND
-                            (part.panel_status IS NULL OR part.panel_status != 'COMPLEMENT') AND (COALESCE(pcust.set_part_status, part_detail.part_status) != 'complement' OR COALESCE(pcust.set_part_status, part_detail.part_status) IS NULL)
+                            (part.panel_status IS NULL OR part.panel_status != 'COMPLEMENT') AND (COALESCE(pcust.set_part_status, part_detail.part_status) != 'complement' OR COALESCE(pcust.set_part_status, part_detail.part_status) IS NULL) AND
+                            (part_detail.status is null OR part_detail.status != 'inactive')
                     group by
                             dc.ws, dc.color, dc.size, part.panel, COALESCE((CASE WHEN mp.nama_part = 'STK' AND COALESCE(mp.bag, '') != '' THEN CONCAT(mp.nama_part, '-', mp.bag) ELSE mp.nama_part END), '')
             )

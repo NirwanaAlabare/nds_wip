@@ -15,6 +15,7 @@ use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use Carbon\Carbon;
 use \avadim\FastExcelLaravel\Excel as FastExcel;
+use App\Services\DcService;
 use DB;
 
 class SecondaryInhouseInController extends Controller
@@ -109,7 +110,7 @@ class SecondaryInhouseInController extends Controller
             left join master_secondary mms on mms.id = pds.master_secondary_id
             left join master_secondary ms on ms.id = pd.master_secondary_id
             left join (select id_qr_stocker, qty_reject, qty_replace, tujuan, lokasi, tempat from dc_in_input) dc on a.id_qr_stocker = dc.id_qr_stocker
-            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('a.tgl_trans', 'f')."
             LEFT JOIN stocker_reject srej ON srej.id = s.stocker_reject
             LEFT JOIN dc_in_input dc_rej ON dc_rej.id = srej.dc_in_id
             LEFT JOIN secondary_inhouse_input sii_rej ON sii_rej.id = srej.secondary_inhouse_id

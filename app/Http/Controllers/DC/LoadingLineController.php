@@ -12,6 +12,7 @@ use App\Models\Stocker\Stocker;
 use App\Exports\DC\ExportLaporanLoading;
 use App\Exports\DC\ExportLoadingLine;
 use Yajra\DataTables\Facades\DataTables;
+use App\Services\DcService;
 use DB;
 use Excel;
 use \avadim\FastExcelLaravel\Excel as FastExcel;
@@ -568,7 +569,7 @@ class LoadingLineController extends Controller
                 LEFT JOIN master_sb_ws ON master_sb_ws.id_so_det = stocker_input.so_det_id
                 LEFT JOIN master_size_new ON master_size_new.size = master_sb_ws.size
                 LEFT JOIN users ON users.id = loading_line.created_by
-                left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color
+                left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color and ".DcService::partCustomCondition('loading_line.tanggal_loading', 'form_cut_input')."
                 LEFT JOIN (
                     SELECT
                         s.id_qr_stocker,
@@ -595,7 +596,7 @@ class LoadingLineController extends Controller
                     LEFT JOIN part_detail pd_com ON pd_com.id = pd.from_part_detail
                         AND pd.part_status = 'complement'
                     LEFT JOIN part p_com ON p_com.id = pd_com.part_id
-                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('ll.tanggal_loading')."
                     WHERE
                         ll.tanggal_loading BETWEEN '".$dateFrom."' AND '".$dateTo."'
                         AND COALESCE(s.cancel, 'n') != 'y'
@@ -872,7 +873,7 @@ class LoadingLineController extends Controller
             LEFT JOIN trolley_stocker ON stocker_input.id = trolley_stocker.stocker_id
             LEFT JOIN trolley ON trolley.id = trolley_stocker.trolley_id
             LEFT JOIN master_sb_ws ON master_sb_ws.id_so_det = stocker_input.so_det_id
-            LEFT JOIN part_custom pcust ON pcust.part_id = part.id AND pcust.part_detail_id = part_detail.id AND pcust.color = master_sb_ws.color
+            LEFT JOIN part_custom pcust ON pcust.part_id = part.id AND pcust.part_detail_id = part_detail.id AND pcust.color = master_sb_ws.color and ".DcService::partCustomCondition('loading_line.tanggal_loading', 'form_cut_input')."
             LEFT JOIN master_size_new ON master_size_new.size = master_sb_ws.size
             LEFT JOIN users ON users.id = loading_line.created_by
             LEFT JOIN (
@@ -900,7 +901,7 @@ class LoadingLineController extends Controller
                 LEFT JOIN part p ON p.id = pd.part_id
                 LEFT JOIN part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
                 LEFT JOIN part p_com ON p_com.id = pd_com.part_id
-                LEFT JOIN part_custom pcust ON pcust.part_id = p.id AND pcust.part_detail_id = pd.id AND pcust.color = msb.color
+                LEFT JOIN part_custom pcust ON pcust.part_id = p.id AND pcust.part_detail_id = pd.id AND pcust.color = msb.color and ".DcService::partCustomCondition('ll.tanggal_loading')."
                 WHERE ll.tanggal_loading BETWEEN '{$from}' AND '{$to}'
                     AND COALESCE(s.cancel, 'n') != 'y'
                     AND (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
@@ -1119,7 +1120,7 @@ class LoadingLineController extends Controller
                             LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
                             LEFT JOIN part ON part.id = part_detail.part_id
                             left join part_detail part_detail_com on part_detail_com.id = part_detail.from_part_detail
-                            left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color
+                            left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color and ".DcService::partCustomCondition('COALESCE(loading_line.tanggal_loading, DATE(loading_line.updated_at))', null, 'stocker_input')."
                             left join part part_com on part_com.id = part_detail_com.part_id
                             LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = stocker_input.id_qr_stocker
                             LEFT JOIN secondary_in_input ON secondary_in_input.id_qr_stocker = stocker_input.id_qr_stocker
@@ -1256,7 +1257,7 @@ class LoadingLineController extends Controller
                         LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
                         LEFT JOIN part ON part.id = part_detail.part_id
                         left join part_detail part_detail_com on part_detail_com.id = part_detail.from_part_detail
-                        left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color
+                        left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color and ".DcService::partCustomCondition('COALESCE(loading_line.tanggal_loading, DATE(loading_line.updated_at))', null, 'stocker_input')."
                         left join part part_com on part_com.id = part_detail_com.part_id
                         LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = stocker_input.id_qr_stocker
                         LEFT JOIN secondary_in_input ON secondary_in_input.id_qr_stocker = stocker_input.id_qr_stocker
@@ -1446,7 +1447,7 @@ class LoadingLineController extends Controller
                             LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
                             LEFT JOIN part ON part.id = part_detail.part_id
                             left join part_detail part_detail_com on part_detail_com.id = part_detail.from_part_detail
-                            left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color
+                            left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color and ".DcService::partCustomCondition('COALESCE(loading_line.tanggal_loading, DATE(loading_line.updated_at))', null, 'stocker_input')."
                             left join part part_com on part_com.id = part_detail_com.part_id
                             LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = stocker_input.id_qr_stocker
                             LEFT JOIN secondary_in_input ON secondary_in_input.id_qr_stocker = stocker_input.id_qr_stocker
@@ -1581,7 +1582,7 @@ class LoadingLineController extends Controller
                         LEFT JOIN part_detail ON part_detail.id = stocker_input.part_detail_id
                         LEFT JOIN part ON part.id = part_detail.part_id
                         left join part_detail part_detail_com on part_detail_com.id = part_detail.from_part_detail
-                        left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color
+                        left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = master_sb_ws.color and ".DcService::partCustomCondition('COALESCE(loading_line.tanggal_loading, DATE(loading_line.updated_at))', null, 'stocker_input')."
                         left join part part_com on part_com.id = part_detail_com.part_id
                         LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = stocker_input.id_qr_stocker
                         LEFT JOIN secondary_in_input ON secondary_in_input.id_qr_stocker = stocker_input.id_qr_stocker

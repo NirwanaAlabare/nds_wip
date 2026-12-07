@@ -535,13 +535,14 @@ class DcReportController extends Controller
         $panel = "COALESCE((CASE WHEN COALESCE(pcust.set_part_status, pd.part_status) = 'complement' THEN COALESCE(p_com.panel, p.panel) ELSE p.panel END), '-')";
         $namaPart = "COALESCE(NULLIF((CASE WHEN mp.nama_part = 'STK' AND COALESCE(mp.bag, '') != '' THEN CONCAT(mp.nama_part, '-', mp.bag) ELSE mp.nama_part END), ''), '-')";
 
-        $joinPart = "
+        // $tglTrans = kolom tanggal transaksi (dipakai kondisi tanggal_berlaku part_custom)
+        $joinPart = fn ($tglTrans) => "
             left join master_sb_ws msb on msb.id_so_det = s.so_det_id
             left join part_detail pd on pd.id = s.part_detail_id
             left join part p on p.id = pd.part_id
             left join part_detail pd_com on pd_com.id = pd.from_part_detail
             left join part p_com on p_com.id = pd_com.part_id
-            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color
+            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition($tglTrans)."
             left join master_part mp on mp.id = pd.master_part_id
         ";
 
@@ -581,7 +582,7 @@ class DcReportController extends Controller
                     FROM
                         dc_in_input a
                         inner join stocker_input s on s.id_qr_stocker = a.id_qr_stocker
-                        ".$joinPart."
+                        ".$joinPart('a.tgl_trans')."
                     WHERE
                         a.tgl_trans between '".$dateFrom."' and '".$dateTo."' and
                         ".$filterStocker."
@@ -613,7 +614,7 @@ class DcReportController extends Controller
                     FROM
                         loading_line ll
                         inner join stocker_input s on s.id = ll.stocker_id
-                        ".$joinPart."
+                        ".$joinPart('ll.tanggal_loading')."
                     WHERE
                         ll.tanggal_loading between '".$dateFrom."' and '".$dateTo."' and
                         ".$filterStocker."
