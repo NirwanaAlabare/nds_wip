@@ -15,12 +15,23 @@ function parseData(data) {
 
 document.addEventListener('DOMContentLoaded', () => {
     $(document)
-    .off('draw.dt.tooltipFix')
+    .off('preDraw.dt.tooltipFix draw.dt.tooltipFix click.tooltipFix')
+    // 1. Bersihkan tooltip SEBELUM tabel di-render ulang
+    .on('preDraw.dt.tooltipFix', function (e) {
+        $(e.target).find('[data-bs-toggle="tooltip"]').tooltip('dispose');
+        $('.tooltip').remove();
+    })
+    // 2. Inisialisasi ulang pada baris baru dengan trigger khusus 'hover'
     .on('draw.dt.tooltipFix', function (e) {
-        $(e.target)
-            .find('[data-bs-toggle="tooltip"]')
-            .tooltip('dispose')
-            .tooltip();
+        $(e.target).find('[data-bs-toggle="tooltip"]').tooltip({
+            container: 'body',
+            trigger: 'hover'
+        });
+    })
+    // 3. Langsung hapus tooltip saat tombol diklik (mencegah nyangkut saat buka modal/halaman)
+    .on('click.tooltipFix', '[data-bs-toggle="tooltip"]', function () {
+        $(this).tooltip('hide');
+        $('.tooltip').remove();
     });
 
     // Bootstrap modal configuration

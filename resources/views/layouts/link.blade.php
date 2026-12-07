@@ -35,6 +35,30 @@
         overflow-y: auto !important;
     }
 
+    /*
+        Default semua modal = scrollable (setara .modal-dialog-scrollable Bootstrap 5.3) :
+        tinggi modal terkunci ke layar, header & footer tetap, hanya .modal-body yang di-scroll.
+        Pengecualian : tambahkan class .modal-dialog-unscrollable pada .modal-dialog.
+        Modal fullscreen tidak disentuh (bawaan Bootstrap sudah scroll di body).
+    */
+    .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) {
+        height: calc(100% - var(--bs-modal-margin) * 2);
+    }
+
+    .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) .modal-content {
+        max-height: 100%;
+        overflow: hidden;
+    }
+
+    .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) .modal-body {
+        overflow-y: auto;
+    }
+
+    /* Form yang membungkus .modal-content tidak ikut jadi kotak layout, supaya tinggi tetap terkunci */
+    .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) > form {
+        display: contents;
+    }
+
     @media (max-width: 767.98px) {
         /* 1. Izinkan kontainer navbar di HP agar memiliki scroll jika menu melebihi layar */
         .navbar-collapse {

@@ -41,6 +41,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/get-no-form-cut-all-select', 'getNoFormCutAllSelect')->name('get-no-form-cut-all-select');
         // get group
         Route::get('/get-form-group', 'getFormGroup')->name('get-form-group');
+        // get size stocker
+        Route::get('/get-form-size', 'getFormSize')->name('get-form-size');
         // get stocker
         Route::get('/get-form-stocker', 'getFormStocker')->name('get-form-stocker');
         // get stocker for select2

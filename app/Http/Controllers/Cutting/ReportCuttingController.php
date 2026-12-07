@@ -9087,6 +9087,10 @@ class ReportCuttingController extends Controller
         } else {
             $tgl_saldo = '2026-05-01';
 
+            $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+            $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
+            $partCustomDc = "(CASE WHEN tgl_trans < '2026-10-31' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+
             $query = "
                 WITH
                 query_cutting as (
@@ -10465,7 +10469,7 @@ class ReportCuttingController extends Controller
                                             left join part_detail pdcom on pdcom.id = pd.from_part_detail
                                             left join part pcom on pcom.id = pdcom.part_id
                                             left join master_part mp on mp.id = pd.master_part_id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and ".$partCustomDc."
                                     where
                                             a.tgl_trans >= '".$tgl_saldo."' AND a.tgl_trans < '".$start_date."'
                                             AND s.id is not null AND
@@ -10594,7 +10598,7 @@ class ReportCuttingController extends Controller
                                             left join part_detail pdcom on pdcom.id = pd.from_part_detail
                                             left join part pcom on pcom.id = pdcom.part_id
                                             left join master_part mp on mp.id = pd.master_part_id
-                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END)
+                                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and ".$partCustomDc."
                                     where
                                             a.tgl_trans >= '".$start_date."' AND a.tgl_trans <= '".$end_date."'
                                             AND s.id is not null AND
