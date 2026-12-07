@@ -758,6 +758,7 @@
                                         <tr>
                                             <th title="Drag untuk atur urutan roll"><i class="fa-solid fa-up-down"></i></th>
                                             <th>No.</th>
+                                            <th>Created At</th>
                                             <th>Group</th>
                                             <th>Group Number</th>
                                             <th class="label-scan">ID Roll</th>
@@ -789,7 +790,7 @@
                                     </tbody>
                                     <tfoot>
                                         <tr>
-                                            <th colspan="9" class="text-center">Total</th>
+                                            <th colspan="10" class="text-center">Total</th>
                                             <th id="total-qty"></th>
                                             <th id="total-unit"></th>
                                             <th id="total-sisa-gelaran"></th>
@@ -2020,68 +2021,282 @@
             });
         }
 
+        // Dipanggil setelah roll selesai di-drag (lihat "update" pada sortable di atas)
         async function saveRollOrder() {
-            if (!canArrangeRoll) return;
+            if (canArrangeRoll == false) {
+                return;
+            }
 
-            let order = $(summaryItemTableTbody).children('tr.roll-head').toArray().map((row) => row.dataset.id);
+            // Ambil id baris kepala sesuai urutan di tabel sekarang
+            let order = [];
+            let headRows = $(summaryItemTableTbody).children('tr.roll-head');
+            for (let i = 0; i < headRows.length; i++) {
+                order.push(headRows[i].dataset.id);
+            }
 
             // Konfirmasi bypass stocker (sama seperti simpan / hapus roll)
             let proceed = await checkStockerForm();
-            if (!proceed) {
+            if (proceed == false) {
                 location.reload();
                 return;
             }
 
-            Swal.fire({
+            let confirmation = await Swal.fire({
                 icon: 'question',
                 title: 'Simpan urutan roll?',
                 text: 'Urutan roll (created_at) akan diubah dan form akan di-recalculate.',
                 showCancelButton: true,
                 confirmButtonText: 'Simpan',
                 cancelButtonText: 'Batal',
-            }).then((result) => {
-                if (!result.isConfirmed) {
+            });
+
+            if (confirmation.isConfirmed == false) {
+                location.reload();
+                return;
+            }
+
+            sendRollOrder(order, false);
+        }
+
+        // Kirim urutan roll ke server.
+        // force = true artinya waktu roll boleh digeser supaya tidak melewati pemakaian roll di form / piping lain.
+        function sendRollOrder(order, force) {
+            showLoading();
+
+            let forceValue = 0;
+            if (force) {
+                forceValue = 1;
+            }
+
+            $.ajax({
+                url: '{{ route('reorder-spreading-roll') }}',
+                type: 'post',
+                dataType: 'json',
+                data: {
+                    id: document.getElementById("id").value,
+                    order: order,
+                    force: forceValue,
+                },
+                success: async function(res) {
+                    hideLoading();
+
+                    // Server menolak karena bentrok dengan pemakaian roll di form / piping lain,
+                    // tapi masih bisa dipaksa (force). Tanyakan ke user.
+                    if (res && res.can_force) {
+                        let forceConfirmation = await Swal.fire({
+                            icon: 'warning',
+                            title: 'Force urutan roll?',
+                            html: res.message + '<br><br>Force akan menempatkan waktu gelar roll setelah roll baris sebelumnya dan sebelum pemakaian roll tersebut berikutnya di form / piping lain.',
+                            showCancelButton: true,
+                            confirmButtonText: 'Force',
+                            cancelButtonText: 'Batal',
+                            confirmButtonColor: '#dc3545',
+                        });
+
+                        if (forceConfirmation.isConfirmed) {
+                            sendRollOrder(order, true);
+                        } else {
+                            location.reload();
+                        }
+
+                        return;
+                    }
+
+                    await showServerMessage(res);
                     location.reload();
-                    return;
+                },
+                error: async function(jqXHR) {
+                    hideLoading();
+
+                    await Swal.fire({
+                        icon: 'error',
+                        title: 'Error',
+                        text: ajaxErrorMessage(jqXHR, 'Gagal menyimpan urutan roll.'),
+                        confirmButtonText: 'Oke',
+                    });
+
+                    location.reload();
+                }
+            });
+        }
+
+        // -Edit Created At Roll-
+
+        // Buat sel (td) kolom Created At.
+        // Superadmin : berupa input yang bisa diubah. Selain itu : hanya teks.
+        function createCreatedAtCell(data) {
+            let td = document.createElement('td');
+            td.classList.add('text-nowrap');
+
+            // Bukan superadmin / tidak ada created at : tampilkan teks saja
+            if (canArrangeRoll == false || !data.created_at_text) {
+                if (data.created_at_text) {
+                    td.innerHTML = data.created_at_text;
+                } else {
+                    td.innerHTML = '-';
+                }
+                return td;
+            }
+
+            // Input datetime-local butuh format "YYYY-MM-DDTHH:mm:ss" (pakai huruf T)
+            let originalValue = data.created_at_text.replace(' ', 'T');
+
+            let input = document.createElement('input');
+            input.type = 'datetime-local';
+            input.step = 1; // supaya detik ikut tampil
+            input.className = 'form-control form-control-sm';
+            input.style.minWidth = '230px';
+            input.value = originalValue;
+            input.title = 'Ubah lalu tekan Enter / klik di luar untuk simpan (Esc untuk batal)';
+
+            // Klik di input jangan sampai ikut membuka form spreading (klik baris)
+            input.addEventListener('click', function(e) {
+                e.stopPropagation();
+            });
+            input.addEventListener('mousedown', function(e) {
+                e.stopPropagation();
+            });
+
+            // Enter = simpan, Esc = batal
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    input.blur(); // blur akan menjalankan simpan (lihat di bawah)
                 }
 
-                document.getElementById("loading").classList.remove("d-none");
+                if (e.key === 'Escape') {
+                    input.value = originalValue;
+                    input.blur();
+                }
+            });
 
-                $.ajax({
-                    url: '{{ route('reorder-spreading-roll') }}',
-                    type: 'post',
-                    dataType: 'json',
-                    data: {
-                        id: document.getElementById("id").value,
-                        order: order,
-                    },
-                    success: function(res) {
-                        document.getElementById("loading").classList.add("d-none");
+            // Keluar dari input = simpan
+            input.addEventListener('blur', function() {
+                saveRollCreatedAt(data, input);
+            });
 
-                        Swal.fire({
-                            icon: res && res.status == 200 ? 'success' : 'info',
-                            title: res && res.status == 200 ? 'Berhasil' : 'Info',
-                            text: res ? res.message : 'Terjadi Kesalahan.',
-                            showConfirmButton: true,
-                            confirmButtonText: 'Oke',
-                        }).then(() => {
-                            location.reload();
-                        });
-                    },
-                    error: function(jqXHR) {
-                        document.getElementById("loading").classList.add("d-none");
+            td.appendChild(input);
+            return td;
+        }
 
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Error',
-                            text: ajaxErrorMessage(jqXHR, 'Gagal menyimpan urutan roll.'),
-                            showConfirmButton: true,
-                            confirmButtonText: 'Oke',
-                        }).then(() => {
-                            location.reload();
-                        });
-                    }
+        // Penanda sedang menyimpan, supaya tidak terkirim 2x
+        var isSavingRollCreatedAt = false;
+
+        // Simpan created at dari input ke server
+        async function saveRollCreatedAt(data, input) {
+            if (canArrangeRoll == false || isSavingRollCreatedAt) {
+                return;
+            }
+
+            let originalValue = data.created_at_text.replace(' ', 'T');
+
+            // Input kosong : kembalikan ke nilai awal
+            if (input.value == '') {
+                await Swal.fire({
+                    icon: 'warning',
+                    title: 'Created at kosong',
+                    text: 'Harap isi created at.',
+                    confirmButtonText: 'Oke',
                 });
+                input.value = originalValue;
+                return;
+            }
+
+            // Ubah "YYYY-MM-DDTHH:mm:ss" menjadi "YYYY-MM-DD HH:mm:ss"
+            let createdAt = input.value.replace('T', ' ');
+
+            // Kalau detiknya tidak ada (browser kadang menghilangkan ":00"), tambahkan
+            if (createdAt.length == 16) {
+                createdAt = createdAt + ':00';
+            }
+
+            // Tidak ada perubahan : tidak perlu simpan
+            if (createdAt == data.created_at_text) {
+                input.value = originalValue;
+                return;
+            }
+
+            isSavingRollCreatedAt = true;
+
+            // Konfirmasi bypass stocker (sama seperti reorder)
+            let proceed = await checkStockerForm();
+            if (proceed == false) {
+                isSavingRollCreatedAt = false;
+                input.value = originalValue;
+                return;
+            }
+
+            showLoading();
+
+            $.ajax({
+                url: '{{ route('update-created-at-spreading-roll') }}',
+                type: 'post',
+                dataType: 'json',
+                data: {
+                    id: document.getElementById("id").value,
+                    detail_id: data.id,
+                    created_at: createdAt,
+                },
+                success: async function(res) {
+                    hideLoading();
+
+                    await showServerMessage(res);
+
+                    if (res && res.status == 200) {
+                        // Berhasil : muat ulang halaman
+                        location.reload();
+                    } else {
+                        // Gagal : kembalikan input ke nilai awal
+                        isSavingRollCreatedAt = false;
+                        input.value = originalValue;
+                    }
+                },
+                error: async function(jqXHR) {
+                    hideLoading();
+
+                    await Swal.fire({
+                        icon: 'error',
+                        title: 'Error',
+                        text: ajaxErrorMessage(jqXHR, 'Gagal menyimpan created at.'),
+                        confirmButtonText: 'Oke',
+                    });
+
+                    isSavingRollCreatedAt = false;
+                    input.value = originalValue;
+                }
+            });
+        }
+
+        // -Helper kecil untuk reorder & edit created at-
+
+        function showLoading() {
+            document.getElementById("loading").classList.remove("d-none");
+        }
+
+        function hideLoading() {
+            document.getElementById("loading").classList.add("d-none");
+        }
+
+        // Tampilkan pesan dari server (status 200 = berhasil, selain itu = info)
+        function showServerMessage(res) {
+            let icon = 'info';
+            let title = 'Info';
+            let message = 'Terjadi Kesalahan.';
+
+            if (res && res.status == 200) {
+                icon = 'success';
+                title = 'Berhasil';
+            }
+
+            if (res && res.message) {
+                message = res.message;
+            }
+
+            return Swal.fire({
+                icon: icon,
+                title: title,
+                text: message,
+                confirmButtonText: 'Oke',
             });
         }
 
@@ -2656,6 +2871,10 @@
             }
 
             tr.appendChild(td1);
+
+            // Kolom Created At (lihat fungsi createCreatedAtCell)
+            tr.appendChild(createCreatedAtCell(data));
+
             tr.appendChild(td2);
             tr.appendChild(td3);
             tr.appendChild(td4);
