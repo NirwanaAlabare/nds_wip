@@ -17,6 +17,12 @@
     <style>
         /* Custom styles for the table */
 
+        /* fixedColumns memaksa header kolom beku jadi putih; kembalikan ke biru table-primary */
+        table.dataTable thead tr > .dtfc-fixed-start,
+        table.dataTable thead tr > .dtfc-fixed-left {
+            background-color: var(--bs-table-bg, #cfe2ff);
+        }
+
         .table-bordered {
 
             border: 1px solid black;
@@ -107,22 +113,25 @@
                             {{-- <th>Style</th> --}}
                             <th>Tgl. Shipment</th>
                             <th>Qty PO</th>
-                            <th>Cutting</th>
-                            <th>Blc Cutting</th>
-                            <th>Loading</th>
-                            <th>Blc Loading</th>
-                            <th>Sewing</th>
-                            <th>Blc Sewing</th>
-                            <th>Finishing Proses</th>
-                            <th>Blc Finishing Proses</th>
-                            <th>QC Finishing</th>
-                            <th>Blc QC Finishing</th>
-                            <th>Packing</th>
-                            <th>Blc Packing</th>
-                            <th>Packing Scan</th>
-                            <th>Blc Packing Scan</th>
-                            <th>Shipment</th>
-                            <th>Blc Shipment</th>
+                            <th style="--bs-table-bg:#FF9130; background-color:#FF9130">Cutting</th>
+                            <th style="--bs-table-bg:#FF9130; background-color:#FF9130">Blc Cutting</th>
+                            <th style="--bs-table-bg:#87A2FF; background-color:#87A2FF">Loading</th>
+                            <th style="--bs-table-bg:#87A2FF; background-color:#87A2FF">Blc Loading</th>
+                            <th style="--bs-table-bg:#FFF574; background-color:#FFF574">Sewing</th>
+                            <th style="--bs-table-bg:#FFF574; background-color:#FFF574">Blc Sewing</th>
+                            <th style="--bs-table-bg:#FFF574; background-color:#FFF574">Reject Sewing</th>
+                            <th style="--bs-table-bg:#FFB4A2; background-color:#FFB4A2">Finishing Proses</th>
+                            <th style="--bs-table-bg:#FFB4A2; background-color:#FFB4A2">Blc Finishing Proses</th>
+                            <th style="--bs-table-bg:#FFB4A2; background-color:#FFB4A2">Reject Finishing Proses</th>
+                            <th style="--bs-table-bg:#96E5D1; background-color:#96E5D1">QC Finishing</th>
+                            <th style="--bs-table-bg:#96E5D1; background-color:#96E5D1">Blc QC Finishing</th>
+                            <th style="--bs-table-bg:#96E5D1; background-color:#96E5D1">Reject QC Finishing</th>
+                            <th style="--bs-table-bg:#7cf7ba; background-color:#7cf7ba">Packing</th>
+                            <th style="--bs-table-bg:#7cf7ba; background-color:#7cf7ba">Blc Packing</th>
+                            <th style="--bs-table-bg:#77B254; background-color:#77B254">Packing Scan</th>
+                            <th style="--bs-table-bg:#77B254; background-color:#77B254">Blc Packing Scan</th>
+                            <th style="--bs-table-bg:#A19AD3; background-color:#A19AD3">Shipment</th>
+                            <th style="--bs-table-bg:#A19AD3; background-color:#A19AD3">Blc Shipment</th>
                             <th>Finishing Proses Trigger</th>
                         </tr>
                     </thead>
@@ -136,10 +145,13 @@
                             <th id="total_blc_loading"></th>
                             <th id="total_final_output_rfts"></th>
                             <th id="total_blc_output_rfts"></th>
+                            <th id="total_reject_sewing"></th>
                             <th id="total_final_output_fns_proses"></th>
                             <th id="total_blc_output_fns_proses"></th>
+                            <th id="total_reject_fns_proses"></th>
                             <th id="total_final_output_rfts_packing"></th>
                             <th id="total_blc_output_rfts_packing"></th>
+                            <th id="total_reject_qc_finishing"></th>
                             <th id="total_final_output_rfts_packing_po"></th>
                             <th id="total_blc_output_rfts_packing_po"></th>
                             <th id="total_final_scan"></th>
@@ -451,16 +463,25 @@
                         data: 'blc_output_rfts'
                     },
                     {
+                        data: 'qty_reject_sewing'
+                    },
+                    {
                         data: 'final_output_fns_proses'
                     },
                     {
                         data: 'blc_output_fns_proses'
                     },
                     {
+                        data: 'qty_reject_fns_proses'
+                    },
+                    {
                         data: 'final_output_finishing'
                     },
                     {
                         data: 'blc_output_finishing'
+                    },
+                    {
+                        data: 'qty_reject_qc_finishing'
                     },
                     {
                         data: 'final_output_rfts_packing'
@@ -486,8 +507,19 @@
                     },
                 ],
                 columnDefs: [{
+                        // Reject Sewing, Reject Finishing Proses, Reject QC Finishing: teks merah jika > 0
+                        // (harus di urutan pertama: createdCell definisi sebelumnya menang atas "_all")
+                        targets: [13, 16, 19],
+                        createdCell: function(td, cellData) {
+                            $(td).css("font-weight", "bold");
+                            if (parseFloat(cellData) > 0) {
+                                $(td).css("color", "red");
+                            }
+                        }
+                    },
+                    {
                         targets: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                            18, 19, 20, 21, 22
+                            18, 19, 20, 21, 22, 23, 24, 25
                         ], // Indices of columns to align right
                         className: 'text-right' // Apply right alignment
                     },
@@ -510,17 +542,17 @@
                     var blcLoadingCell = $(row).find('td').eq(10);
                     var finalOutputRftsCell = $(row).find('td').eq(11);
                     var blcOutputRftsCell = $(row).find('td').eq(12);
-                    var finalOutputFnsProsesCell = $(row).find('td').eq(13);
-                    var blcOutputFnsProsesCell = $(row).find('td').eq(14);
-                    var finalOutputRftsPackingCell = $(row).find('td').eq(15);
-                    var blcOutputRftsPackingCell = $(row).find('td').eq(16);
-                    var finalOutputRftsPackingPoCell = $(row).find('td').eq(17);
-                    var blcOutputRftsPackingPoCell = $(row).find('td').eq(18);
-                    var finalScanCell = $(row).find('td').eq(19);
-                    var blcScanCell = $(row).find('td').eq(20);
-                    var finalFGOutCell = $(row).find('td').eq(21);
-                    var blcFGOutCell = $(row).find('td').eq(22);
-                    var finalOutputFnsProsesCell = $(row).find('td').eq(23);
+                    var finalOutputFnsProsesCell = $(row).find('td').eq(14);
+                    var blcOutputFnsProsesCell = $(row).find('td').eq(15);
+                    var finalOutputRftsPackingCell = $(row).find('td').eq(17);
+                    var blcOutputRftsPackingCell = $(row).find('td').eq(18);
+                    var finalOutputRftsPackingPoCell = $(row).find('td').eq(20);
+                    var blcOutputRftsPackingPoCell = $(row).find('td').eq(21);
+                    var finalScanCell = $(row).find('td').eq(22);
+                    var blcScanCell = $(row).find('td').eq(23);
+                    var finalFGOutCell = $(row).find('td').eq(24);
+                    var blcFGOutCell = $(row).find('td').eq(25);
+                    var finalOutputFnsProsesCell = $(row).find('td').eq(26);
 
                     if (parseFloat(data.blc_cut) < parseFloat(data.qty_po) &&
                         parseFloat(data.blc_cut) < '0') {
@@ -598,12 +630,13 @@
                 initComplete: function () {
                     var api = this.api();
 
-                    var totalFinalOutputFnsProsesTrigger = api.column(23).data().reduce(function(a, b) {
+                    var totalFinalOutputFnsProsesTrigger = api.column(26).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0);
 
-                    api.column(13).visible(totalFinalOutputFnsProsesTrigger > 0);
                     api.column(14).visible(totalFinalOutputFnsProsesTrigger > 0);
+                    api.column(15).visible(totalFinalOutputFnsProsesTrigger > 0);
+                    api.column(16).visible(totalFinalOutputFnsProsesTrigger > 0);
                 },
                 drawCallback: function(settings) {
                     // Calculate totals
@@ -654,13 +687,25 @@
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalFinalOutputFnsProses = api.column(13, {
+                    var totalRejectSewing = api.column(13, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalblcOutputFnsProses = api.column(14, {
+                    var totalFinalOutputFnsProses = api.column(14, {
+                        search: 'applied'
+                    }).data().reduce(function(a, b) {
+                        return (parseFloat(a) || 0) + (parseFloat(b) || 0);
+                    }, 0)
+
+                    var totalRejectFnsProses = api.column(16, {
+                        search: 'applied'
+                    }).data().reduce(function(a, b) {
+                        return (parseFloat(a) || 0) + (parseFloat(b) || 0);
+                    }, 0)
+
+                    var totalblcOutputFnsProses = api.column(15, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
@@ -669,55 +714,61 @@
                     // api.column(13).visible(totalFinalOutputFnsProses > 0);
                     // api.column(14).visible(totalFinalOutputFnsProses > 0);
 
-                    var totalFinalOutputRftsPacking = api.column(15, {
+                    var totalFinalOutputRftsPacking = api.column(17, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalblcOutputRftsPacking = api.column(16, {
+                    var totalblcOutputRftsPacking = api.column(18, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalFinalOutputRftsPackingPo = api.column(17, {
+                    var totalRejectQcFinishing = api.column(19, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalblcOutputRftsPackingPo = api.column(18, {
+                    var totalFinalOutputRftsPackingPo = api.column(20, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalTotScan = api.column(19, {
+                    var totalblcOutputRftsPackingPo = api.column(21, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalblcTotScan = api.column(20, {
+                    var totalTotScan = api.column(22, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalFGOut = api.column(21, {
+                    var totalblcTotScan = api.column(23, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalblcFGOut = api.column(22, {
+                    var totalFGOut = api.column(24, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
                     }, 0)
 
-                    var totalFinalOutputFnsProsesTrigger = api.column(23, {
+                    var totalblcFGOut = api.column(25, {
+                        search: 'applied'
+                    }).data().reduce(function(a, b) {
+                        return (parseFloat(a) || 0) + (parseFloat(b) || 0);
+                    }, 0)
+
+                    var totalFinalOutputFnsProsesTrigger = api.column(26, {
                         search: 'applied'
                     }).data().reduce(function(a, b) {
                         return (parseFloat(a) || 0) + (parseFloat(b) || 0);
@@ -734,12 +785,15 @@
                     $('#total_final_output_rfts').text(totalFinalOutputRfts);
                     $('#total_blc_output_rfts').text(totalblcOutputRfts).css('color', totalblcOutputRfts < 0 ?
                         'red' : 'black');
+                    $('#total_reject_sewing').text(totalRejectSewing).css('color', totalRejectSewing > 0 ? 'red' : 'black');
                     $('#total_final_output_fns_proses').text(totalFinalOutputFnsProses);
                     $('#total_blc_output_fns_proses').text(totalblcOutputFnsProses).css('color', totalblcOutputFnsProses < 0 ?
                         'red' : 'black');
+                    $('#total_reject_fns_proses').text(totalRejectFnsProses).css('color', totalRejectFnsProses > 0 ? 'red' : 'black');
                     $('#total_final_output_rfts_packing').text(totalFinalOutputRftsPacking);
                     $('#total_blc_output_rfts_packing').text(totalblcOutputRftsPacking).css('color',
                         totalblcOutputRftsPacking < 0 ? 'red' : 'black');
+                    $('#total_reject_qc_finishing').text(totalRejectQcFinishing).css('color', totalRejectQcFinishing > 0 ? 'red' : 'black');
                     $('#total_final_output_rfts_packing_po').text(totalFinalOutputRftsPackingPo);
                     $('#total_blc_output_rfts_packing_po').text(totalblcOutputRftsPackingPo).css('color',
                         totalblcOutputRftsPackingPo < 0 ? 'red' : 'black');
@@ -856,15 +910,15 @@
                         "Buyer", "WS", "Reff", "Color", "Size", "Tgl. Shipment",
                         "Qty PO", "Cutting", "Blc Cutting",
                         "Loading", "Blc Loading",
-                        "Sewing", "Blc Sewing"
+                        "Sewing", "Blc Sewing", "Reject Sewing"
                     ];
 
                     if (showFnsProses) {
-                        headers.push("Finishing Proses", "Blc Finishing Proses");
+                        headers.push("Finishing Proses", "Blc Finishing Proses", "Reject Finishing Proses");
                     }
 
                     headers.push(
-                        "QC Finishing", "Blc QC Finishing",
+                        "QC Finishing", "Blc QC Finishing", "Reject QC Finishing",
                         "Packing", "Blc Packing",
                         "Packing Scan", "Blc Packing Scan",
                         "Shipment", "Blc Shipment"
@@ -872,12 +926,36 @@
 
                     const headerRow = worksheet.addRow(headers);
 
+                    // Posisi kolom reject (1-based) untuk teks merah
+                    const rejectCols = ["Reject Sewing", "Reject Finishing Proses", "Reject QC Finishing"]
+                        .map(h => headers.indexOf(h) + 1)
+                        .filter(i => i > 0);
+
+                    // Warna header: Buyer s/d Qty PO biru, proses mengikuti warna chart
+                    const headerColors = {
+                        "Cutting": "FF9130", "Blc Cutting": "FF9130",
+                        "Loading": "87A2FF", "Blc Loading": "87A2FF",
+                        "Sewing": "FFF574", "Blc Sewing": "FFF574", "Reject Sewing": "FFF574",
+                        "Finishing Proses": "FFB4A2", "Blc Finishing Proses": "FFB4A2", "Reject Finishing Proses": "FFB4A2",
+                        "QC Finishing": "96E5D1", "Blc QC Finishing": "96E5D1", "Reject QC Finishing": "96E5D1",
+                        "Packing": "7CF7BA", "Blc Packing": "7CF7BA",
+                        "Packing Scan": "77B254", "Blc Packing Scan": "77B254",
+                        "Shipment": "A19AD3", "Blc Shipment": "A19AD3"
+                    };
+
                     // Make header bold
                     headerRow.eachCell({
                         includeEmpty: true
                     }, function(cell) {
                         cell.font = {
                             bold: true
+                        };
+                        cell.fill = {
+                            type: 'pattern',
+                            pattern: 'solid',
+                            fgColor: {
+                                argb: 'FF' + (headerColors[cell.value] || 'CFE2FF')
+                            }
                         };
                     });
 
@@ -918,10 +996,13 @@
                     let sumBlcLoading = 0;
                     let sumSewing = 0;
                     let sumBlcSewing = 0;
+                    let sumRejectSewing = 0;
                     let sumFnsProses = 0;
                     let sumBlcFnsProses = 0;
+                    let sumRejectFnsProses = 0;
                     let sumPackingLine = 0;
                     let sumBlcPackingLine = 0;
+                    let sumRejectQcFinishing = 0;
                     let sumPackingPo = 0;
                     let sumBlcPackingPo = 0;
                     let sumPackingScan = 0;
@@ -939,10 +1020,13 @@
                         const blcLoading = Number(row.blc_loading);
                         const sewing = Number(row.final_output_rfts);
                         const blcSewing = Number(row.blc_output_rfts);
+                        const rejectSewing = Number(row.qty_reject_sewing);
                         const fnsProses = Number(row.final_output_fns_proses);
                         const blcFnsProses = Number(row.blc_output_fns_proses);
+                        const rejectFnsProses = Number(row.qty_reject_fns_proses);
                         const packingLine = Number(row.final_output_finishing);
                         const blcPackingLine = Number(row.blc_output_finishing);
+                        const rejectQcFinishing = Number(row.qty_reject_qc_finishing);
                         const packingPo = Number(row.final_output_rfts_packing);
                         const blcPackingPo = Number(row.blc_output_rfts_packing);
                         const packingScan = Number(row.final_qty_scan);
@@ -958,10 +1042,13 @@
                         sumBlcLoading += blcLoading;
                         sumSewing += sewing;
                         sumBlcSewing += blcSewing;
+                        sumRejectSewing += rejectSewing;
                         sumFnsProses += fnsProses;
                         sumBlcFnsProses += blcFnsProses;
+                        sumRejectFnsProses += rejectFnsProses;
                         sumPackingLine += packingLine;
                         sumBlcPackingLine += blcPackingLine;
+                        sumRejectQcFinishing += rejectQcFinishing;
                         sumPackingPo += packingPo;
                         sumBlcPackingPo += blcPackingPo;
                         sumPackingScan += packingScan;
@@ -983,19 +1070,22 @@
                             loading,
                             blcLoading,
                             sewing,
-                            blcSewing
+                            blcSewing,
+                            rejectSewing
                         ];
 
                         if (showFnsProses) {
                             rowData.push(
                                 fnsProses,
-                                blcFnsProses
+                                blcFnsProses,
+                                rejectFnsProses
                             );
                         }
 
                         rowData.push(
                             packingLine,
                             blcPackingLine,
+                            rejectQcFinishing,
                             packingPo,
                             blcPackingPo,
                             packingScan,
@@ -1009,6 +1099,15 @@
                         newRow.eachCell({
                             includeEmpty: true
                         }, applyCellStyles);
+
+                        // Kolom reject: teks merah jika > 0
+                        rejectCols.forEach(function(col) {
+                            if (Number(newRow.getCell(col).value) > 0) newRow.getCell(col).font = {
+                                color: {
+                                    argb: 'FFFF0000'
+                                }
+                            };
+                        });
                     });
 
                     // Apply border to header row
@@ -1042,19 +1141,22 @@
                         sumLoading,
                         sumBlcLoading,
                         sumSewing,
-                        sumBlcSewing
+                        sumBlcSewing,
+                        sumRejectSewing
                     ];
 
                     if (showFnsProses) {
                         footerData.push(
                             sumFnsProses,
-                            sumBlcFnsProses
+                            sumBlcFnsProses,
+                            sumRejectFnsProses
                         );
                     }
 
                     footerData.push(
                         sumPackingLine,
                         sumBlcPackingLine,
+                        sumRejectQcFinishing,
                         sumPackingPo,
                         sumBlcPackingPo,
                         sumPackingScan,
@@ -1074,6 +1176,16 @@
                         };
 
                         applyCellStyles(cell);
+                    });
+
+                    // Kolom reject di footer: tebal + merah jika > 0
+                    rejectCols.forEach(function(col) {
+                        if (Number(footerRow.getCell(col).value) > 0) footerRow.getCell(col).font = {
+                            bold: true,
+                            color: {
+                                argb: 'FFFF0000'
+                            }
+                        };
                     });
                     // Export the workbook
                     workbook.xlsx.writeBuffer().then(function(buffer) {
