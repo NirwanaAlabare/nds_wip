@@ -297,7 +297,7 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">No. Form</label>
-                        <select name="no_form" id="no_form" class="form-control" style="width: 100%;"  onchange="getFormGroupList();getFormStockerList();setFormType();">
+                        <select name="no_form" id="no_form" class="form-control" style="width: 100%;"  onchange="setFormType();getFormGroupList();getFormSizeList();getFormStockerList();">
                             <option value="">Pilih Form</option>
                         </select>
                     </div>
@@ -307,9 +307,15 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Group</label>
-                        <select name="form_group" id="form_group" class="form-control select2bs4form" style="width: 100%;" onchange="getFormStockerList()">
+                        <select name="form_group" id="form_group" class="form-control select2bs4form" style="width: 100%;" onchange="getFormSizeList();getFormStockerList()">
                             <option value="">Pilih Form Group</option>
                         </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Size</label>
+                        <select name="form_size" id="form_size" class="form-control" style="width: 100%;" multiple onchange="getFormStockerList()">
+                        </select>
+                        <small class="text-muted">Kosongkan untuk semua size</small>
                     </div>
                     <div>
                         <label class="form-label">Stocker</label>
@@ -1109,6 +1115,7 @@
                         page: params.page || 1,
                         form_cut_id: $('#no_form').val(),
                         form_group: $('#form_group').val() ? $('#form_group').val() : null,
+                        form_size: $('#form_size').val() || [],
                         form_type: getFormType('#no_form')
                     };
                 },
@@ -1269,15 +1276,58 @@
             });
         }
 
+        $('#form_size').select2({
+            theme: 'bootstrap4',
+            dropdownParent: $('#resetStockerModal'),
+            placeholder: 'Semua Size',
+            allowClear: true,
+            closeOnSelect: false
+        });
+
+        // Daftar size stocker per form (dan group bila dipilih)
+        function getFormSizeList() {
+            let $sizeSelect = $('#form_size');
+            $sizeSelect.empty().trigger('change.select2');
+
+            if (!$('#no_form').val()) {
+                return;
+            }
+
+            $.ajax({
+                type: "get",
+                url: "{{ route('get-form-size') }}",
+                data: {
+                    form_cut_id: $('#no_form').val(),
+                    form_group: $('#form_group').val() ? $('#form_group').val() : null,
+                    form_type: getFormType('#no_form')
+                },
+                dataType: "json",
+                success: function (response) {
+                    $.each(response || [], function (key, value) {
+                        $sizeSelect.append($('<option>', { value: value.so_det_id, text: value.size + (value.dest && value.dest != '-' ? ' - ' + value.dest : '') }));
+                    });
+                    $sizeSelect.trigger('change.select2');
+                },
+                error: function (xhr) {
+                    console.error(xhr);
+                }
+            });
+        }
+
         function getFormStockerList() {
             // Data stocker diambil server side oleh select2, cukup kosongkan pilihan saat form / group berubah
             $('#form_stocker').val(null).trigger('change');
         }
 
         function resetStockerForm() {
+            let selectedSizes = $('#form_size option:selected').map(function () { return $(this).text(); }).get();
+
             Swal.fire({
                 title: 'Reset Stocker Form?',
-                html: 'Data Stocker Form '+$('#no_form option:selected').text()+' akan di-reset.',
+                html: 'Data Stocker Form '+$('#no_form option:selected').text()+
+                    ($('#form_group').val() ? '<br>Group : '+$('#form_group option:selected').text() : '')+
+                    (selectedSizes.length > 0 ? '<br>Size : '+selectedSizes.join(', ') : '')+
+                    '<br>akan di-reset.',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, Reset',
@@ -1308,6 +1358,7 @@
                             form_type: getFormType('#no_form'),
                             no_form: $('#no_form option:selected').text(),
                             form_group: $('#form_group').val() ? $('#form_group').val() : null,
+                            form_size: $('#form_size').val() || [],
                             form_stocker: $('#form_stocker').val()
                         },
                         dataType: "json",

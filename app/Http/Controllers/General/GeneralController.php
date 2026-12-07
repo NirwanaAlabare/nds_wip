@@ -164,6 +164,36 @@ class GeneralController extends Controller
         return $groups ? json_encode($groups) : null;
     }
 
+    public function getFormSize(Request $request)
+    {
+        // Get Form's Stocker Size List (opsional per group)
+        $formType = 'stocker_input.form_cut_id';
+        switch ($request->form_type) {
+            case 'reject' :
+                $formType = 'stocker_input.form_reject_id';
+                break;
+            case 'piece' :
+                $formType = 'stocker_input.form_piece_id';
+                break;
+            default :
+                $formType = 'stocker_input.form_cut_id';
+                break;
+        }
+
+        $sizes = Stocker::selectRaw('stocker_input.so_det_id, COALESCE(master_sb_ws.size, stocker_input.size) size, master_sb_ws.dest')
+            ->leftJoin("master_sb_ws", "master_sb_ws.id_so_det", "=", "stocker_input.so_det_id")
+            ->whereRaw('DATE(stocker_input.updated_at) between DATE_SUB(CURDATE(), INTERVAL 6 MONTH) AND CURDATE()')
+            ->where($formType, $request->form_cut_id)
+            ->when($request->form_group, function ($query) use ($request) {
+                $query->where('stocker_input.group_stocker', $request->form_group);
+            })
+            ->groupBy('stocker_input.so_det_id')
+            ->orderBy('stocker_input.so_det_id', 'asc')
+            ->get();
+
+        return response()->json($sizes);
+    }
+
     public function getFormStocker(Request $request)
     {
         // Get Form's Stocker
@@ -230,6 +260,9 @@ class GeneralController extends Controller
             ->whereRaw('DATE(stocker_input.updated_at) between DATE_SUB(CURDATE(), INTERVAL 6 MONTH) AND CURDATE()')
             ->where($formType, $request->form_cut_id)
             ->where('stocker_input.group_stocker', $request->form_group)
+            ->when($request->form_size, function ($query) use ($request) {
+                $query->whereIn('stocker_input.so_det_id', (array) $request->form_size);
+            })
             ->groupByRaw($formType.', stocker_input.group_stocker, stocker_input.so_det_id, stocker_input.ratio')
             ->when($search, function ($query) use ($search) {
                 $query->havingRaw('id_qr_stocker LIKE ? OR size LIKE ?', ["%".$search."%", "%".$search."%"]);

@@ -96,29 +96,29 @@ class StockerToolsController extends Controller
                 break;
         }
 
-        if ($request->form_group) {
-            if ($request->form_stocker && count(explode(",", $request->form_stocker)) > 0) {
-                $checkYearSequence = YearSequence::leftJoin("stocker_input", function($join) use ($formType) {
+        // Filter opsional : group, stocker (hanya bila group dipilih), size (so_det_id, bisa lebih dari satu)
+        $formGroup = $request->form_group;
+        $formStockerIds = $formGroup && $request->form_stocker ? array_filter(explode(",", $request->form_stocker)) : [];
+        $formSizes = array_filter(is_array($request->form_size) ? $request->form_size : explode(",", (string) $request->form_size));
+
+        if ($formGroup || count($formSizes) > 0) {
+            $checkYearSequence = YearSequence::leftJoin("stocker_input", function($join) use ($formType) {
                     $join->on("stocker_input.".$formType."", "=", "year_sequence.".$formType."");
                     $join->on("stocker_input.so_det_id", "=", "year_sequence.so_det_id");
                     $join->on("stocker_input.range_awal", "<=", "year_sequence.number");
                     $join->on("stocker_input.range_akhir", ">=", "year_sequence.number");
                 })->
                 where('year_sequence.'.$formType.'', $validatedRequest['form_cut_id'])->
-                where('stocker_input.group_stocker', $request->form_group)->
-                whereIn('stocker_input.id', explode(",", $request->form_stocker))->
-                count();
-            } else {
-                $checkYearSequence = YearSequence::leftJoin("stocker_input", function($join) use ($formType) {
-                    $join->on("stocker_input.".$formType."", "=", "year_sequence.".$formType."");
-                    $join->on("stocker_input.so_det_id", "=", "year_sequence.so_det_id");
-                    $join->on("stocker_input.range_awal", "<=", "year_sequence.number");
-                    $join->on("stocker_input.range_akhir", ">=", "year_sequence.number");
+                when($formGroup, function ($query) use ($formGroup) {
+                    $query->where('stocker_input.group_stocker', $formGroup);
                 })->
-                where('year_sequence.'.$formType.'', $validatedRequest['form_cut_id'])->
-                where('stocker_input.group_stocker', $request->form_group)->
+                when(count($formStockerIds) > 0, function ($query) use ($formStockerIds) {
+                    $query->whereIn('stocker_input.id', $formStockerIds);
+                })->
+                when(count($formSizes) > 0, function ($query) use ($formSizes) {
+                    $query->whereIn('stocker_input.so_det_id', $formSizes);
+                })->
                 count();
-            }
         } else {
             $checkYearSequence = YearSequence::where($formType, $validatedRequest['form_cut_id'])->count();
         }
@@ -135,15 +135,17 @@ class StockerToolsController extends Controller
 
         if ($validatedRequest) {
             // Delete related stocker input
-            if ($request->form_group) {
-                if ($request->form_stocker && count(explode(",", $request->form_stocker)) > 0) {
-                    $stockers = Stocker::where($formType, $validatedRequest['form_cut_id'])->where('group_stocker', $request->form_group)->whereIn('id', explode(",", $request->form_stocker))->get();
-                } else {
-                    $stockers = Stocker::where($formType, $validatedRequest['form_cut_id'])->where('group_stocker', $request->form_group)->get();
-                }
-            } else {
-                $stockers = Stocker::where($formType, $validatedRequest['form_cut_id'])->get();
-            }
+            $stockers = Stocker::where($formType, $validatedRequest['form_cut_id'])->
+                when($formGroup, function ($query) use ($formGroup) {
+                    $query->where('group_stocker', $formGroup);
+                })->
+                when(count($formStockerIds) > 0, function ($query) use ($formStockerIds) {
+                    $query->whereIn('id', $formStockerIds);
+                })->
+                when(count($formSizes) > 0, function ($query) use ($formSizes) {
+                    $query->whereIn('so_det_id', $formSizes);
+                })->
+                get();
             $stockerIdQrs = $stockers->pluck('id_qr_stocker')->toArray();
             $stockerIds = $stockers->pluck('id')->toArray();
 
