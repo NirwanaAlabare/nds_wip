@@ -678,9 +678,13 @@ class CuttingFormRejectController extends Controller
 
         $data_input = DB::select("
             SELECT
+            a.id,
             barcode,
             lot,
             roll_buyer,
+            b.id_item,
+            b.detail_item,
+            b.unit,
             qty_in,
             a.qty_roll,
             a.qty_pakai,
@@ -690,9 +694,167 @@ class CuttingFormRejectController extends Controller
             from form_cut_reject_barcode a
             left join scanned_item b on a.barcode = b.id_roll
             where a.form_id = '$id'
+            order by a.created_at asc, a.id asc
         ");
 
         return DataTables::of($data_input)->toJson();
+    }
+
+    /**
+     * Ambil baris barcode form reject + cek closing periode form.
+     * Mengembalikan [row, null] atau [null, response error].
+     */
+    private function getEditableRejectBarcode($barcodeId)
+    {
+        $row = DB::table('form_cut_reject_barcode')->where('id', $barcodeId)->first();
+        if (!$row) {
+            return [null, response()->json([
+                'status' => 'error',
+                'message' => 'Data barcode tidak ditemukan.'
+            ], 400)];
+        }
+
+        $formCutReject = DB::table('form_cut_reject')->where('id', $row->form_id)->first();
+        if ($formCutReject && checkClosingDate($formCutReject->tanggal)) {
+            return [null, response()->json([
+                'status' => 'error',
+                'message' => 'Data tidak dapat diubah karena periode sudah ditutup.'
+            ], 400)];
+        }
+
+        return [$row, null];
+    }
+
+    /**
+     * Edit qty pakai / reject / sisa kain satu barcode form reject.
+     */
+    public function update_fabric_form_reject(Request $request, CuttingService $cuttingService)
+    {
+        $validated = $request->validate([
+            'barcode_id' => 'required',
+            'qty_pakai' => 'required|numeric|min:0',
+            'qty_reject' => 'required|numeric|min:0',
+            'qty_sisa' => 'required|numeric|min:0',
+        ], [
+            'required' => 'Harap isi :attribute.',
+        ]);
+
+        [$row, $error] = $this->getEditableRejectBarcode($validated['barcode_id']);
+        if ($error) {
+            return $error;
+        }
+
+        $qtyPakai = round(floatval($validated['qty_pakai']), 2);
+        $qtyReject = round(floatval($validated['qty_reject']), 2);
+        $qtySisa = round(floatval($validated['qty_sisa']), 2);
+
+        if ($qtySisa > round(floatval($row->qty_roll), 2)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Sisa kain tidak bisa lebih besar dari qty roll ('.$row->qty_roll.').'
+            ], 400);
+        }
+
+        DB::beginTransaction();
+        try {
+            DB::table('form_cut_reject_barcode')->where('id', $row->id)->update([
+                'qty_pakai' => $qtyPakai,
+                'qty_reject' => $qtyReject,
+                'sisa_kain' => $qtySisa,
+                'qty_total' => round($qtyPakai + $qtyReject, 2),
+                'updated_at' => Carbon::now(),
+            ]);
+
+            // Rantai qty roll (pemakaian setelahnya) + scanned_item
+            $cuttingService->fixChainedQty($row->barcode, null);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal mengubah data. '.$e->getMessage()
+            ], 400);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Barcode '.$row->barcode.' berhasil diubah.'
+        ]);
+    }
+
+    /**
+     * Fetch ulang qty roll satu barcode form reject dari rantai pemakaian roll.
+     */
+    public function refetch_fabric_form_reject(Request $request, CuttingService $cuttingService)
+    {
+        [$row, $error] = $this->getEditableRejectBarcode($request->barcode_id);
+        if ($error) {
+            return $error;
+        }
+
+        DB::beginTransaction();
+        try {
+            $cuttingService->fixChainedQty($row->barcode, null);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal fetch ulang. '.$e->getMessage()
+            ], 400);
+        }
+
+        $after = DB::table('form_cut_reject_barcode')->where('id', $row->id)->first();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Barcode '.$row->barcode.' berhasil di-fetch ulang.'.
+                ($after && round($after->qty_roll, 2) != round($row->qty_roll, 2) ? ' Qty roll '.$row->qty_roll.' &rarr; '.$after->qty_roll.'.' : ' Qty roll tidak berubah.'),
+        ]);
+    }
+
+    /**
+     * Hapus satu barcode form reject, lalu kembalikan / hitung ulang qty roll.
+     */
+    public function destroy_fabric_form_reject(Request $request, CuttingService $cuttingService)
+    {
+        [$row, $error] = $this->getEditableRejectBarcode($request->barcode_id);
+        if ($error) {
+            return $error;
+        }
+
+        DB::beginTransaction();
+        try {
+            DB::table('form_cut_reject_barcode')->where('id', $row->id)->delete();
+
+            if ($cuttingService->isRollUsed($row->barcode)) {
+                // masih ada pemakaian lain: hitung ulang rantai qty + scanned_item
+                $cuttingService->fixChainedQty($row->barcode, null);
+            } else {
+                // tidak ada pemakaian lain: kembalikan qty roll seperti sebelum dipakai
+                ScannedItem::where('id_roll', $row->barcode)->update([
+                    'qty' => $row->qty_roll,
+                ]);
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal menghapus data. '.$e->getMessage()
+            ], 400);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Barcode '.$row->barcode.' berhasil dihapus.'
+        ]);
     }
 
     public function getDataWs(Request $request)
