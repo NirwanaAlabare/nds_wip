@@ -944,7 +944,7 @@
                                     @php
                                         $canNonSystem = Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0;
                                     @endphp
-                                    <div class="form-check form-switch ms-3 mt-1 d-none {{ $canNonSystem ? '' : 'd-none' }}">
+                                    <div class="form-check form-switch ms-3 mt-1 {{ $canNonSystem ? '' : 'd-none' }}">
                                         <input class="form-check-input" type="checkbox" role="switch" id="current_non_system" name="current_non_system" value="1" onchange="toggleNonSystem(true)" disabled>
                                         <label class="form-check-label small" for="current_non_system">Roll Non System <small class="text-muted"></small></label>
                                     </div>
