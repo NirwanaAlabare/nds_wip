@@ -165,52 +165,11 @@ class AssetMesinMasterController extends Controller
         ");
 
         if ($request->ajax()) {
-            [$whereBeli, $bindingsBeli, $whereSewa, $bindingsSewa] = $this->buildFilters($request);
-
-            $bindings = array_merge($bindingsBeli, $bindingsSewa);
-
             if ($request->mode === 'detail') {
                 return DataTables::of($this->getDetailUnits($request))->toJson();
             }
 
-            $data = DB::select("
-                SELECT
-                    m.id_jenis,
-                    m.kd_jenis,
-                    m.kd_merk,
-                    j.nm_jenis,
-                    m.tipe,
-                    k.nm_merk,
-                    COUNT(*) AS total_unit,
-                    'PEMBELIAN' AS sumber
-                FROM asset_penerimaan_mesin a
-                INNER JOIN asset_master_jenis_mesin m ON a.id_jenis = m.id_jenis
-                INNER JOIN asset_master_kd_jenis j ON m.kd_jenis = j.kd_jenis
-                INNER JOIN asset_master_kd_merk k ON m.kd_merk = k.kd_merk
-                LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
-                $whereBeli
-                GROUP BY m.id_jenis
-
-                UNION ALL
-
-                SELECT
-                    '-' as id_jenis,
-                    '-' as kd_jenis,
-                    '-' as kd_merk,
-                    a.nm_jenis,
-                    a.tipe,
-                    a.nm_merk,
-                    COUNT(*) AS total_unit,
-                    'SEWA' AS sumber
-                FROM asset_penerimaan_mesin_sewa a
-                LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
-                $whereSewa
-                GROUP BY a.nm_jenis, a.nm_merk, a.tipe
-
-                ORDER BY nm_jenis ASC
-            ", $bindings);
-
-            return DataTables::of($data)->toJson();
+            return DataTables::of($this->getPerJenis($request))->toJson();
         }
 
         // For non-AJAX (initial page load)
@@ -309,6 +268,8 @@ class AssetMesinMasterController extends Controller
         $sheet->writeRow([
             'No',
             'Sumber',
+            'ID Item',
+            'Kode SB',
             'Jenis',
             'Merk',
             'Tipe',
@@ -325,6 +286,8 @@ class AssetMesinMasterController extends Controller
             $sheet->writeRow([
                 $no++,
                 $r['sumber'] ?? '',
+                $r['id_item'] ?? '',
+                $r['goods_code'] ?? '',
                 $r['nm_jenis'] ?? '',
                 $r['nm_merk'] ?? '',
                 $r['tipe'] ?? '',
@@ -348,6 +311,97 @@ class AssetMesinMasterController extends Controller
         return response()->download($tmpFile, $filename)->deleteFileAfterSend(true);
     }
 
+    public function export_excel_master_mesin_jenis(Request $request)
+    {
+        $rows = array_map(fn($r) => (array) $r, $this->getPerJenis($request));
+
+        $excel = FastExcel::create('Master Mesin Per Jenis');
+        $sheet = $excel->getSheet();
+
+        $grandTotal = array_sum(array_map(fn($r) => (int) ($r['total_unit'] ?? 0), $rows));
+
+        $sheet->writeRow(['Master Mesin Per Jenis'])->applyFontStyleBold()->applyFontSize(16);
+        // Angka total sejajar dengan kolom "Total Unit" (H) di header
+        $sheet->writeRow(['Total Unit', '', '', '', '', '', '', $grandTotal])->applyFontStyleBold();
+        $sheet->writeRow([]);
+
+        $sheet->writeRow([
+            'No',
+            'Sumber',
+            'Kode Jenis',
+            'Jenis',
+            'Kode Merk',
+            'Merk',
+            'Tipe',
+            'Total Unit',
+        ])->applyFontStyleBold()->applyBorder(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+
+        $no = 1;
+        foreach ($rows as $r) {
+            $sheet->writeRow([
+                $no++,
+                $r['sumber'] ?? '',
+                $r['kd_jenis'] ?? '',
+                $r['nm_jenis'] ?? '',
+                $r['kd_merk'] ?? '',
+                $r['nm_merk'] ?? '',
+                $r['tipe'] ?? '',
+                (int) ($r['total_unit'] ?? 0),
+            ])->applyBorder(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+        }
+
+        $filename = 'Master Mesin Per Jenis ' . date('Y-m-d_His') . '.xlsx';
+
+        // Sama seperti export List Detail: simpan ke temp file dulu, jangan FastExcel::download()
+        $tmpFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('xlsx_export_') . '.xlsx';
+        $excel->save($tmpFile);
+
+        return response()->download($tmpFile, $filename)->deleteFileAfterSend(true);
+    }
+
+    // Query ringkasan per jenis mesin (Total Unit), dipakai bareng oleh listing "Per Jenis" & export Excel-nya
+    private function getPerJenis(Request $request): array
+    {
+        [$whereBeli, $bindingsBeli, $whereSewa, $bindingsSewa] = $this->buildFilters($request);
+
+        return DB::select("
+            SELECT
+                m.id_jenis,
+                m.kd_jenis,
+                m.kd_merk,
+                j.nm_jenis,
+                m.tipe,
+                k.nm_merk,
+                COUNT(*) AS total_unit,
+                'PEMBELIAN' AS sumber
+            FROM asset_penerimaan_mesin a
+            INNER JOIN asset_master_jenis_mesin m ON a.id_jenis = m.id_jenis
+            INNER JOIN asset_master_kd_jenis j ON m.kd_jenis = j.kd_jenis
+            INNER JOIN asset_master_kd_merk k ON m.kd_merk = k.kd_merk
+            LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
+            $whereBeli
+            GROUP BY m.id_jenis
+
+            UNION ALL
+
+            SELECT
+                '-' as id_jenis,
+                '-' as kd_jenis,
+                '-' as kd_merk,
+                a.nm_jenis,
+                a.tipe,
+                a.nm_merk,
+                COUNT(*) AS total_unit,
+                'SEWA' AS sumber
+            FROM asset_penerimaan_mesin_sewa a
+            LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
+            $whereSewa
+            GROUP BY a.nm_jenis, a.nm_merk, a.tipe
+
+            ORDER BY nm_jenis ASC
+        ", array_merge($bindingsBeli, $bindingsSewa));
+    }
+
     // Query unit mesin per baris (tanpa grouping), dipakai bareng oleh listing "List Detail" & export Excel-nya
     // supaya filter (Sumber/Jenis/Merk/Supplier/Lokasi/Status) & hasil selalu konsisten antara keduanya.
     private function getDetailUnits(Request $request): array
@@ -358,6 +412,8 @@ class AssetMesinMasterController extends Controller
             SELECT
                 a.id,
                 'PEMBELIAN' AS sumber,
+                mi.id_item,
+                mi.goods_code,
                 j.nm_jenis,
                 k.nm_merk,
                 m.tipe,
@@ -374,6 +430,7 @@ class AssetMesinMasterController extends Controller
             INNER JOIN asset_master_kd_merk k ON m.kd_merk = k.kd_merk
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             LEFT JOIN signalbit_erp.mastersupplier ms ON bpb.id_supplier = ms.Id_Supplier
+            LEFT JOIN signalbit_erp.masteritem mi ON bpb.id_item = mi.id_item
             LEFT JOIN asset_master_lokasi_det lok_det ON lok_det.id = a.id_lokasi
             LEFT JOIN asset_master_main_lokasi lok_main ON lok_main.id = lok_det.id_main_lokasi
             $whereBeli
@@ -383,6 +440,8 @@ class AssetMesinMasterController extends Controller
             SELECT
                 a.id,
                 'SEWA' AS sumber,
+                mi.id_item,
+                mi.goods_code,
                 a.nm_jenis,
                 a.nm_merk,
                 a.tipe,
@@ -396,6 +455,7 @@ class AssetMesinMasterController extends Controller
             FROM asset_penerimaan_mesin_sewa a
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             LEFT JOIN signalbit_erp.mastersupplier ms ON bpb.id_supplier = ms.Id_Supplier
+            LEFT JOIN signalbit_erp.masteritem mi ON bpb.id_item = mi.id_item
             LEFT JOIN asset_master_lokasi_det lok_det ON lok_det.id = a.id_lokasi
             LEFT JOIN asset_master_main_lokasi lok_main ON lok_main.id = lok_det.id_main_lokasi
             $whereSewa
