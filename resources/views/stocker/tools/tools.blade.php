@@ -288,7 +288,7 @@
 
     <!-- Reset Stocker -->
     <div class="modal fade" id="resetStockerModal" tabindex="-1" aria-labelledby="resetStockerModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="resetStockerModalLabel">Reset Stocker Form</h1>
@@ -334,7 +334,7 @@
 
     <!-- Reset Stocker By id -->
     <div class="modal fade" id="resetStockerIdModal" tabindex="-1" aria-labelledby="resetStockerIdModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="resetStockerIdModalLabel">Reset Stocker ID</h1>
@@ -356,7 +356,7 @@
 
     <!-- Restore Stocker Log -->
     <div class="modal fade" id="restoreStockerLogModal" tabindex="-1" aria-labelledby="restoreStockerLogModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="restoreStockerLogModalLabel">Restore Stocker Log</h1>
@@ -391,7 +391,7 @@
 
     <!-- Reset Modify Size Qty -->
     <div class="modal fade" id="resetModifySizeQty" tabindex="-1" aria-labelledby="resetModifySizeQtyLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-dialog-scrollable modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="resetModifySizeQtyLabel">Reset Modify Size Qty</h1>
@@ -441,7 +441,7 @@
 
     <!-- Reset Separate Stocker -->
     <div class="modal fade" id="resetSeparateStocker" tabindex="-1" aria-labelledby="resetSeparateStockerLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-dialog-scrollable modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="resetSeparateStockerLabel">Reset Separate Stocker</h1>
@@ -493,8 +493,8 @@
 
     {{-- Import Manual --}}
     {{-- <div class="modal fade" id="importExcel" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <form method="post" action="{{ route('import-stocker-manual') }}" enctype="multipart/form-data" onsubmit="submitImportStockerManual(this, event)">
+        <div class="modal-dialog modal-dialog-scrollable" role="document">
+            <form method="post" action="{{ route('import-stocker-manual') }}" enctype="multipart/form-data" style="display: contents;" onsubmit="submitImportStockerManual(this, event)">
                 <div class="modal-content">
                     <div class="modal-header bg-sb text-light">
                         <h5 class="modal-title" id="exampleModalLabel">Import Stocker Manual</h5>
@@ -599,8 +599,8 @@
 
     {{-- Import Stocker Manual --}}
     <div class="modal fade" id="importExcel" tabindex="-1" role="dialog">
-        <div class="modal-dialog modal-lg" role="document">
-            <form id="formImportExcel" enctype="multipart/form-data">
+        <div class="modal-dialog modal-dialog-scrollable modal-lg" role="document">
+            <form id="formImportExcel" enctype="multipart/form-data" style="display: contents;">
                 <div class="modal-content">
                     <div class="modal-header bg-sb text-light">
                         <h5 class="modal-title">
@@ -683,7 +683,7 @@
 
     {{-- Inject Stocker Range --}}
     <div class="modal fade" id="injectStockerRangeModal" tabindex="-1" aria-labelledby="injectStockerRangeModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-dialog modal-dialog-scrollable modal-xl">
             <div class="modal-content">
                 <div class="modal-header bg-sb text-light">
                     <h1 class="modal-title fs-5" id="injectStockerRangeModalLabel"><i class="fa-solid fa-gears"></i> Inject Stocker Range</h1>
@@ -778,7 +778,7 @@
 
     <!-- Rearrange Group -->
     <div class="modal fade" id="rearrangeGroup" tabindex="-1" aria-labelledby="rearrangeGroupLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="rearrangeGroupLabel">Rearrange Stocker Group</h1>
@@ -800,7 +800,7 @@
 
     <!-- Recalculate Stocker -->
     <div class="modal fade" id="recalculateStockerTransaction" tabindex="-1" aria-labelledby="recalculateStockerTransactionLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="recalculateStockerTransactionLabel">Recalculate Stocker Transaction</h1>
@@ -824,7 +824,7 @@
 
     <!-- Undo Stocker Additional -->
     <div class="modal fade" id="undoStockerAdditionalModal" tabindex="-1" aria-labelledby="undoStockerAdditionalModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="undoStockerAdditionalModalLabel">Undo Stocker Addtiional</h1>
@@ -852,7 +852,7 @@
 
     <!-- Undo Import Stocker Manual -->
     <div class="modal fade" id="undoImportStockerManualModal" tabindex="-1" aria-labelledby="undoImportStockerManualModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-dialog modal-dialog-scrollable modal-xl">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="undoImportStockerManualModalLabel">Undo Import Stocker Manual</h1>
