@@ -940,6 +940,14 @@
                                         <input type="text" class="form-control" id="current_id_roll" name="current_id_roll" onchange="fetchScan()">
                                         <button class="btn btn-success text-light" type="button" id="get_scanned_item" onclick="fetchScan()">Get</button>
                                     </div>
+                                    {{-- Roll non system hanya untuk superadmin (selain superadmin: switch tersembunyi & disabled, hanya mengikuti data roll) --}}
+                                    @php
+                                        $canNonSystem = Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0;
+                                    @endphp
+                                    <div class="form-check form-switch ms-3 mt-1 d-none {{ $canNonSystem ? '' : 'd-none' }}">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="current_non_system" name="current_non_system" value="1" onchange="toggleNonSystem(true)" disabled>
+                                        <label class="form-check-label small" for="current_non_system">Roll Non System <small class="text-muted"></small></label>
+                                    </div>
                                 </div>
                             </div>
                             <div class="col-3">
@@ -989,7 +997,12 @@
                                         <input type="number" class="form-control form-control-sm" style="border-radius: 3px 0 0 3px" id="current_qty_real" name="current_qty_real" onchange="setRollQtyConversion(this.value); calculateEstAmpar(); calculateShortRoll()" onkeyup="setRollQtyConversion(this.value); calculateEstAmpar(); calculateShortRoll()">
                                     </div>
                                     <div style="width: 40%;">
-                                        <input type="text" class="form-control form-control-sm" style="border-radius: 0 3px 3px 0" id="current_unit" name="current_unit" readonly>
+                                        <input type="text" class="form-control form-control-sm" style="border-radius: 0 3px 3px 0" id="current_unit" name="current_unit" list="non-system-unit-list" onchange="applyNonSystemUnit()" readonly>
+                                        <datalist id="non-system-unit-list">
+                                            <option value="METER">
+                                            <option value="YARD">
+                                            <option value="KGM">
+                                        </datalist>
                                     </div>
                                 </div>
                             </div>
@@ -1737,7 +1750,95 @@
             })
         });
 
+        // -Roll Non System-
+        // ID roll diisi manual (custom), tidak fetch ke scanned item
+        const canNonSystem = {{ Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0 ? 'true' : 'false' }};
+
+        function isNonSystem() {
+            return document.getElementById("current_non_system").checked;
+        }
+
+        function toggleNonSystem(byUser = false) {
+            let nonSystem = isNonSystem();
+            let idRollElement = document.getElementById("current_id_roll");
+            let unitElement = document.getElementById("current_unit");
+
+            document.getElementById("get_scanned_item").classList.toggle("d-none", nonSystem);
+            idRollElement.placeholder = nonSystem ? "ID roll custom" : "";
+
+            if (nonSystem) {
+                unitElement.removeAttribute("readonly");
+
+                // default unit mengikuti roll lain di form
+                if (!unitElement.value) {
+                    unitElement.value = formRollUnit(document.getElementById("current_id").value) ?? "METER";
+                    applyNonSystemUnit();
+                }
+
+                if (byUser) {
+                    idRollElement.focus();
+                }
+            } else {
+                unitElement.setAttribute("readonly", true);
+
+                // kembali ke roll sistem: id roll harus di-Get ulang
+                if (byUser && idRollElement.value && idRollElement.value != '-') {
+                    iziToast.info({
+                        title: 'Info',
+                        message: 'Klik "Get" untuk mengambil data roll dari sistem.',
+                        position: 'topCenter',
+                    });
+                }
+            }
+
+            checkLockQtyInput(document.getElementById("current_latest_status").value);
+        }
+
+        function applyNonSystemUnit() {
+            if (!isNonSystem()) {
+                return;
+            }
+
+            let unitElement = document.getElementById("current_unit");
+            let unit = unitElement.value.toString().trim().toUpperCase();
+            if (unit == "M" || unit == "MTR") unit = "METER";
+            if (unit == "YRD" || unit == "YD") unit = "YARD";
+            if (unit == "KG") unit = "KGM";
+            unitElement.value = unit;
+
+            let unitMessage = rollUnitMismatchMessage(document.getElementById("current_id_roll").value, unit, formRollUnit(document.getElementById("current_id").value));
+            if (unitMessage) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Unit roll tidak sesuai',
+                    html: unitMessage,
+                    confirmButtonText: 'Mengerti',
+                });
+            }
+
+            document.getElementById("current_sisa_gelaran_unit").value = unit ? (unit != "KGM" ? "METER" : "KGM") : "";
+            document.getElementById("current_sambungan_unit").value = unit ? (unit != "KGM" ? "METER" : "KGM") : "";
+
+            let inputGroupUnit = document.getElementsByClassName("input-group-unit");
+            for (var i = 0; i < inputGroupUnit.length; i++) {
+                inputGroupUnit[i].innerText = unit ? (unit != "KGM" ? "M" : "KG") : "";
+            }
+
+            document.getElementById("berat_amparan").classList.toggle("d-none", unit != "KGM");
+
+            setRollQtyConversion(document.getElementById("current_qty_real").value, unit);
+            calculateEstAmpar();
+            calculatePemakaianLembar();
+            calculateTotalPemakaian();
+            calculateShortRoll();
+        }
+
         function fetchScan() {
+            // roll non system tidak di-fetch
+            if (isNonSystem()) {
+                return;
+            }
+
             let idRollElement = document.getElementById('current_id_roll');
             let idRollOriElement = document.getElementById('current_id_roll_ori');
 
@@ -2694,7 +2795,16 @@
                 return Swal.fire({
                     icon: 'info',
                     title: 'Info',
-                    text: 'Harap isi ID Roll lalu klik "Get" terlebih dahulu.',
+                    text: isNonSystem() ? 'Harap isi ID Roll custom dan Unit roll non system.' : 'Harap isi ID Roll lalu klik "Get" terlebih dahulu.',
+                    confirmButtonText: 'Oke',
+                });
+            }
+
+            if (isNonSystem() && !(Number(document.getElementById("current_qty_real").value) > 0)) {
+                return Swal.fire({
+                    icon: 'info',
+                    title: 'Info',
+                    text: 'Harap isi Qty roll non system.',
                     confirmButtonText: 'Oke',
                 });
             }
@@ -2825,7 +2935,7 @@
                 td1.innerHTML = (latestStatus != 'need extension' ? totalScannedItem + 1 : '');
                 td2.innerHTML = data.group_roll ? data.group_roll : '-';
                 td3.innerHTML = data.group_stocker ? data.group_stocker : '-';
-                td4.innerHTML = data.id_roll ? data.id_roll : '-';
+                td4.innerHTML = (data.id_roll ? data.id_roll : '-') + (data.is_non_system == 1 ? ' <span class="badge bg-warning text-dark" title="Roll non system (ID roll custom)">Non System</span>' : '');
                 td5.innerHTML = data.id_item ? data.id_item : '-';
                 td6.innerHTML = data.lot ? data.lot : '-';
                 td7.innerHTML = data.roll_buyer ? data.roll_buyer : '-';
@@ -3047,6 +3157,9 @@
                     }
                 }
                 document.getElementById("current_ext_parent_roll").value = isExtensionChild ? (parentRoll || '-') : '';
+
+                // roll non system
+                document.getElementById("current_non_system").checked = data.is_non_system == 1;
             }
             data.id_roll ? document.getElementById("current_id_roll").value = data.id_roll : '';
             data.group_roll ? document.getElementById("current_group").value = data.group_roll : '';
@@ -3114,6 +3227,9 @@
             // lock qty input
             checkLockQtyInput(latestStatus);
 
+            // roll non system
+            toggleNonSystem();
+
             // tambah roll: tanpa sisa gelaran / sambungan
             if (isAddRollMode()) {
                 applyAddRollLocks();
@@ -3131,6 +3247,11 @@
             document.getElementById("current_has_extension").value = "";
             document.getElementById("current_ext_child_roll").value = "";
             document.getElementById("current_ext_parent_roll").value = "";
+
+            document.getElementById("current_non_system").checked = false;
+            document.getElementById("get_scanned_item").classList.remove("d-none");
+            document.getElementById("current_id_roll").placeholder = "";
+            document.getElementById("current_unit").setAttribute("readonly", true);
 
             setAddRollMode(false);
 
@@ -3876,6 +3997,19 @@
                 return storeAddedRoll();
             }
 
+            // roll non system: id roll custom, unit & qty wajib diisi manual
+            if (isNonSystem()) {
+                let nonSystemIdRoll = document.getElementById("current_id_roll").value;
+                if (!nonSystemIdRoll || nonSystemIdRoll == '-' || !document.getElementById("current_unit").value || !(Number(document.getElementById("current_qty_real").value) > 0)) {
+                    return Swal.fire({
+                        icon: 'info',
+                        title: 'Info',
+                        text: 'Harap isi ID Roll custom, Qty dan Unit roll non system.',
+                        confirmButtonText: 'Oke',
+                    });
+                }
+            }
+
             // edit roll menjadi need extension -> roll sambungan wajib lengkap
             let extInvalid = validateExtSection();
             if (extInvalid) {
@@ -4058,7 +4192,14 @@
             let qtyElement = document.getElementById("current_qty");
             let qtyRealElement = document.getElementById("current_qty_real");
 
-            if (idRollElement.value.length > 0 && idRollElement.value != '-') {
+            if (isNonSystem()) {
+                // roll non system: data roll diisi manual
+                idItemElement.removeAttribute("readonly");
+                lotElement.removeAttribute("readonly");
+                rollBuyerElement.removeAttribute("readonly");
+                qtyElement.setAttribute("readonly", true);
+                qtyRealElement.removeAttribute("readonly");
+            } else if (idRollElement.value.length > 0 && idRollElement.value != '-') {
                 idItemElement.setAttribute("readonly", true);
                 lotElement.setAttribute("readonly", true);
                 rollBuyerElement.setAttribute("readonly", true);
@@ -4077,13 +4218,14 @@
             }
 
             if (latestStatus == 'extension complete') {
-                qtyElement.setAttribute("readonly");
-                qtyRealElement.setAttribute("readonly");
+                qtyElement.setAttribute("readonly", true);
+                qtyRealElement.setAttribute("readonly", true);
             }
         }
 
         // -Lock Item input on Spreading Form-
         function lockItemSpreading() {
+            document.getElementById("current_non_system").setAttribute("disabled", true);
             document.getElementById("current_id_roll").setAttribute("readonly", true);
             document.getElementById("current_id_item").setAttribute("readonly", true);
             document.getElementById("current_lot").setAttribute("readonly", true);
@@ -4095,12 +4237,15 @@
         // -Open Item input on Spreading Form-
         function openItemSpreading(latestStatus = null) {
             // alert(latestStatus);
+            if (canNonSystem) {
+                document.getElementById("current_non_system").removeAttribute("disabled");
+            }
             if (latestStatus != 'extension complete') {
                 document.getElementById("current_id_roll").removeAttribute("readonly");
             } else {
-                document.getElementById("current_id_roll").setAttribute("readonly");
-                document.getElementById("current_qty_real").setAttribute("readonly");
-                document.getElementById("current_qty").setAttribute("readonly");
+                document.getElementById("current_id_roll").setAttribute("readonly", true);
+                document.getElementById("current_qty_real").setAttribute("readonly", true);
+                document.getElementById("current_qty").setAttribute("readonly", true);
             }
             document.getElementById("current_id_item").removeAttribute("readonly");
             document.getElementById("current_lot").removeAttribute("readonly");

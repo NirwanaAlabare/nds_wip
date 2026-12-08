@@ -10,6 +10,7 @@ use App\Models\Marker\MarkerDetail;
 use App\Models\Cutting\FormCutInput;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Cutting\FormCutInputDetailOutput;
+use App\Models\Cutting\FormCutInputDetailNonSystem;
 use App\Models\Cutting\FormCutInputLostTime;
 use App\Models\Cutting\FormCutAlokasiGantiRejectPanel;
 use App\Models\Cutting\Piping;
@@ -314,6 +315,18 @@ class CompletedFormController extends Controller
             "p_act" => "required"
         ]);
 
+        // Roll non system: id roll custom, tidak terhubung ke scanned_item
+        // Hanya superadmin yang bisa mengubah status non system; selain itu status roll dipertahankan
+        $isNonSystem = $this->isSuperadmin() ?
+            $request->boolean("current_non_system") :
+            FormCutInputDetailNonSystem::isNonSystem($validatedRequest['current_id']);
+        if ($isNonSystem) {
+            $nonSystemError = $this->checkNonSystemRoll($validatedRequest['current_id_roll'] ?? null);
+            if ($nonSystemError) {
+                return $nonSystemError;
+            }
+        }
+
         // Get Current Roll
         $currentFormCutDetail = FormCutInputDetail::where('form_cut_id', $validatedRequest['id'])->
             where('id', $validatedRequest['current_id'])->
@@ -350,7 +363,7 @@ class CompletedFormController extends Controller
             ->where('id', $validatedRequest['current_id'])
             ->first();
 
-        if ($detailBefore && !empty($validatedRequest['current_id_roll']) && $detailBefore->id_roll != $validatedRequest['current_id_roll']) {
+        if (!$isNonSystem && $detailBefore && !empty($validatedRequest['current_id_roll']) && $detailBefore->id_roll != $validatedRequest['current_id_roll']) {
             // FIX: Menggunakan key spesifik 'current_id_roll' dari array $validatedRequest
             $checkPenerimaan = PenerimaanCutting::where("id_roll", $validatedRequest['current_id_roll'])->min("created_at");
 
@@ -543,6 +556,9 @@ class CompletedFormController extends Controller
 
         $itemRemain = $validatedRequest['current_sisa_kain'];
 
+        // Tandai / lepas tanda roll non system
+        FormCutInputDetailNonSystem::syncDetail($currentFormCutDetail->id, $isNonSystem, $validatedRequest['current_id_roll'], Auth::user());
+
         // Roll sambungan baru (roll diubah menjadi need extension)
         $editExtRolls = [];
         if ($editExt) {
@@ -595,6 +611,9 @@ class CompletedFormController extends Controller
                 $detailAfter->edited_by_username = Auth::user()->username;
                 $detailAfter->edited_at = Carbon::now();
                 $detailAfter->save();
+
+                // Sisa roll mengikuti status non system roll-nya
+                FormCutInputDetailNonSystem::syncDetail($detailAfter->id, $isNonSystem, $validatedRequest['current_id_roll'], Auth::user());
             }
         }
 
@@ -624,7 +643,7 @@ class CompletedFormController extends Controller
                 }
             }
 
-            // Update Current Scanned Item Qty
+            // Update Current Scanned Item Qty (roll non system tidak punya scanned_item)
 
             // Compare Current Form Detail to Latest ID Roll usage
             $lastFormCutDetailRoll = FormCutInputDetail::selectRaw("form_cut_input_detail.*")->
@@ -633,7 +652,9 @@ class CompletedFormController extends Controller
                 orderBy("created_at", "desc")->
                 first();
 
-            if (!$lastFormCutDetailRoll || ($lastFormCutDetailRoll && $lastFormCutDetailRoll->id == $detail->id)) {
+            if ($isNonSystem) {
+                // skip scanned_item
+            } else if (!$lastFormCutDetailRoll || ($lastFormCutDetailRoll && $lastFormCutDetailRoll->id == $detail->id)) {
                 // Check penerimaan before updating
                 $penerimaan = DB::table("penerimaan_cutting")->where("id_roll", $validatedRequest['current_id_roll'])->where("created_at", ">", $detail->created_at)->sum("qty_konv");
 
@@ -707,11 +728,13 @@ class CompletedFormController extends Controller
                 }
             }
 
-            // Check if first usage
+            // Check if first usage (roll yang sedang diedit, bukan sisa variabel loop group stocker di atas)
             $firstId = null;
-            $similarFormCutDetailBef = $cuttingService->takeSimilarFormCutDetailBef($formCutDetail->id_roll, $formCutDetail->created_at);
-            if (!$similarFormCutDetailBef) {
-                $firstId = $formCutDetail->id;
+            if (!empty($detail->id_roll)) {
+                $similarFormCutDetailBef = $cuttingService->takeSimilarFormCutDetailBef($detail->id_roll, $detail->created_at);
+                if (!$similarFormCutDetailBef) {
+                    $firstId = $detail->id;
+                }
             }
 
             if (!empty($detail->id_roll)) {
@@ -1744,6 +1767,21 @@ class CompletedFormController extends Controller
             'required' => 'Harap tentukan :attribute.',
         ]);
 
+        // Roll non system: id roll custom, tidak terhubung ke scanned_item (hanya superadmin)
+        $isNonSystem = $request->boolean("current_non_system");
+        if ($isNonSystem && !$this->isSuperadmin()) {
+            return array(
+                "status" => 400,
+                "message" => "Roll non system hanya bisa digunakan oleh superadmin.",
+            );
+        }
+        if ($isNonSystem) {
+            $nonSystemError = $this->checkNonSystemRoll($validatedRequest["current_id_roll"] ?? null);
+            if ($nonSystemError) {
+                return $nonSystemError;
+            }
+        }
+
         // Roll sambungan (wajib jika roll pertama punya sisa gelaran)
         $hasExtension = floatval($validatedRequest["current_sisa_gelaran"]) > 0;
 
@@ -1791,7 +1829,7 @@ class CompletedFormController extends Controller
             return $unitError;
         }
 
-        if ($idRoll) {
+        if ($idRoll && !$isNonSystem) {
             // Roll harus sudah diterima cutting sebelum waktu gelar
             $checkPenerimaan = PenerimaanCutting::where("id_roll", $idRoll)->min("created_at");
             if ($checkPenerimaan && $checkPenerimaan > $insertAt->format("Y-m-d H:i:s")) {
@@ -1854,7 +1892,7 @@ class CompletedFormController extends Controller
                 "piping" => $validatedRequest["current_piping"],
                 "total_pemakaian_roll" => $validatedRequest["current_total_pemakaian_roll"],
                 "status" => $hasExtension ? "need extension" : "complete",
-                "metode" => $idRoll ? "scan" : "manual",
+                "metode" => $idRoll && !$isNonSystem ? "scan" : "manual",
                 "berat_amparan" => $itemUnit == 'KGM' ? ($validatedRequest["current_berat_amparan"] ?? 0) : 0,
                 "created_by" => $user ? $user->id : null,
                 "created_by_username" => $user ? $user->username : null,
@@ -1866,23 +1904,31 @@ class CompletedFormController extends Controller
                 "updated_at" => $insertAt,
             ]);
 
+            // Roll non system
+            if ($isNonSystem) {
+                FormCutInputDetailNonSystem::syncDetail($newDetail->id, true, $idRoll, $user);
+            }
+
             // Pastikan roll ada di scanned_item (qty dibetulkan oleh fixChainedQty)
             $rolls = [];
             if ($idRoll) {
-                ScannedItem::firstOrCreate(
-                    ["id_roll" => $idRoll],
-                    [
-                        "id_item" => $validatedRequest["current_id_item"],
-                        "color" => $colorAct,
-                        "detail_item" => $validatedRequest["current_detail_item"],
-                        "lot" => $request["current_lot"],
-                        "roll" => $validatedRequest["current_roll"],
-                        "roll_buyer" => $validatedRequest["current_roll_buyer"],
-                        "qty" => $validatedRequest["current_sisa_kain"],
-                        "qty_pakai" => $validatedRequest["current_total_pemakaian_roll"],
-                        "unit" => $itemUnit,
-                    ]
-                );
+                // Roll non system tidak dibuatkan scanned_item
+                if (!$isNonSystem) {
+                    ScannedItem::firstOrCreate(
+                        ["id_roll" => $idRoll],
+                        [
+                            "id_item" => $validatedRequest["current_id_item"],
+                            "color" => $colorAct,
+                            "detail_item" => $validatedRequest["current_detail_item"],
+                            "lot" => $request["current_lot"],
+                            "roll" => $validatedRequest["current_roll"],
+                            "roll_buyer" => $validatedRequest["current_roll_buyer"],
+                            "qty" => $validatedRequest["current_sisa_kain"],
+                            "qty_pakai" => $validatedRequest["current_total_pemakaian_roll"],
+                            "unit" => $itemUnit,
+                        ]
+                    );
+                }
 
                 // Pemakaian pertama roll ini?
                 $similarFormCutDetailBef = $cuttingService->takeSimilarFormCutDetailBef($idRoll, $insertAt->format("Y-m-d H:i:s"));
@@ -2172,6 +2218,37 @@ class CompletedFormController extends Controller
         ]);
 
         FormCutInputDetail::where("id", $detail->id)->delete();
+
+        FormCutInputDetailNonSystem::syncDetail($detail->id, false);
+    }
+
+    private function isSuperadmin() {
+        return Auth::user() && Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0;
+    }
+
+    /**
+     * Validasi id roll custom untuk roll non system.
+     * Mengembalikan array error, atau null jika valid.
+     */
+    private function checkNonSystemRoll($idRoll) {
+        $idRoll = trim((string) $idRoll);
+
+        if ($idRoll === "" || $idRoll === "-") {
+            return array(
+                "status" => 400,
+                "message" => "Harap isi ID Roll custom untuk roll non system.",
+            );
+        }
+
+        if (ScannedItem::where("id_roll", $idRoll)->exists()) {
+            return array(
+                "status" => 400,
+                "title" => "ID Roll terdaftar di sistem",
+                "message" => "ID Roll <b>".$idRoll."</b> sudah terdaftar di sistem (scanned item).<br><br>Matikan opsi <b>Non System</b> lalu klik <b>Get</b>, atau gunakan ID Roll custom lain.",
+            );
+        }
+
+        return null;
     }
 
     /**
@@ -2579,6 +2656,8 @@ class CompletedFormController extends Controller
 
                 // Delete Form Cut Detail
                 if ($formCutDetail->delete()) {
+                    // Lepas tanda roll non system
+                    FormCutInputDetailNonSystem::syncDetail($formCutDetail->id, false);
 
                     // Delete sambungan If after Sambungan
                     $before = FormCutInputDetail::where("form_cut_id", $formCutDetail->form_cut_id)->where('created_at', '<', $formCutDetail->created_at)->orderBy("created_at", "desc")->first();
