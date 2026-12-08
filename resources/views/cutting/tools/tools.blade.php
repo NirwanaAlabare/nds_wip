@@ -1904,6 +1904,30 @@
                 ],
                 columnDefs: [
                     {
+                        targets: [0],
+                        render: (data, type, row, meta) => {
+                            switch (row.tipe) {
+                                case "REGULAR" :
+                                    return "<a class='text-decoration-underline' href = '{{ route("detail-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>"
+                                    break;
+                                case "PIECE" :
+                                    return "<a class='text-decoration-underline' href = '{{ route("process-cutting-piece") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
+                                case "PENERIMAAN CUTTING" :
+                                    return "<a class='text-success text-decoration-underline' href = '{{ route("edit-penerimaan-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
+                                case "REJECT" :
+                                    return "<a class='text-decoration-underline' href = '{{ route("edit-cutting-reject") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
+                                default :
+                                    return data;
+                                    break;
+                            }
+
+                            return data;
+                        }
+                    },
+                    {
                         targets: [9],
                         render: (data) => isNotNull(data) ? formatDateTime(data) : '-',
                     },
