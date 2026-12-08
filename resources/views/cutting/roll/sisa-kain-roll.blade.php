@@ -343,6 +343,9 @@
                                 case "PENERIMAAN CUTTING" :
                                     return "<a class='text-success text-decoration-underline' href = '{{ route("edit-penerimaan-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
                                     break;
+                                case "REJECT" :
+                                    return "<a class='text-decoration-underline' href = '{{ route("edit-cutting-reject") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
                                 default :
                                     return data;
                                     break;

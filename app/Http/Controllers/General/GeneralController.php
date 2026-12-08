@@ -1231,7 +1231,7 @@ class GeneralController extends Controller
                                     SELECT
                                         barcode id_roll,
                                         max( qty_roll ) qty_awal,
-                                        sum( COALESCE(qty_pakai, 0) + COALESCE(sisa_kain, 0) ) total_pemakaian
+                                        sum( COALESCE(qty_pakai, 0) + COALESCE(qty_reject, 0) + COALESCE(sisa_kain, 0) ) total_pemakaian
                                     FROM
                                         form_cut_reject_barcode
                                     WHERE
@@ -1379,7 +1379,7 @@ class GeneralController extends Controller
                             SELECT
                                 barcode id_roll,
                                 max( qty_roll ) qty_awal,
-                                sum( COALESCE(qty_pakai, 0) + COALESCE(sisa_kain, 0) ) total_pemakaian
+                                sum( COALESCE(qty_pakai, 0) + COALESCE(qty_reject, 0) + COALESCE(sisa_kain, 0) ) total_pemakaian
                             FROM
                                 form_cut_reject_barcode
                             WHERE
@@ -1449,6 +1449,18 @@ class GeneralController extends Controller
                             if ($formCutReject) {
 
                                 return "Roll sudah habis di form reject ws '".($formCutReject ? $formCutReject->ws : "-")."'";
+                            }
+
+                            // Form Reject (Barcode)
+                            $formCutRejectBarcode = DB::table('form_cut_reject_barcode')->
+                                leftJoin('form_cut_reject', 'form_cut_reject.id', '=', 'form_cut_reject_barcode.form_id')->
+                                where("form_cut_reject_barcode.barcode", $id)->
+                                orderBy("form_cut_reject_barcode.created_at", "desc")->
+                                select("form_cut_reject.no_form")->
+                                first();
+
+                            if ($formCutRejectBarcode) {
+                                return "Roll sudah habis di form reject '".($formCutRejectBarcode->no_form ?? "-")."'";
                             }
                         }
                     }
@@ -1582,11 +1594,23 @@ class GeneralController extends Controller
                             return "Roll sudah habis di form '".($formCutPiping ? $formCutPiping->no_form : "-")."'";
                         } else {
                             // Reject
-                            $formCutReject = DB::table('form_cut_alokasi_gr_panel_barcode')->where("id_roll", $id)->orderBy("updated_at", "desc")->first();
+                            $formCutReject = DB::table('form_cut_alokasi_gr_panel_barcode')->where("barcode", $id)->orderBy("updated_at", "desc")->first();
 
                             if ($formCutReject) {
 
                                 return "Roll sudah habis di form reject ws '".($formCutReject ? $formCutReject->ws : "-")."'";
+                            }
+
+                            // Form Reject (Barcode)
+                            $formCutRejectBarcode = DB::table('form_cut_reject_barcode')->
+                                leftJoin('form_cut_reject', 'form_cut_reject.id', '=', 'form_cut_reject_barcode.form_id')->
+                                where("form_cut_reject_barcode.barcode", $id)->
+                                orderBy("form_cut_reject_barcode.created_at", "desc")->
+                                select("form_cut_reject.no_form")->
+                                first();
+
+                            if ($formCutRejectBarcode) {
+                                return "Roll sudah habis di form reject '".($formCutRejectBarcode->no_form ?? "-")."'";
                             }
                         }
                     }

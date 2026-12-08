@@ -1647,6 +1647,35 @@ class RollController extends Controller
             UNION
 
             SELECT
+                form_cut_reject.id id_form,
+                COALESCE(form_cut_reject.no_form, 'REJECT') no_form_cut_input,
+                '-',
+                barcode as id_roll,
+                MAX( qty_roll ) qty,
+                scanned_item.unit,
+                SUM( COALESCE(form_cut_reject_barcode.qty_pakai, 0) + COALESCE(form_cut_reject_barcode.qty_reject, 0) ) total_pemakaian_roll,
+                SUM( ROUND(COALESCE(form_cut_reject_barcode.qty_pakai, 0) + COALESCE(form_cut_reject_barcode.qty_reject, 0) + COALESCE(form_cut_reject_barcode.sisa_kain, 0) - form_cut_reject_barcode.qty_roll, 2) ) short_roll,
+                form_cut_reject_barcode.sisa_kain sisa_kain,
+                '-' status_form,
+                '-' status,
+                COALESCE ( form_cut_reject_barcode.created_at, form_cut_reject_barcode.updated_at ) updated_at,
+                '-' edited_by_username,
+                '-' edited_at,
+                'REJECT' as tipe
+            FROM
+                `form_cut_reject_barcode`
+                left join form_cut_reject on form_cut_reject.id = form_cut_reject_barcode.form_id
+                left join scanned_item on scanned_item.id_roll = form_cut_reject_barcode.barcode
+            WHERE
+                `barcode` = '" . $request->id . "'
+                AND ( barcode IS NOT NULL AND barcode != '' )
+                AND form_cut_reject_barcode.updated_at >= DATE ( NOW()- INTERVAL 2 YEAR )
+            GROUP BY
+                `form_cut_reject_barcode`.`id`
+
+            UNION
+
+            SELECT
                 penerimaan_cutting.id id_form,
                 whs_bppb_h.no_bppb no_form_cut_input,
                 '-' no_cut,

@@ -286,6 +286,52 @@ class CuttingToolsController extends Controller
         return $cuttingService->fixRollQty($rollId, $rollQty);
     }
 
+    /**
+     * Sync Roll Qty: hitung ulang rantai qty satu roll (fixChainedQty) + scanned_item.
+     */
+    public function syncRollQty(Request $request, CuttingService $cuttingService) {
+        $idRoll = trim((string) $request->id_roll);
+
+        if ($idRoll === "") {
+            return array(
+                "status" => 400,
+                "message" => "Harap isi barcode / ID roll."
+            );
+        }
+
+        if (!$cuttingService->isRollUsed($idRoll)) {
+            return array(
+                "status" => 400,
+                "message" => "Roll <b>".$idRoll."</b> belum memiliki pemakaian (form cutting / piping / GR / form reject)."
+            );
+        }
+
+        $qtyBefore = ScannedItem::where("id_roll", $idRoll)->value("qty");
+
+        DB::beginTransaction();
+        try {
+            $cuttingService->fixChainedQty($idRoll, null);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return array(
+                "status" => 400,
+                "message" => "Gagal sync roll <b>".$idRoll."</b>.<br>".$e->getMessage()
+            );
+        }
+
+        $qtyAfter = ScannedItem::where("id_roll", $idRoll)->value("qty");
+
+        Log::channel("fixChainedQty")->info("Sync Roll Qty '".$idRoll."' By ".(Auth::user() ? Auth::user()->id." ".Auth::user()->username : "System")." : ".$qtyBefore." -> ".$qtyAfter);
+
+        return array(
+            "status" => 200,
+            "message" => "Roll <b>".$idRoll."</b> berhasil di-sync.<br>Qty roll : <b>".($qtyBefore ?? "-")."</b> &rarr; <b>".($qtyAfter ?? "-")."</b>"
+        );
+    }
+
     public function getFormRatio(Request $request) {
         $noForm = $request->no_form;
 

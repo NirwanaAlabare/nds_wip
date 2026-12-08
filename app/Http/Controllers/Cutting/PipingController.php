@@ -221,9 +221,15 @@ class PipingController extends Controller
                 ->where('created_at', '>=', $piping->created_at)
                 ->where('id', '!=', $piping->id);
 
+            $formCutRejectBarcodeQuery = DB::table('form_cut_reject_barcode')
+                ->selectRaw("id, barcode as id_roll, qty_roll as qty, created_at, 'form_cut_reject_barcode' as source")
+                ->where('barcode', $validatedRequest["edit_id_roll"])
+                ->where('created_at', '>=', $piping->created_at);
+
             $nextRecord = $formCutInputDetailQuery
                 ->union($formCutRejectQuery)
                 ->union($formCutPipingQuery)
+                ->union($formCutRejectBarcodeQuery)
                 ->orderBy('created_at', 'asc')
                 ->first();
 
@@ -258,7 +264,7 @@ class PipingController extends Controller
                         $nextPiping->save();
                     }
                 } else {
-                    // Update Scanned Item Qty when next usage is GR panel
+                    // Update Scanned Item Qty when next usage is GR panel / form reject
                     ScannedItem::where("id_roll", $validatedRequest["edit_id_roll"])->update([
                         "qty" => $qty
                     ]);
@@ -338,9 +344,15 @@ class PipingController extends Controller
                     ->where('created_at', '>=', $piping->created_at)
                     ->where('id', '!=', $piping->id);
 
+                $formCutRejectBarcodeQuery = DB::table('form_cut_reject_barcode')
+                    ->selectRaw("id, barcode as id_roll, qty_roll as qty, created_at, 'form_cut_reject_barcode' as source")
+                    ->where('barcode', $piping->id_roll)
+                    ->where('created_at', '>=', $piping->created_at);
+
                 $nextRecord = $formCutInputDetailQuery
                     ->union($formCutRejectQuery)
                     ->union($formCutPipingQuery)
+                    ->union($formCutRejectBarcodeQuery)
                     ->orderBy('created_at', 'asc')
                     ->first();
 
@@ -365,7 +377,7 @@ class PipingController extends Controller
                             $nextPiping->save();
                         }
                     } else {
-                        // Update Scanned Item Qty when next usage is GR panel
+                        // Update Scanned Item Qty when next usage is GR panel / form reject
                         ScannedItem::where("id_roll", $piping->id_roll)->update([
                             "qty" => $qty
                         ]);

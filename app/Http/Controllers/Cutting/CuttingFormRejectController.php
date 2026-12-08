@@ -17,6 +17,7 @@ use App\Models\Stocker\Stocker;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Cutting\Piping;
 use App\Models\Cutting\ScannedItem;
+use App\Services\CuttingService;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\Cutting\ExportCuttingFormReject;
 use Illuminate\Http\Request;
@@ -430,7 +431,7 @@ class CuttingFormRejectController extends Controller
      * @param  \App\Models\Cutting\FormCutReject  $formCutReject
      * @return \Illuminate\Http\Response
      */
-    public function destroy(FormCutReject $formCutReject, $id)
+    public function destroy(FormCutReject $formCutReject, $id, CuttingService $cuttingService)
     {
         // Check Closing
         $dataCheckClosing = DB::table("form_cut_reject")->where("id", $id)->first();
@@ -462,7 +463,9 @@ class CuttingFormRejectController extends Controller
 
         if (!$stocker || (Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0)) {
 
-            DB::transaction(function () use ($id) {
+            $rejectRolls = [];
+
+            DB::transaction(function () use ($id, &$rejectRolls) {
                 $deleteFormCutReject = FormCutReject::where('id', $id)->delete();
 
                 if (! $deleteFormCutReject) {
@@ -473,74 +476,15 @@ class CuttingFormRejectController extends Controller
                 FormCutRejectDetail::where('form_id', $id)->delete();
 
                 // Barcode (Roll)
-                $formCutRejectRolls = FormCutRejectBarcode::where('form_id', $id)->get();
+                // Qty roll sebelum dipakai di form reject ini (baris paling awal per roll)
+                $formCutRejectRolls = FormCutRejectBarcode::where('form_id', $id)->orderBy('created_at', 'asc')->get();
                 foreach ($formCutRejectRolls as $roll) {
-
-                    // Check After Piping Form Cut Detail (including reject and next piping)
-                    $formCutInputDetailQuery = DB::table('form_cut_input_detail')
-                        ->selectRaw("id, id_roll, qty, created_at, 'form_cut_input_detail' as source")
-                        ->where('id_roll', $roll->no_barcode)
-                        ->where('created_at', '>=', $piping->created_at);
-
-                    $formCutRejectQuery = DB::table('form_cut_alokasi_gr_panel_barcode')
-                        ->selectRaw("id, barcode as id_roll, qty_roll as qty, created_at, 'form_cut_alokasi_gr_panel_barcode' as source")
-                        ->where('barcode', $roll->no_barcode)
-                        ->where('created_at', '>=', $piping->created_at);
-
-                    $formCutPipingQuery = DB::table('form_cut_piping')
-                        ->selectRaw("id, id_roll, qty, created_at, 'form_cut_piping' as source")
-                        ->where('id_roll', $roll->no_barcode)
-                        ->where('created_at', '>=', $piping->created_at)
-                        ->where('id', '!=', $piping->id);
-
-                    $nextRecord = $formCutInputDetailQuery
-                        ->union($formCutRejectQuery)
-                        ->union($formCutPipingQuery)
-                        ->orderBy('created_at', 'asc')
-                        ->first();
-
-                    // Strict Qty
-                    if ($nextRecord->qty > $qty) {
-                        return array(
-                            "status" => 400,
-                            "message" => "Sisa Kain tidak bisa lebih kecil dari ".$nextRecord->qty,
-                            "additional" => [],
-                        );
+                    if ($roll->barcode && !array_key_exists($roll->barcode, $rejectRolls)) {
+                        $rejectRolls[$roll->barcode] = $roll->qty_roll;
                     }
-
-                    // Update After Piping Form Cut Detail (only when next usage is a gelaran)
-                    if ($nextRecord->source == 'form_cut_input_detail') {
-                            $formCutDetail = FormCutInputDetail::where('id', $nextRecord->id)->first();
-                            if ($formCutDetail) {
-                                $formCut = $formCutDetail->formCutInput;
-                                $pAct = $formCut->p_act + ($formCut->comma_p_act/100);
-                                $sambunganRoll = $formCutDetail->formCutInputDetailSambungan ? $formCutDetail->formCutInputDetailSambungan->sum("sambungan_roll") : 0;
-                                $shortRoll = (($pAct * $formCutDetail->lembar_gelaran) + $formCutDetail->sambungan + $formCutDetail->sisa_gelaran + $formCutDetail->kepala_kain + $formCutDetail->sisa_tidak_bisa + $formCutDetail->reject + $formCutDetail->piping + $formCutDetail->sisa_kain + $sambunganRoll) - $qty;
-
-                                $formCutDetail->short_roll = $shortRoll;
-                                $formCutDetail->save();
-                            }
-                    } else if ($nextRecord->source == 'form_cut_piping') {
-                        $nextPiping = Piping::where('id', $nextRecord->id)->first();
-                        if ($nextPiping) {
-                            $nextPiping->qty = $qty;
-                            $nextPiping->short_roll = ($nextPiping->piping + $nextPiping->qty_sisa) - $qty;
-                            $nextPiping->save();
-                        }
-                    } else {
-                        // Synchronize scanned_item table Qty
-                        $scannedItem = ScannedItem::where('id_roll', $roll->no_barcode)->first();
-
-                        if ($scannedItem) {
-                            $scannedItem->qty = ($scannedItem->qty ?? 0) + ($roll->qty_roll - $roll->sisa_kain);
-
-                            $scannedItem->save();
-                        }
-                    }
-
-                    // Delete
-                    $roll->delete();
                 }
+
+                FormCutRejectBarcode::where('form_id', $id)->delete();
 
                 // Stocker
                 $stockers = Stocker::where('form_reject_id', $id)->get();
@@ -559,6 +503,19 @@ class CuttingFormRejectController extends Controller
                     Stocker::where('form_reject_id', $id)->delete();
                 }
             });
+
+            // Rantai qty roll yang dipakai di form reject ini
+            foreach ($rejectRolls as $barcode => $qtyRoll) {
+                if ($cuttingService->isRollUsed($barcode)) {
+                    // masih ada pemakaian lain: hitung ulang rantai qty + scanned_item
+                    $cuttingService->fixChainedQty($barcode, null);
+                } else {
+                    // tidak ada pemakaian lain: kembalikan qty roll seperti sebelum dipakai
+                    ScannedItem::where('id_roll', $barcode)->update([
+                        'qty' => $qtyRoll,
+                    ]);
+                }
+            }
 
             return array(
                 "status" => 200,
@@ -646,42 +603,110 @@ class CuttingFormRejectController extends Controller
         return Excel::download(new ExportCuttingFormReject($request->dateFrom, $request->dateTo), 'Report Cutting.xlsx');
     }
 
-    public function save_fabric_form_reject(Request $request)
+    public function save_fabric_form_reject(Request $request, CuttingService $cuttingService)
     {
+        $validated = $request->validate([
+            'id' => 'required',
+            'barcode' => 'required',
+            'qty_pakai' => 'required|numeric|min:0',
+            'qty_reject' => 'required|numeric|min:0',
+            'qty_sisa' => 'required|numeric|min:0',
+        ], [
+            'barcode.required' => 'Barcode roll belum diisi.',
+            'required' => 'Harap isi :attribute.',
+            'numeric' => ':attribute harus berupa angka.',
+            'min' => ':attribute tidak boleh negatif.',
+        ]);
+
         $user = Auth::user()->name;
         $timestamp = Carbon::now();
+        $today = date('Y-m-d');
 
-        $barcode = $request->barcode;
-        $id = $request->id;
-        $qty_roll = $request->qty_roll;
-        $qty_sisa = $request->qty_sisa;
-        $qty_pakai = $request->qty_pakai;
-        $qty_reject = $request->qty_reject;
-        $tot_pakai = $request->tot_pakai;
-        $today     = date('Y-m-d');
+        $id = $validated['id'];
+        $barcode = trim($validated['barcode']);
+        $qty_pakai = round(floatval($validated['qty_pakai']), 2);
+        $qty_reject = round(floatval($validated['qty_reject']), 2);
+        $qty_sisa = round(floatval($validated['qty_sisa']), 2);
 
-        // Update scanned item (roll detail & qty)
-        ScannedItem::updateOrCreate(
-            ["id_roll" => $barcode],
-            [
-                "qty" => $qty_sisa,
-            ]
-        );
+        // Check Closing
+        $formCutReject = DB::table("form_cut_reject")->where("id", $id)->first();
+        if (!$formCutReject) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Form reject tidak ditemukan.'
+            ], 400);
+        }
+        // Closing: tanggal form reject maupun tanggal input barcode (hari ini)
+        if (checkClosingDate($formCutReject->tanggal) || checkClosingDate($today)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data tidak dapat disimpan karena periode sudah ditutup.'
+            ], 400);
+        }
 
+        // Roll harus terdaftar di sistem & masih ada qty (qty roll diambil dari server, bukan dari input)
+        $scannedItem = ScannedItem::where("id_roll", $barcode)->first();
+        if (!$scannedItem) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Roll '.$barcode.' tidak terdaftar di sistem. Scan ulang barcode.'
+            ], 400);
+        }
 
-        $id = DB::table('form_cut_reject_barcode')->insertGetId([
-            'form_id'               => $id,
-            'tgl_trans'             => $today,
-            'barcode'               => $barcode,
-            'qty_roll'              => $qty_roll,
-            'qty_pakai'             => $qty_pakai,
-            'qty_reject'            => $qty_reject,
-            'sisa_kain'             => $qty_sisa,
-            'qty_total'             => $tot_pakai,
-            'created_by'            => $user,
-            'created_at'            => $timestamp,
-            'updated_at'            => $timestamp,
-        ]);
+        $qty_roll = round(floatval($scannedItem->qty), 2);
+        if ($qty_roll <= 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Qty roll '.$barcode.' sudah habis.'
+            ], 400);
+        }
+
+        if ($qty_sisa > $qty_roll) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Sisa kain ('.$qty_sisa.') tidak bisa lebih besar dari qty roll ('.$qty_roll.').'
+            ], 400);
+        }
+
+        if ($qty_pakai + $qty_reject <= 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Qty pakai / qty reject belum diisi.'
+            ], 400);
+        }
+
+        DB::beginTransaction();
+        try {
+            DB::table('form_cut_reject_barcode')->insertGetId([
+                'form_id'               => $id,
+                'tgl_trans'             => $today,
+                'barcode'               => $barcode,
+                'qty_roll'              => $qty_roll,
+                'qty_pakai'             => $qty_pakai,
+                'qty_reject'            => $qty_reject,
+                'sisa_kain'             => $qty_sisa,
+                'qty_total'             => round($qty_pakai + $qty_reject, 2),
+                'created_by'            => $user,
+                'created_at'            => $timestamp,
+                'updated_at'            => $timestamp,
+            ]);
+
+            // Update scanned item qty
+            $scannedItem->qty = $qty_sisa;
+            $scannedItem->save();
+
+            // Rantai qty roll (lintas form / piping / GR panel / form reject) + scanned_item
+            $cuttingService->fixChainedQty($barcode, null);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal menyimpan data. '.$e->getMessage()
+            ], 400);
+        }
 
         // Return detailed response
         return response()->json([
@@ -694,22 +719,208 @@ class CuttingFormRejectController extends Controller
     {
         $id = $request->id;
 
-        $data_input = DB::select("SELECT
-barcode,
-lot,
-roll_buyer,
-qty_in,
-a.qty_roll,
-a.qty_pakai,
-a.qty_reject,
-a.sisa_kain,
-round(a.qty_pakai + a.qty_reject + a.sisa_kain - a.qty_roll,2) as short_roll
-from form_cut_reject_barcode a
-left join scanned_item b on a.barcode = b.id_roll
-where a.form_id = '$id'
-            ");
+        $data_input = DB::select("
+            SELECT
+            a.id,
+            barcode,
+            lot,
+            roll_buyer,
+            b.id_item,
+            b.detail_item,
+            b.unit,
+            qty_in,
+            a.qty_roll,
+            a.qty_pakai,
+            a.qty_reject,
+            a.sisa_kain,
+            round(a.qty_pakai + a.qty_reject + a.sisa_kain - a.qty_roll,2) as short_roll
+            from form_cut_reject_barcode a
+            left join scanned_item b on a.barcode = b.id_roll
+            where a.form_id = '$id'
+            order by a.created_at asc, a.id asc
+        ");
 
         return DataTables::of($data_input)->toJson();
+    }
+
+    /**
+     * Ambil baris barcode form reject + cek closing periode form.
+     * Mengembalikan [row, null] atau [null, response error].
+     */
+    private function getEditableRejectBarcode($barcodeId)
+    {
+        $row = DB::table('form_cut_reject_barcode')->where('id', $barcodeId)->first();
+        if (!$row) {
+            return [null, response()->json([
+                'status' => 'error',
+                'message' => 'Data barcode tidak ditemukan.'
+            ], 400)];
+        }
+
+        // Closing: tanggal form reject maupun tanggal input barcode-nya
+        // (fixChainedQty juga memakai created_at baris barcode untuk cek closing)
+        $formCutReject = DB::table('form_cut_reject')->where('id', $row->form_id)->first();
+        $rowDate = ($row->created_at && $row->created_at != '0') ? $row->created_at : $row->tgl_trans;
+        if (($formCutReject && checkClosingDate($formCutReject->tanggal)) || checkClosingDate($rowDate)) {
+            return [null, response()->json([
+                'status' => 'error',
+                'message' => 'Data tidak dapat diubah karena periode sudah ditutup.'
+            ], 400)];
+        }
+
+        return [$row, null];
+    }
+
+    /**
+     * Edit qty pakai / reject / sisa kain satu barcode form reject.
+     */
+    public function update_fabric_form_reject(Request $request, CuttingService $cuttingService)
+    {
+        $validated = $request->validate([
+            'barcode_id' => 'required',
+            'qty_pakai' => 'required|numeric|min:0',
+            'qty_reject' => 'required|numeric|min:0',
+            'qty_sisa' => 'required|numeric|min:0',
+        ], [
+            'required' => 'Harap isi :attribute.',
+            'numeric' => ':attribute harus berupa angka.',
+            'min' => ':attribute tidak boleh negatif.',
+        ]);
+
+        [$row, $error] = $this->getEditableRejectBarcode($validated['barcode_id']);
+        if ($error) {
+            return $error;
+        }
+
+        $qtyPakai = round(floatval($validated['qty_pakai']), 2);
+        $qtyReject = round(floatval($validated['qty_reject']), 2);
+        $qtySisa = round(floatval($validated['qty_sisa']), 2);
+
+        if ($qtyPakai + $qtyReject <= 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Qty pakai / qty reject belum diisi.'
+            ], 400);
+        }
+
+        if ($qtySisa > round(floatval($row->qty_roll), 2)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Sisa kain tidak bisa lebih besar dari qty roll ('.$row->qty_roll.').'
+            ], 400);
+        }
+
+        DB::beginTransaction();
+        try {
+            DB::table('form_cut_reject_barcode')->where('id', $row->id)->update([
+                'qty_pakai' => $qtyPakai,
+                'qty_reject' => $qtyReject,
+                'sisa_kain' => $qtySisa,
+                'qty_total' => round($qtyPakai + $qtyReject, 2),
+                'updated_at' => Carbon::now(),
+            ]);
+
+            // Rantai qty roll (pemakaian setelahnya) + scanned_item
+            $cuttingService->fixChainedQty($row->barcode, null);
+
+            // qty roll bisa berubah setelah rantai dihitung ulang: sisa kain tetap tidak boleh melebihi qty roll
+            $after = DB::table('form_cut_reject_barcode')->where('id', $row->id)->first();
+            if ($after && round(floatval($after->sisa_kain), 2) > round(floatval($after->qty_roll), 2)) {
+                DB::rollBack();
+
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Sisa kain ('.$after->sisa_kain.') tidak bisa lebih besar dari qty roll ('.$after->qty_roll.'). Coba Fetch Ulang dulu untuk melihat qty roll terbaru.'
+                ], 400);
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal mengubah data. '.$e->getMessage()
+            ], 400);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Barcode '.$row->barcode.' berhasil diubah.'
+        ]);
+    }
+
+    /**
+     * Fetch ulang qty roll satu barcode form reject dari rantai pemakaian roll.
+     */
+    public function refetch_fabric_form_reject(Request $request, CuttingService $cuttingService)
+    {
+        [$row, $error] = $this->getEditableRejectBarcode($request->barcode_id);
+        if ($error) {
+            return $error;
+        }
+
+        DB::beginTransaction();
+        try {
+            $cuttingService->fixChainedQty($row->barcode, null);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal fetch ulang. '.$e->getMessage()
+            ], 400);
+        }
+
+        $after = DB::table('form_cut_reject_barcode')->where('id', $row->id)->first();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Barcode '.$row->barcode.' berhasil di-fetch ulang.'.
+                ($after && round($after->qty_roll, 2) != round($row->qty_roll, 2) ? ' Qty roll '.$row->qty_roll.' &rarr; '.$after->qty_roll.'.' : ' Qty roll tidak berubah.'),
+        ]);
+    }
+
+    /**
+     * Hapus satu barcode form reject, lalu kembalikan / hitung ulang qty roll.
+     */
+    public function destroy_fabric_form_reject(Request $request, CuttingService $cuttingService)
+    {
+        [$row, $error] = $this->getEditableRejectBarcode($request->barcode_id);
+        if ($error) {
+            return $error;
+        }
+
+        DB::beginTransaction();
+        try {
+            DB::table('form_cut_reject_barcode')->where('id', $row->id)->delete();
+
+            if ($cuttingService->isRollUsed($row->barcode)) {
+                // masih ada pemakaian lain: hitung ulang rantai qty + scanned_item
+                $cuttingService->fixChainedQty($row->barcode, null);
+            } else {
+                // tidak ada pemakaian lain: kembalikan qty roll seperti sebelum dipakai
+                ScannedItem::where('id_roll', $row->barcode)->update([
+                    'qty' => $row->qty_roll,
+                ]);
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal menghapus data. '.$e->getMessage()
+            ], 400);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Barcode '.$row->barcode.' berhasil dihapus.'
+        ]);
     }
 
     public function getDataWs(Request $request)

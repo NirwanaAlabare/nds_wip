@@ -60,6 +60,7 @@ class DashboardRollBelumDipakaiController extends Controller
             ['form_cut_piping', 'id_roll'],
             ['piping_process_detail', 'id_roll'],
             ['form_cut_alokasi_gr_panel_barcode', 'barcode'],
+            ['form_cut_reject_barcode', 'barcode'],
         ];
 
         $notUsed = collect($usageTables)->map(fn ($t) => "

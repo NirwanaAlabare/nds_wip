@@ -65,9 +65,9 @@
                         <div class="input-group">
                             <input type="text" class="form-control border-input" name="txtbarcode_scan"
                                 id="txtbarcode_scan" autocomplete="off" enterkeyhint="go" autofocus>
-                            <span class="input-group-text bg-light text-muted py-0 px-2">
+                            {{-- <span class="input-group-text bg-light text-muted py-0 px-2">
                                 <small>Scan</small>
-                            </span>
+                            </span> --}}
                             <span id="btnScanFabric" onclick="check_barcode()"
                                 class="input-group-text bg-light text-muted py-0 px-2" role="button"
                                 style="cursor: pointer;">
@@ -267,7 +267,7 @@
         </div>
         <div class="card-body pb-0">
             <div class="row mb-3 g-2">
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-12">
                     <button type="button" class="btn btn-warning btn-sm w-100" onclick="openScannerModalFabric()">
                         <i class="fas fa-barcode"></i> Scan Barcode
                     </button>
@@ -278,6 +278,7 @@
                     <label for="txtbarcode" class="form-label mb-1">
                         <small><strong>Barcode</strong></small>
                     </label>
+                    <input type="hidden" id="txtedit_barcode_id">
                     <input type="text" id="txtbarcode" name="txtbarcode"
                         class="form-control form-control-sm border-primary" readonly>
                 </div>
@@ -374,9 +375,14 @@
                     <label for="btnAddBarcode" class="form-label mb-1">
                         <small><strong>&nbsp;</strong></small>
                     </label>
-                    <a id="btnAddBarcode" onclick="handleStart()" class="btn btn-sm btn-primary w-100">
-                        Add
-                    </a>
+                    <div class="d-flex gap-1">
+                        <a id="btnAddBarcode" onclick="handleStart()" class="btn btn-sm btn-primary w-100">
+                            Add
+                        </a>
+                        <a id="btnCancelEditBarcode" onclick="cancelEditBarcode()" class="btn btn-sm btn-secondary w-100 d-none">
+                            Batal
+                        </a>
+                    </div>
                 </div>
 
             </div>
@@ -395,6 +401,7 @@
                             <th scope="col" class="text-center align-middle">Qty Reject</th>
                             <th scope="col" class="text-center align-middle">Sisa Kain</th>
                             <th scope="col" class="text-center align-middle">Short Roll</th>
+                            <th scope="col" class="text-center align-middle">Aksi</th>
                         </tr>
                     </thead>
                     <tfoot>
@@ -406,6 +413,7 @@
                             <th></th> <!-- qty_reject -->
                             <th></th> <!-- sisa_kain -->
                             <th></th> <!-- short_roll -->
+                            <th></th> <!-- aksi -->
                         </tr>
                     </tfoot>
                 </table>
@@ -914,6 +922,24 @@
                 return;
             }
 
+            // qty kosong / negatif tidak boleh dianggap 0 diam-diam
+            const emptyQty = [['txtqty_pakai', 'Qty Pakai'], ['txtqty_reject', 'Qty Reject'], ['txtqty_sisa', 'Sisa Kain']].find(([elId]) => {
+                const val = document.getElementById(elId).value;
+                return val === '' || isNaN(Number(val)) || Number(val) < 0;
+            });
+            if (emptyQty) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Qty belum lengkap',
+                    text: emptyQty[1] + ' wajib diisi dengan angka >= 0 (isi 0 jika tidak ada).',
+                });
+                return;
+            }
+
+            if (document.getElementById('txtedit_barcode_id').value) {
+                return update_barcode();
+            }
+
             add_barcode();
 
         }
@@ -971,7 +997,7 @@
                             Swal.fire({
                                 icon: 'error',
                                 title: 'Gagal',
-                                text: 'Gagal menyimpan data.'
+                                text: (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal menyimpan data.'
                             });
                         }
                     });
@@ -979,6 +1005,9 @@
             });
         }
 
+
+        // edit / fetch ulang / hapus barcode hanya untuk superadmin
+        const canManageRejectBarcode = {{ Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0 ? 'true' : 'false' }};
 
         let datatable_list = $("#datatable_list").DataTable({
             ordering: false,
@@ -1024,8 +1053,27 @@
                 {
                     data: 'short_roll'
                 },
+                {
+                    data: 'id'
+                },
             ],
             columnDefs: [{
+                    targets: [9],
+                    className: 'text-center',
+                    visible: canManageRejectBarcode,
+                    render: (data, type, row) => {
+                        if (!canManageRejectBarcode) return '';
+
+                        return `
+                            <div class="d-flex gap-1 justify-content-center">
+                                <button type="button" class="btn btn-sm btn-primary" title="Edit" onclick="editBarcode(${data})"><i class="fa fa-edit"></i></button>
+                                <button type="button" class="btn btn-sm btn-info text-light" title="Fetch ulang qty roll" onclick="refetchBarcode(${data})"><i class="fa fa-rotate"></i></button>
+                                <button type="button" class="btn btn-sm btn-danger" title="Hapus" onclick="deleteBarcode(${data})"><i class="fa fa-trash"></i></button>
+                            </div>
+                        `;
+                    }
+                },
+                {
                     targets: [0, 1, 2],
                     className: 'text-center'
                 },
@@ -1063,6 +1111,165 @@
                 });
             }
         });
+
+        // -Edit / Fetch Ulang / Hapus Barcode Form Reject- (khusus superadmin)
+        function findBarcodeRow(barcodeId) {
+            return datatable_list.rows().data().toArray().find((row) => row.id == barcodeId);
+        }
+
+        function setBarcodeEditMode(active) {
+            document.getElementById('btnAddBarcode').innerText = active ? 'Update' : 'Add';
+            document.getElementById('btnAddBarcode').classList.toggle('btn-primary', !active);
+            document.getElementById('btnAddBarcode').classList.toggle('btn-success', active);
+            document.getElementById('btnCancelEditBarcode').classList.toggle('d-none', !active);
+        }
+
+        function clearBarcodeForm() {
+            ['txtedit_barcode_id', 'txtbarcode', 'txtno_roll', 'txtno_lot', 'txtid_item', 'txtitem_name', 'txtqty_awal', 'txtqty_roll', 'txtunit', 'txtqty_pakai', 'txtqty_reject', 'txtqty_sisa', 'txttot_pemakaian', 'txtshort_roll'].forEach((id) => {
+                let el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+        }
+
+        function triggerBarcodeTotals() {
+            document.getElementById('txtqty_pakai').dispatchEvent(new Event('input'));
+        }
+
+        function editBarcode(barcodeId) {
+            let row = findBarcodeRow(barcodeId);
+            if (!row) return;
+
+            clearBarcodeForm();
+
+            document.getElementById('txtedit_barcode_id').value = row.id;
+            document.getElementById('txtbarcode').value = row.barcode ?? '';
+            document.getElementById('txtno_roll').value = row.roll_buyer ?? '';
+            document.getElementById('txtno_lot').value = row.lot ?? '';
+            document.getElementById('txtid_item').value = row.id_item ?? '';
+            document.getElementById('txtitem_name').value = row.detail_item ?? '';
+            document.getElementById('txtqty_awal').value = row.qty_in ?? '';
+            document.getElementById('txtqty_roll').value = row.qty_roll ?? '';
+            document.getElementById('txtunit').value = row.unit ?? '';
+            document.getElementById('txtqty_pakai').value = row.qty_pakai ?? 0;
+            document.getElementById('txtqty_reject').value = row.qty_reject ?? 0;
+            document.getElementById('txtqty_sisa').value = row.sisa_kain ?? 0;
+
+            triggerBarcodeTotals();
+            setBarcodeEditMode(true);
+
+            document.getElementById('cardInputFabric')?.scrollIntoView({ behavior: 'smooth' });
+            document.getElementById('txtqty_pakai').focus();
+        }
+
+        function cancelEditBarcode() {
+            clearBarcodeForm();
+            setBarcodeEditMode(false);
+        }
+
+        function barcodeAjaxError(xhr, fallback) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal',
+                html: (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : fallback,
+            });
+        }
+
+        function barcodeAjaxSuccess(res) {
+            cancelEditBarcode();
+            datatable_list.ajax.reload(null, false);
+
+            iziToast.success({
+                title: 'Berhasil',
+                message: res && res.message ? res.message : 'Berhasil.',
+                position: 'topRight',
+                timeout: 4000,
+            });
+        }
+
+        function update_barcode() {
+            const barcodeId = document.getElementById('txtedit_barcode_id').value;
+            const barcode = document.getElementById('txtbarcode').value.trim();
+
+            Swal.fire({
+                title: 'Ubah barcode ' + barcode + '?',
+                html: '<small>Qty roll pemakaian roll ini setelahnya akan dihitung ulang.</small>',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Ubah',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    type: 'POST',
+                    url: '{{ route('update_fabric_form_reject') }}',
+                    data: {
+                        _token: '{{ csrf_token() }}',
+                        barcode_id: barcodeId,
+                        qty_pakai: parseFloat(document.getElementById('txtqty_pakai').value) || 0,
+                        qty_reject: parseFloat(document.getElementById('txtqty_reject').value) || 0,
+                        qty_sisa: parseFloat(document.getElementById('txtqty_sisa').value) || 0,
+                    },
+                    success: barcodeAjaxSuccess,
+                    error: (xhr) => barcodeAjaxError(xhr, 'Gagal mengubah data.'),
+                });
+            });
+        }
+
+        function refetchBarcode(barcodeId) {
+            let row = findBarcodeRow(barcodeId);
+            if (!row) return;
+
+            Swal.fire({
+                title: 'Fetch ulang barcode ' + row.barcode + '?',
+                html: '<small>Qty roll dihitung ulang dari urutan pemakaian roll (penerimaan, form cutting, piping, GR, form reject).</small>',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Fetch Ulang',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    type: 'POST',
+                    url: '{{ route('refetch_fabric_form_reject') }}',
+                    data: {
+                        _token: '{{ csrf_token() }}',
+                        barcode_id: barcodeId,
+                    },
+                    success: barcodeAjaxSuccess,
+                    error: (xhr) => barcodeAjaxError(xhr, 'Gagal fetch ulang.'),
+                });
+            });
+        }
+
+        function deleteBarcode(barcodeId) {
+            let row = findBarcodeRow(barcodeId);
+            if (!row) return;
+
+            Swal.fire({
+                title: 'Hapus barcode ' + row.barcode + '?',
+                html: '<small>Qty roll akan dikembalikan / dihitung ulang.</small>',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Hapus',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#fa4456',
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    type: 'POST',
+                    url: '{{ route('destroy_fabric_form_reject') }}',
+                    data: {
+                        _token: '{{ csrf_token() }}',
+                        barcode_id: barcodeId,
+                    },
+                    success: barcodeAjaxSuccess,
+                    error: (xhr) => barcodeAjaxError(xhr, 'Gagal menghapus data.'),
+                });
+            });
+        }
     </script>
 
     <script>
