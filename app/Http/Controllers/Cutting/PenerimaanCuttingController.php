@@ -405,12 +405,13 @@ class PenerimaanCuttingController extends Controller
         // }
 
         // Cek tanggal pemakaian pertama tidak boleh lebih duluan dari penerimaan pertama
-        // Pemakaian = form cut, piping, piping process & alokasi GR panel (sama seperti isRollUsed)
+        // Pemakaian = form cut, piping, piping process, alokasi GR panel & form reject (sama seperti isRollUsed)
         $firstPemakaian = collect([
             FormCutInputDetail::where('id_roll', $idRoll)->whereNotNull('created_at')->min('created_at'),
             Piping::where('id_roll', $idRoll)->whereNotNull('created_at')->min('created_at'),
             PipingProcessDetail::where('id_roll', $idRoll)->whereNotNull('created_at')->min('created_at'),
             DB::table('form_cut_alokasi_gr_panel_barcode')->where('barcode', $idRoll)->whereNotNull('created_at')->min('created_at'),
+            DB::table('form_cut_reject_barcode')->where('barcode', $idRoll)->whereNotNull('created_at')->where('created_at', '!=', '0')->min('created_at'),
         ])->filter()->sortBy(fn ($tgl) => strtotime($tgl))->first();
 
         if ($firstPemakaian) {

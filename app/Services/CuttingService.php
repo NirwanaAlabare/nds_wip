@@ -11,6 +11,7 @@ use App\Models\Cutting\FormCutInputDetailOutput;
 use App\Models\Cutting\FormCutInputDetailOutputLog;
 use App\Models\Cutting\FormCutInputDetailDelete;
 use App\Models\Cutting\FormCutAlokasiGantiRejectPanel;
+use App\Models\Cutting\FormCutRejectBarcode;
 use App\Models\Cutting\PenerimaanCutting;
 use App\Models\Cutting\Piping;
 use App\Models\Cutting\PipingProcessDetail;
@@ -539,7 +540,8 @@ class CuttingService
         $isRollUsed = FormCutInputDetail::where("id_roll", $idRoll)->exists() ||
                     Piping::where("id_roll", $idRoll)->exists() ||
                     PipingProcessDetail::where("id_roll", $idRoll)->exists() ||
-                    DB::table("form_cut_alokasi_gr_panel_barcode")->where("barcode", $idRoll)->exists();
+                    DB::table("form_cut_alokasi_gr_panel_barcode")->where("barcode", $idRoll)->exists() ||
+                    FormCutRejectBarcode::where("barcode", $idRoll)->exists();
 
         if ($isRollUsed) {
             if ($time) {
@@ -590,6 +592,18 @@ class CuttingService
                             FROM form_cut_alokasi_gr_panel_barcode
                             WHERE barcode = ?
                         ),
+                        latest_reject_barcode AS (
+                            SELECT
+                                barcode AS id_roll,
+                                sisa_kain,
+                                COALESCE(created_at, updated_at) AS ts,
+                                ROW_NUMBER() OVER (
+                                    PARTITION BY barcode
+                                    ORDER BY COALESCE(created_at, updated_at) ASC
+                                ) AS rn
+                            FROM form_cut_reject_barcode
+                            WHERE barcode = ?
+                        ),
                         agg AS (
                             SELECT id_roll, MIN(DATE(created_at)) created_at, MAX(max_qty) max_qty, SUM(total_pakai_qty) total_pakai_qty
                             FROM (
@@ -623,6 +637,17 @@ class CuttingService
                                 FROM form_cut_alokasi_gr_panel_barcode
                                 WHERE barcode = ?
                                 GROUP BY barcode, created_at
+
+                                UNION ALL
+
+                                SELECT
+                                    barcode AS id_roll,
+                                    created_at,
+                                    MAX(qty_roll) AS max_qty,
+                                    SUM(COALESCE(qty_pakai, 0) + COALESCE(qty_reject, 0)) AS total_pakai_qty
+                                FROM form_cut_reject_barcode
+                                WHERE barcode = ?
+                                GROUP BY barcode, created_at
                             ) form
                             GROUP BY id_roll
                         ),
@@ -632,6 +657,8 @@ class CuttingService
                             SELECT id_roll, sisa_kain, ts FROM latest_piping WHERE rn = 1
                             UNION ALL
                             SELECT id_roll, sisa_kain, ts FROM latest_gr_panel WHERE rn = 1
+                            UNION ALL
+                            SELECT id_roll, sisa_kain, ts FROM latest_reject_barcode WHERE rn = 1
                         ),
                         latest_sisa_overall AS (
                             SELECT id_roll, ts, sisa_kain
@@ -1047,6 +1074,13 @@ class CuttingService
                             ->where('barcode', $idRoll)
                             ->groupBy('barcode');
                     });
+
+                    $q->unionAll(function ($q4) use ($idRoll) {
+                        $q4->selectRaw('barcode as id_roll, SUM(COALESCE(qty_pakai, 0) + COALESCE(qty_reject, 0)) AS total_pakai')
+                            ->from('form_cut_reject_barcode')
+                            ->where('barcode', $idRoll)
+                            ->groupBy('barcode');
+                    });
                 }, 'form')
                 ->selectRaw('id_roll, SUM(total_pakai) AS total_pakai')
                 ->groupBy('id_roll')
@@ -1086,11 +1120,21 @@ class CuttingService
                     ->orderByDesc('created_at')
                     ->limit(1);
 
+                $rejectBarcodeLatest = FormCutRejectBarcode::selectRaw("
+                        barcode as id_roll,
+                        ROUND(sisa_kain, 2) AS sisa_kain,
+                        created_at AS ts
+                    ")
+                    ->where('barcode', $idRoll)
+                    ->orderByDesc('created_at')
+                    ->limit(1);
+
                 $latestUnion = DB::query()
                     ->select('id_roll','sisa_kain','ts')
                     ->fromSub($inputLatest, 'input')
                     ->unionAll($pipingLatest)
-                    ->unionAll($alokasiGantiRejectPanelLatest);
+                    ->unionAll($alokasiGantiRejectPanelLatest)
+                    ->unionAll($rejectBarcodeLatest);
 
                 $newestSisa = DB::query()
                     ->fromSub($latestUnion, 'latest')
@@ -1226,6 +1270,18 @@ class CuttingService
                     FROM form_cut_alokasi_gr_panel_barcode
                     WHERE barcode IS NOT NULL ".$additionalQuerySubGr."
                 ),
+                latest_reject_barcode AS (
+                    SELECT
+                        barcode AS id_roll,
+                        sisa_kain,
+                        COALESCE(created_at, updated_at) AS ts,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY barcode
+                            ORDER BY COALESCE(created_at, updated_at) DESC
+                        ) AS rn
+                    FROM form_cut_reject_barcode
+                    WHERE barcode IS NOT NULL ".$additionalQuerySubGr."
+                ),
                 agg AS (
                         SELECT id_roll, MAX(DATE(created_at)) created_at,  MAX(max_qty) max_qty, SUM(total_pakai_qty) total_pakai_qty FROM (
                             SELECT
@@ -1258,6 +1314,17 @@ class CuttingService
                             FROM form_cut_alokasi_gr_panel_barcode
                             WHERE barcode IS NOT NULL ".$additionalQuerySubGr."
                             GROUP BY barcode
+
+                            UNION ALL
+
+                            SELECT
+                                    barcode AS id_roll,
+                                    created_at,
+                                    MAX(qty_roll) AS max_qty,
+                                    SUM(COALESCE(qty_pakai, 0) + COALESCE(qty_reject, 0)) AS total_pakai_qty
+                            FROM form_cut_reject_barcode
+                            WHERE barcode IS NOT NULL ".$additionalQuerySubGr."
+                            GROUP BY barcode
                         ) form
                         group by id_roll
                 ),
@@ -1267,6 +1334,8 @@ class CuttingService
                     SELECT id_roll, sisa_kain, ts FROM latest_piping WHERE rn = 1
                     UNION ALL
                     SELECT id_roll, sisa_kain, ts FROM latest_gr_panel WHERE rn = 1
+                    UNION ALL
+                    SELECT id_roll, sisa_kain, ts FROM latest_reject_barcode WHERE rn = 1
                 ),
                 latest_sisa_overall AS (
                     SELECT id_roll, ts, sisa_kain
@@ -1414,6 +1483,15 @@ class CuttingService
                                     COALESCE(created_at, updated_at) AS ts
                                 FROM form_cut_alokasi_gr_panel_barcode
                                 WHERE barcode IS NOT NULL
+
+                                UNION ALL
+
+                                SELECT
+                                    barcode AS id_roll,
+                                    sisa_kain,
+                                    COALESCE(created_at, updated_at) AS ts
+                                FROM form_cut_reject_barcode
+                                WHERE barcode IS NOT NULL
                             ) cand
                             JOIN (
                                 SELECT id_roll, MAX(ts) AS ts
@@ -1432,6 +1510,12 @@ class CuttingService
 
                                     SELECT barcode AS id_roll, COALESCE(created_at, updated_at) AS ts
                                     FROM form_cut_alokasi_gr_panel_barcode
+                                    WHERE barcode IS NOT NULL
+
+                                    UNION ALL
+
+                                    SELECT barcode AS id_roll, COALESCE(created_at, updated_at) AS ts
+                                    FROM form_cut_reject_barcode
                                     WHERE barcode IS NOT NULL
                                 ) all_ts
                                 GROUP BY id_roll
@@ -1485,6 +1569,15 @@ class CuttingService
                                     COALESCE(created_at, updated_at) AS ts
                                 FROM form_cut_alokasi_gr_panel_barcode
                                 WHERE barcode IS NOT NULL
+
+                                UNION ALL
+
+                                SELECT
+                                    barcode AS id_roll,
+                                    sisa_kain,
+                                    COALESCE(created_at, updated_at) AS ts
+                                FROM form_cut_reject_barcode
+                                WHERE barcode IS NOT NULL
                             ) cand
                             JOIN (
                                 SELECT id_roll, MAX(ts) AS ts
@@ -1503,6 +1596,12 @@ class CuttingService
 
                                     SELECT barcode AS id_roll, COALESCE(created_at, updated_at) AS ts
                                     FROM form_cut_alokasi_gr_panel_barcode
+                                    WHERE barcode IS NOT NULL
+
+                                    UNION ALL
+
+                                    SELECT barcode AS id_roll, COALESCE(created_at, updated_at) AS ts
+                                    FROM form_cut_reject_barcode
                                     WHERE barcode IS NOT NULL
                                 ) all_ts
                                 GROUP BY id_roll
@@ -1610,10 +1709,21 @@ class CuttingService
             ")
             ->where('barcode', $idRoll);
 
+        $formCutRejectBarcode = FormCutRejectBarcode::selectRaw("
+                id,
+                barcode AS id_roll,
+                ROUND(qty_roll, 2) AS qty,
+                ROUND(sisa_kain, 2) AS sisa_kain,
+                created_at,
+                'form_cut_reject_barcode' AS type
+            ")
+            ->where('barcode', $idRoll);
+
         // Gabungkan query dengan union (atau unionAll) dan tambahkan orderBy di akhir
         $pemakaian = $formCutDetail
             ->union($piping)
             ->union($formCutAlokasiGantiRejectPanel)
+            ->union($formCutRejectBarcode)
             ->orderBy('created_at') // Menggunakan alias 'ts' (atau 'created_at' jika subquery disamakan nama aliasnya)
             ->get();
 
@@ -1778,9 +1888,30 @@ class CuttingService
                         $currentDetail->sisa_kain = $currentDetail->qty_roll - $currentDetail->qty_pakai;
 
                         $currentQty = $currentDetail->sisa_kain;
-                        $currentIdRoll = $currentDetail->id_roll;
+                        $currentIdRoll = $currentDetail->barcode;
                         Log::channel("fixChainedQty")->info("Detail Value = reject : {$currentDetail->qty_pakai}, sisakain : {$currentDetail->sisa_kain}, currentIdRoll : $currentIdRoll, currentQty : $currentQty");
-                        $currentDetail->save();
+
+                        // Don't save when closed
+                        $checkClosing = checkClosingDate($currentDetail->created_at);
+                        if (!$checkClosing) {
+                            $currentDetail->save();
+                        }
+                    }
+                }
+
+                if ($detail->type == "form_cut_reject_barcode") {
+                    // Ganti find()
+                    $currentDetail = FormCutRejectBarcode::find($detail->id);
+                    if ($currentDetail) {
+                        // Pemakaian form reject = qty pakai + qty reject.
+                        // Sisa kain tetap sesuai input (seperti form_cut_input_detail),
+                        // short roll = qty_pakai + qty_reject + sisa_kain - qty_roll ikut menyesuaikan.
+                        $currentDetail->qty_roll = round($currentQty + $qtyPenerimaan - $qtyRetur, 2);
+                        $currentDetail->qty_total = round(($currentDetail->qty_pakai ?? 0) + ($currentDetail->qty_reject ?? 0), 2);
+
+                        $currentQty = $currentDetail->sisa_kain;
+                        $currentIdRoll = $currentDetail->barcode;
+                        Log::channel("fixChainedQty")->info("Detail Value = form reject pakai : {$currentDetail->qty_pakai}, reject : {$currentDetail->qty_reject}, sisakain : {$currentDetail->sisa_kain}, currentIdRoll : $currentIdRoll, currentQty : $currentQty");
 
                         // Don't save when closed
                         $checkClosing = checkClosingDate($currentDetail->created_at);
@@ -2303,10 +2434,22 @@ class CuttingService
             ->where('barcode', $idRoll)
             ->where('created_at', '<', $createdAt);
 
+        $formCutRejectBarcode = FormCutRejectBarcode::selectRaw("
+                id,
+                barcode AS id_roll,
+                ROUND(qty_roll, 2) AS qty,
+                ROUND(sisa_kain, 2) AS sisa_kain,
+                created_at,
+                'form_cut_reject_barcode' AS type
+            ")
+            ->where('barcode', $idRoll)
+            ->where('created_at', '<', $createdAt);
+
         // Gabungkan query dengan union (atau unionAll) dan tambahkan orderBy di akhir
         $similarFormCutDetailBef = $formCutDetailUsage
             ->union($piping)
             ->union($formCutAlokasiGantiRejectPanel)
+            ->union($formCutRejectBarcode)
             ->orderBy('created_at')
             ->first();
 
