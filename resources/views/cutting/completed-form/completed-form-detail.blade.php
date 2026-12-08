@@ -1758,6 +1758,84 @@
             return document.getElementById("current_non_system").checked;
         }
 
+        // Switch non system hanya boleh aktif bila ID roll tidak terdaftar di scanned_item
+        function setNonSystemAvailable(available) {
+            let nonSystemElement = document.getElementById("current_non_system");
+
+            if (canNonSystem && available) {
+                nonSystemElement.removeAttribute("disabled");
+                return;
+            }
+
+            nonSystemElement.setAttribute("disabled", true);
+            if (nonSystemElement.checked) {
+                nonSystemElement.checked = false;
+                toggleNonSystem();
+            }
+        }
+
+        function requestScannedItemExists(idRoll) {
+            return $.ajax({
+                url: '{{ route('check-scanned-item-exists') }}/' + encodeURIComponent(idRoll),
+                type: 'get',
+                dataType: 'json',
+            });
+        }
+
+        // Cek ID roll yang sedang di input, lalu atur ketersediaan switch non system
+        function checkNonSystemAvailability(idRoll) {
+            if (!canNonSystem || !idRoll || idRoll == '-') {
+                return;
+            }
+
+            requestScannedItemExists(idRoll).done(function (res) {
+                // ID roll sudah diubah lagi selama request berjalan
+                if (document.getElementById("current_id_roll").value != idRoll) {
+                    return;
+                }
+
+                if (res.exists && isNonSystem()) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'ID Roll terdaftar di sistem',
+                        html: 'ID Roll <b>' + idRoll + '</b> sudah terdaftar di sistem (scanned item).<br><br>Opsi <b>Non System</b> dimatikan, klik <b>Get</b> untuk mengambil data roll.',
+                        confirmButtonText: 'Mengerti',
+                    });
+                }
+
+                setNonSystemAvailable(!res.exists);
+            });
+        }
+
+        // Dipanggil saat Get gagal: bila ID roll tidak ada di scanned_item, tawarkan opsi non system
+        function offerNonSystem(idRoll) {
+            if (!canNonSystem || !idRoll || idRoll == '-') {
+                return;
+            }
+
+            requestScannedItemExists(idRoll).done(function (res) {
+                if (res.exists) {
+                    return;
+                }
+
+                document.getElementById("current_id_roll").value = idRoll;
+                setNonSystemAvailable(true);
+
+                iziToast.info({
+                    title: 'Info',
+                    message: 'ID Roll ' + idRoll + ' tidak terdaftar di sistem. Aktifkan "Roll Non System" untuk memakai ID ini.',
+                    position: 'topCenter',
+                });
+            });
+        }
+
+        // ID roll diubah: switch non system dikunci lagi sampai ID dicek ulang
+        document.getElementById("current_id_roll").addEventListener("input", () => {
+            if (!isNonSystem()) {
+                setNonSystemAvailable(false);
+            }
+        });
+
         function toggleNonSystem(byUser = false) {
             let nonSystem = isNonSystem();
             let idRollElement = document.getElementById("current_id_roll");
@@ -1834,12 +1912,13 @@
         }
 
         function fetchScan() {
-            // roll non system tidak di-fetch
+            let idRollElement = document.getElementById('current_id_roll');
+
+            // roll non system tidak di-fetch, hanya dipastikan ID-nya tidak ada di scanned_item
             if (isNonSystem()) {
+                checkNonSystemAvailability(idRollElement.value);
                 return;
             }
-
-            let idRollElement = document.getElementById('current_id_roll');
             let idRollOriElement = document.getElementById('current_id_roll_ori');
 
             if (idRollElement.value.length > 0 && idRollElement.value != '-') {
@@ -1891,6 +1970,9 @@
                             document.getElementById("current_id_roll").value = document.getElementById("current_id_roll_ori").value;
                         } else if (res && res.qty > 0) {
                             setSpreadingForm(res, true, null, true);
+
+                            // roll ada di sistem: tidak bisa non system
+                            setNonSystemAvailable(false);
                         } else {
                             let message = res && res.message ? res.message : 'Roll tidak tersedia atau sudah habis.';
                             Swal.fire({
@@ -1903,6 +1985,8 @@
                             });
 
                             document.getElementById("current_id_roll").value = document.getElementById("current_id_roll_ori").value;
+
+                            offerNonSystem(id);
                         }
 
                     }, error: function(jqXHR) {
@@ -1918,6 +2002,8 @@
                         document.getElementById("current_id_roll").value = document.getElementById("current_id_roll_ori").value;
 
                         document.getElementById("loading").classList.add("d-none");
+
+                        offerNonSystem(id);
                     }
                 });
             }
@@ -3160,6 +3246,13 @@
 
                 // roll non system
                 document.getElementById("current_non_system").checked = data.is_non_system == 1;
+                // roll input via pilih barang (metode item/manual) atau sudah non system: boleh non system
+                if (data.is_non_system == 1 || (data.metode && data.metode != 'scan')) {
+                    setNonSystemAvailable(true);
+                } else {
+                    setNonSystemAvailable(false);
+                    checkNonSystemAvailability(data.id_roll);
+                }
             }
             data.id_roll ? document.getElementById("current_id_roll").value = data.id_roll : '';
             data.group_roll ? document.getElementById("current_group").value = data.group_roll : '';
@@ -4236,10 +4329,7 @@
 
         // -Open Item input on Spreading Form-
         function openItemSpreading(latestStatus = null) {
-            // alert(latestStatus);
-            if (canNonSystem) {
-                document.getElementById("current_non_system").removeAttribute("disabled");
-            }
+            // switch non system tidak dibuka di sini: hanya aktif bila ID roll tidak ada di scanned_item
             if (latestStatus != 'extension complete') {
                 document.getElementById("current_id_roll").removeAttribute("readonly");
             } else {
