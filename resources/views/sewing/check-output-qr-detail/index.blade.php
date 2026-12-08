@@ -441,10 +441,10 @@
     let listTable = $("#list-table").DataTable({
         ordering: false,
         processing: true,
-        serverSide: false,
+        serverSide: true,
         searching: true,
         ajax: function (dtParams, callback, settings) {
-            
+
             if (!hasSearched) {
                 callback({ data: [] });
                 return;

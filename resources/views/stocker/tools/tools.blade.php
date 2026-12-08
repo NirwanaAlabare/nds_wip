@@ -599,7 +599,7 @@
 
     {{-- Import Stocker Manual --}}
     <div class="modal fade" id="importExcel" tabindex="-1" role="dialog">
-        <div class="modal-dialog modal-dialog-scrollable modal-lg" role="document">
+        <div class="modal-dialog modal-dialog-unscrollable modal-lg" role="document">
             <form id="formImportExcel" enctype="multipart/form-data" style="display: contents;">
                 <div class="modal-content">
                     <div class="modal-header bg-sb text-light">
