@@ -981,14 +981,9 @@ select id_ppic_master_so, '0' qty_po , '0' qty_trf, sum(qty) qty_packing_in, '0'
 where po = '$po'
 group by id_ppic_master_so, po
 union
-select p.id id_ppic_master_so, '0' qty_po , '0' qty_trf, '0' qty_packing_in, qty_packing_out, '0' qty_packing_list from
-(
-select count(barcode) qty_packing_out,po, barcode, dest from packing_packing_out_scan
-where po = '$po'
-group by barcode, po, dest
-) a
-inner join ppic_master_so p on a.barcode = p.barcode and a.po = p.po and a.dest = p.dest
-group by p.id
+select id_ppic id_ppic_master_so, '0' qty_po , '0' qty_trf, '0' qty_packing_in, count(*) qty_packing_out, '0' qty_packing_list from packing_packing_out_scan
+where id_ppic in (select id from ppic_master_so where po = '$po')
+group by id_ppic
 union
 select id_ppic_master_so, '0' qty_po , '0' qty_trf, '0' qty_packing_in, '0' qty_packing_out, sum(qty) qty_packing_list from packing_master_packing_list
 where po = '$po'
@@ -1114,7 +1109,7 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
                 or exists(select 1 from packing_packing_in where id_ppic_master_so = p.id)
                 or exists(select 1 from packing_central_switching where tujuan_ppic_master_so_id = p.id or asal_ppic_master_so_id = p.id)
                 or exists(select 1 from packing_master_packing_list where id_ppic_master_so = p.id)
-                or exists(select 1 from packing_packing_out_scan o where o.barcode = p.barcode and o.po = p.po and o.dest = p.dest)
+                or exists(select 1 from packing_packing_out_scan o where o.id_ppic = p.id)
             ) terpakai
             from ppic_master_so p where p.id = ?", [$id]);
 
@@ -1129,7 +1124,7 @@ order by tgl_shipment desc, buyer asc, ws asc, dest asc, color asc, msn.urutan a
         $row = DB::selectOne("
             select exists(
                 select 1 from packing_packing_out_scan o
-                where o.barcode = p.barcode and o.po = p.po and o.dest = p.dest
+                where o.id_ppic = p.id
             ) sudah
             from ppic_master_so p where p.id = ?", [$id]);
 
