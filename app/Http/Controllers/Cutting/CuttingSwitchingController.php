@@ -1010,7 +1010,7 @@ class CuttingSwitchingController extends Controller
                 return response()->json(['status' => 404, 'message' => 'Form asal atau tujuan tidak ditemukan.'], 404);
             }
 
-            $checkStockerFrom = Stocker::where("form_cut_id", $log->form_cut_input_id_asal)->first();
+            $checkStockerFrom = Stocker::where("form_cut_id", $log->form_cut_input_id_asal)->where("size", $log->size_asal)->first();
             if ($checkStockerFrom) {
                 DB::rollBack();
                 return array(
@@ -1025,7 +1025,7 @@ class CuttingSwitchingController extends Controller
                     "message" => "Periode sudah ditutup."
                 );
             }
-            $checkStockerTo = Stocker::where("form_cut_id", $log->form_cut_input_id_tujuan)->first();
+            $checkStockerTo = Stocker::where("form_cut_id", $log->form_cut_input_id_tujuan)->where("size", $log->size_tujuan)->first();
             if ($checkStockerTo) {
                 DB::rollBack();
                 return array(
