@@ -608,6 +608,7 @@ class SecondaryInController extends Controller
                                 left join master_part mp on pd.master_part_id = mp.id
                                 left join marker_input mi on a.id_marker = mi.kode
                                 left join dc_in_input dc on s.id_qr_stocker = dc.id_qr_stocker
+                                left join secondary_inhouse_input si on s.id_qr_stocker = si.id_qr_stocker
                                 left join signalbit_erp.act_costing act on msb.id_act_cost = act.id
                             where s.id_qr_stocker = '" . $request->txtqrstocker . "' and (act.close_order is null or act.close_order != 'Y')
                         ");

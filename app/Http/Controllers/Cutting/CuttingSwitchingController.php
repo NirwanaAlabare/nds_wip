@@ -711,13 +711,13 @@ class CuttingSwitchingController extends Controller
             "qty" => "required|numeric|gt:0"
         ]);
 
-        $checkStocker = Stocker::where("form_cut_id", $validatedRequest['form_cut_id'])->first();
-        if ($checkStocker) {
-            return array(
-                "status" => 400,
-                "message" => "Form sudah memiliki Stocker."
-            );
-        }
+        // $checkStocker = Stocker::where("form_cut_id", $validatedRequest['form_cut_id'])->first();
+        // if ($checkStocker) {
+        //     return array(
+        //         "status" => 400,
+        //         "message" => "Form sudah memiliki Stocker."
+        //     );
+        // }
 
         // Check Form Cut Input Detail Output
         DB::beginTransaction();
@@ -729,10 +729,10 @@ class CuttingSwitchingController extends Controller
                 return response()->json(["status" => 404, "message" => "Data asal tidak ditemukan"], 404);
             }
 
-            if (Stocker::where("form_cut_id", $fromOutput->form_cut_input_id)->exists()) {
-                DB::rollBack();
-                return response()->json(["status" => 400, "message" => "Form asal sudah memiliki Stocker."], 400);
-            }
+            // if (Stocker::where("form_cut_id", $fromOutput->form_cut_input_id)->exists()) {
+            //     DB::rollBack();
+            //     return response()->json(["status" => 400, "message" => "Form asal sudah memiliki Stocker."], 400);
+            // }
 
             // Ambil informasi form dan marker detail asal (untuk keperluan pesan sukses)
             $fromForm = FormCutInput::find($fromOutput->form_cut_input_id);
@@ -745,6 +745,14 @@ class CuttingSwitchingController extends Controller
             if ($fromForm->status != 'SELESAI PENGERJAAN' || $fromForm->waktu_selesai == null) {
                 DB::rollBack();
                 return response()->json(["status" => 400, "message" => "Form belum selesai"], 400);
+            }
+
+            $checkStockerFrom = Stocker::where("form_cut_id", $fromForm->id)->where("so_det_id", $fromMarkerDetail->so_det_id)->first();
+            if ($checkStockerFrom) {
+                return array(
+                    "status" => 400,
+                    "message" => "Form asal sudah memiliki Stocker."
+                );
             }
 
             if (checkClosingDate($fromForm->waktu_selesai)) {
@@ -767,6 +775,14 @@ class CuttingSwitchingController extends Controller
             if ($toForm->status != 'SELESAI PENGERJAAN' || $toForm->waktu_selesai == null) {
                 DB::rollBack();
                 return response()->json(["status" => 400, "message" => "Form belum selesai"], 400);
+            }
+
+            $checkStockerTo = Stocker::where("form_cut_id", $toForm->id)->where("so_det_id", $toMarkerDetail->so_det_id)->first();
+            if ($checkStockerTo) {
+                return array(
+                    "status" => 400,
+                    "message" => "Form tujuan sudah memiliki Stocker."
+                );
             }
 
             if (checkClosingDate($toForm->waktu_selesai)) {
@@ -994,7 +1010,7 @@ class CuttingSwitchingController extends Controller
                 return response()->json(['status' => 404, 'message' => 'Form asal atau tujuan tidak ditemukan.'], 404);
             }
 
-            $checkStockerFrom = Stocker::where("form_cut_id", $log->form_cut_input_id_asal)->first();
+            $checkStockerFrom = Stocker::where("form_cut_id", $log->form_cut_input_id_asal)->where("size", $log->size_asal)->first();
             if ($checkStockerFrom) {
                 DB::rollBack();
                 return array(
@@ -1009,7 +1025,7 @@ class CuttingSwitchingController extends Controller
                     "message" => "Periode sudah ditutup."
                 );
             }
-            $checkStockerTo = Stocker::where("form_cut_id", $log->form_cut_input_id_tujuan)->first();
+            $checkStockerTo = Stocker::where("form_cut_id", $log->form_cut_input_id_tujuan)->where("size", $log->size_tujuan)->first();
             if ($checkStockerTo) {
                 DB::rollBack();
                 return array(
