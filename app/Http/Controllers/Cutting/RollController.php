@@ -1647,7 +1647,7 @@ class RollController extends Controller
             UNION
 
             SELECT
-                form_cut_reject_barcode.id id_form,
+                form_cut_reject.id id_form,
                 COALESCE(form_cut_reject.no_form, 'REJECT') no_form_cut_input,
                 '-',
                 barcode as id_roll,

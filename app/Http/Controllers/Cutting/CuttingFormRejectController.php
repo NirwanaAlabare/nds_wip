@@ -605,24 +605,28 @@ class CuttingFormRejectController extends Controller
 
     public function save_fabric_form_reject(Request $request, CuttingService $cuttingService)
     {
+        $validated = $request->validate([
+            'id' => 'required',
+            'barcode' => 'required',
+            'qty_pakai' => 'required|numeric|min:0',
+            'qty_reject' => 'required|numeric|min:0',
+            'qty_sisa' => 'required|numeric|min:0',
+        ], [
+            'barcode.required' => 'Barcode roll belum diisi.',
+            'required' => 'Harap isi :attribute.',
+            'numeric' => ':attribute harus berupa angka.',
+            'min' => ':attribute tidak boleh negatif.',
+        ]);
+
         $user = Auth::user()->name;
         $timestamp = Carbon::now();
+        $today = date('Y-m-d');
 
-        $barcode = $request->barcode;
-        $id = $request->id;
-        $qty_roll = $request->qty_roll;
-        $qty_sisa = $request->qty_sisa;
-        $qty_pakai = $request->qty_pakai;
-        $qty_reject = $request->qty_reject;
-        $tot_pakai = $request->tot_pakai;
-        $today     = date('Y-m-d');
-
-        if (!$barcode) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Barcode roll belum diisi.'
-            ], 400);
-        }
+        $id = $validated['id'];
+        $barcode = trim($validated['barcode']);
+        $qty_pakai = round(floatval($validated['qty_pakai']), 2);
+        $qty_reject = round(floatval($validated['qty_reject']), 2);
+        $qty_sisa = round(floatval($validated['qty_sisa']), 2);
 
         // Check Closing
         $formCutReject = DB::table("form_cut_reject")->where("id", $id)->first();
@@ -632,38 +636,77 @@ class CuttingFormRejectController extends Controller
                 'message' => 'Form reject tidak ditemukan.'
             ], 400);
         }
-        if (checkClosingDate($formCutReject->tanggal)) {
+        // Closing: tanggal form reject maupun tanggal input barcode (hari ini)
+        if (checkClosingDate($formCutReject->tanggal) || checkClosingDate($today)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Data tidak dapat disimpan karena periode sudah ditutup.'
             ], 400);
         }
 
-        // Update scanned item (roll detail & qty)
-        ScannedItem::updateOrCreate(
-            ["id_roll" => $barcode],
-            [
-                "qty" => $qty_sisa,
-            ]
-        );
+        // Roll harus terdaftar di sistem & masih ada qty (qty roll diambil dari server, bukan dari input)
+        $scannedItem = ScannedItem::where("id_roll", $barcode)->first();
+        if (!$scannedItem) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Roll '.$barcode.' tidak terdaftar di sistem. Scan ulang barcode.'
+            ], 400);
+        }
 
+        $qty_roll = round(floatval($scannedItem->qty), 2);
+        if ($qty_roll <= 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Qty roll '.$barcode.' sudah habis.'
+            ], 400);
+        }
 
-        $id = DB::table('form_cut_reject_barcode')->insertGetId([
-            'form_id'               => $id,
-            'tgl_trans'             => $today,
-            'barcode'               => $barcode,
-            'qty_roll'              => $qty_roll,
-            'qty_pakai'             => $qty_pakai,
-            'qty_reject'            => $qty_reject,
-            'sisa_kain'             => $qty_sisa,
-            'qty_total'             => $tot_pakai,
-            'created_by'            => $user,
-            'created_at'            => $timestamp,
-            'updated_at'            => $timestamp,
-        ]);
+        if ($qty_sisa > $qty_roll) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Sisa kain ('.$qty_sisa.') tidak bisa lebih besar dari qty roll ('.$qty_roll.').'
+            ], 400);
+        }
 
-        // Rantai qty roll (lintas form / piping / GR panel / form reject) + scanned_item
-        $cuttingService->fixChainedQty($barcode, null);
+        if ($qty_pakai + $qty_reject <= 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Qty pakai / qty reject belum diisi.'
+            ], 400);
+        }
+
+        DB::beginTransaction();
+        try {
+            DB::table('form_cut_reject_barcode')->insertGetId([
+                'form_id'               => $id,
+                'tgl_trans'             => $today,
+                'barcode'               => $barcode,
+                'qty_roll'              => $qty_roll,
+                'qty_pakai'             => $qty_pakai,
+                'qty_reject'            => $qty_reject,
+                'sisa_kain'             => $qty_sisa,
+                'qty_total'             => round($qty_pakai + $qty_reject, 2),
+                'created_by'            => $user,
+                'created_at'            => $timestamp,
+                'updated_at'            => $timestamp,
+            ]);
+
+            // Update scanned item qty
+            $scannedItem->qty = $qty_sisa;
+            $scannedItem->save();
+
+            // Rantai qty roll (lintas form / piping / GR panel / form reject) + scanned_item
+            $cuttingService->fixChainedQty($barcode, null);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal menyimpan data. '.$e->getMessage()
+            ], 400);
+        }
 
         // Return detailed response
         return response()->json([
@@ -714,8 +757,11 @@ class CuttingFormRejectController extends Controller
             ], 400)];
         }
 
+        // Closing: tanggal form reject maupun tanggal input barcode-nya
+        // (fixChainedQty juga memakai created_at baris barcode untuk cek closing)
         $formCutReject = DB::table('form_cut_reject')->where('id', $row->form_id)->first();
-        if ($formCutReject && checkClosingDate($formCutReject->tanggal)) {
+        $rowDate = ($row->created_at && $row->created_at != '0') ? $row->created_at : $row->tgl_trans;
+        if (($formCutReject && checkClosingDate($formCutReject->tanggal)) || checkClosingDate($rowDate)) {
             return [null, response()->json([
                 'status' => 'error',
                 'message' => 'Data tidak dapat diubah karena periode sudah ditutup.'
@@ -737,6 +783,8 @@ class CuttingFormRejectController extends Controller
             'qty_sisa' => 'required|numeric|min:0',
         ], [
             'required' => 'Harap isi :attribute.',
+            'numeric' => ':attribute harus berupa angka.',
+            'min' => ':attribute tidak boleh negatif.',
         ]);
 
         [$row, $error] = $this->getEditableRejectBarcode($validated['barcode_id']);
@@ -747,6 +795,13 @@ class CuttingFormRejectController extends Controller
         $qtyPakai = round(floatval($validated['qty_pakai']), 2);
         $qtyReject = round(floatval($validated['qty_reject']), 2);
         $qtySisa = round(floatval($validated['qty_sisa']), 2);
+
+        if ($qtyPakai + $qtyReject <= 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Qty pakai / qty reject belum diisi.'
+            ], 400);
+        }
 
         if ($qtySisa > round(floatval($row->qty_roll), 2)) {
             return response()->json([
@@ -767,6 +822,17 @@ class CuttingFormRejectController extends Controller
 
             // Rantai qty roll (pemakaian setelahnya) + scanned_item
             $cuttingService->fixChainedQty($row->barcode, null);
+
+            // qty roll bisa berubah setelah rantai dihitung ulang: sisa kain tetap tidak boleh melebihi qty roll
+            $after = DB::table('form_cut_reject_barcode')->where('id', $row->id)->first();
+            if ($after && round(floatval($after->sisa_kain), 2) > round(floatval($after->qty_roll), 2)) {
+                DB::rollBack();
+
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Sisa kain ('.$after->sisa_kain.') tidak bisa lebih besar dari qty roll ('.$after->qty_roll.'). Coba Fetch Ulang dulu untuk melihat qty roll terbaru.'
+                ], 400);
+            }
 
             DB::commit();
         } catch (\Throwable $e) {

@@ -65,9 +65,9 @@
                         <div class="input-group">
                             <input type="text" class="form-control border-input" name="txtbarcode_scan"
                                 id="txtbarcode_scan" autocomplete="off" enterkeyhint="go" autofocus>
-                            <span class="input-group-text bg-light text-muted py-0 px-2">
+                            {{-- <span class="input-group-text bg-light text-muted py-0 px-2">
                                 <small>Scan</small>
-                            </span>
+                            </span> --}}
                             <span id="btnScanFabric" onclick="check_barcode()"
                                 class="input-group-text bg-light text-muted py-0 px-2" role="button"
                                 style="cursor: pointer;">
@@ -267,7 +267,7 @@
         </div>
         <div class="card-body pb-0">
             <div class="row mb-3 g-2">
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-12">
                     <button type="button" class="btn btn-warning btn-sm w-100" onclick="openScannerModalFabric()">
                         <i class="fas fa-barcode"></i> Scan Barcode
                     </button>
@@ -918,6 +918,20 @@
                     icon: 'warning',
                     title: 'Barcode kosong',
                     text: 'Silahkan scan barcode terlebih dahulu.',
+                });
+                return;
+            }
+
+            // qty kosong / negatif tidak boleh dianggap 0 diam-diam
+            const emptyQty = [['txtqty_pakai', 'Qty Pakai'], ['txtqty_reject', 'Qty Reject'], ['txtqty_sisa', 'Sisa Kain']].find(([elId]) => {
+                const val = document.getElementById(elId).value;
+                return val === '' || isNaN(Number(val)) || Number(val) < 0;
+            });
+            if (emptyQty) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Qty belum lengkap',
+                    text: emptyQty[1] + ' wajib diisi dengan angka >= 0 (isi 0 jika tidak ada).',
                 });
                 return;
             }
