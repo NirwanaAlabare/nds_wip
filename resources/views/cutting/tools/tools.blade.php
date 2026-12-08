@@ -123,6 +123,15 @@
                     </a>
                 </div>
                 <div class="col-md-4">
+                    <a type="button" class="home-item" data-keywords="sync sinkron roll qty chain rantai fix chained barcode" data-bs-toggle="modal" data-bs-target="#syncRollQty">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-rotate"></i> Sync Roll Qty</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+                <div class="col-md-4">
                     <a type="button" class="home-item" data-keywords="hapus delete roll double duplikat redundant" data-bs-toggle="modal" data-bs-target="#deleteRedundantRoll">
                         <div class="card">
                             <div class="card-body">
@@ -252,6 +261,60 @@
                             </div>
                         </div>
                     </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Sync Roll Qty --}}
+    <div class="modal fade" id="syncRollQty" tabindex="-1" aria-labelledby="syncRollQtyLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable modal-xl">
+            <div class="modal-content">
+                <div class="modal-header bg-sb">
+                    <h1 class="modal-title fs-5" id="syncRollQtyLabel">Sync Roll Qty</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3 align-items-end mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Barcode / ID Roll</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="sync_roll_id" placeholder="Scan / ketik barcode roll" onkeyup="if (event.keyCode === 13) previewSyncRoll()">
+                                <button type="button" class="btn btn-sb-secondary" onclick="previewSyncRoll()"><i class="fa fa-search"></i> Preview</button>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Qty Roll Saat Ini</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control fw-bold" id="sync_roll_qty" readonly>
+                                <span class="input-group-text" id="sync_roll_unit">-</span>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="button" class="btn btn-sb btn-block w-100" id="sync_roll_button" onclick="syncRollQty()" disabled><i class="fa-solid fa-rotate"></i> Sync Roll Qty</button>
+                        </div>
+                        <div class="col-12">
+                            <small class="text-muted">Qty roll dihitung ulang dari urutan pemakaiannya (penerimaan, form cutting, piping, GR, form reject) lalu scanned item disesuaikan. Preview dulu, lalu Sync; tabel akan menampilkan hasil setelah sync.</small>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm w-100" id="sync_roll_table">
+                            <thead>
+                                <tr>
+                                    <th>No. Form</th>
+                                    <th>No. Cut</th>
+                                    <th>Tipe</th>
+                                    <th>Qty</th>
+                                    <th>Unit</th>
+                                    <th>Total Pemakaian</th>
+                                    <th>Short Roll</th>
+                                    <th>Sisa Kain</th>
+                                    <th>Status</th>
+                                    <th>Waktu</th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1804,6 +1867,159 @@
             $('#form_group_modify_group').val("").trigger("change");
             $('#form_group_new_modify_group').val("").trigger("change");
         }
+
+        // -Sync Roll Qty-
+        let syncRollTable = null;
+        let syncRollPreviewId = '';
+
+        function initSyncRollTable() {
+            if (syncRollTable) return syncRollTable;
+
+            syncRollTable = $("#sync_roll_table").DataTable({
+                processing: true,
+                serverSide: false,
+                ordering: false,
+                searching: false,
+                paging: false,
+                info: false,
+                deferLoading: 0,
+                ajax: {
+                    url: '{{ route('sisa_kain_form') }}',
+                    method: "GET",
+                    data: function(d) {
+                        d.id = syncRollPreviewId;
+                    },
+                },
+                columns: [
+                    { data: "no_form_cut_input" },
+                    { data: "no_cut" },
+                    { data: "tipe" },
+                    { data: "qty" },
+                    { data: "unit" },
+                    { data: "total_pemakaian_roll" },
+                    { data: "short_roll" },
+                    { data: "sisa_kain" },
+                    { data: "status" },
+                    { data: "updated_at" },
+                ],
+                columnDefs: [
+                    {
+                        targets: [9],
+                        render: (data) => isNotNull(data) ? formatDateTime(data) : '-',
+                    },
+                    {
+                        targets: '_all',
+                        className: 'text-nowrap'
+                    }
+                ],
+                createdRow: function (row, data) {
+                    // penerimaan cutting hijau, retur cutting merah
+                    if (data.tipe == "PENERIMAAN CUTTING") {
+                        $(row).find('td').addClass('text-success');
+                    } else if (data.tipe == "RETUR CUTTING") {
+                        $(row).find('td').addClass('text-danger');
+                    }
+                }
+            });
+
+            return syncRollTable;
+        }
+
+        // qty roll saat ini (scanned item) + tabel pemakaian
+        function loadSyncRollPreview() {
+            initSyncRollTable().ajax.reload();
+
+            return $.ajax({
+                url: '{{ route('get-roll-qty') }}',
+                type: 'get',
+                dataType: 'json',
+                data: { id: syncRollPreviewId },
+                success: function (res) {
+                    document.getElementById('sync_roll_qty').value = res && res.qty !== undefined ? res.qty : '-';
+                    document.getElementById('sync_roll_unit').innerText = res && res.unit ? res.unit : '-';
+                },
+                error: function () {
+                    document.getElementById('sync_roll_qty').value = '-';
+                    document.getElementById('sync_roll_unit').innerText = '-';
+                }
+            });
+        }
+
+        function previewSyncRoll() {
+            let idRoll = $('#sync_roll_id').val().trim();
+
+            if (!idRoll) {
+                return Swal.fire({
+                    icon: 'warning',
+                    title: 'Barcode kosong',
+                    text: 'Harap isi barcode / ID roll.',
+                });
+            }
+
+            syncRollPreviewId = idRoll;
+            document.getElementById('sync_roll_button').disabled = false;
+
+            loadSyncRollPreview();
+        }
+
+        function syncRollQty() {
+            let idRoll = syncRollPreviewId;
+
+            if (!idRoll || idRoll != $('#sync_roll_id').val().trim()) {
+                return Swal.fire({
+                    icon: 'info',
+                    title: 'Preview dulu',
+                    text: 'Klik Preview untuk melihat pemakaian roll sebelum sync.',
+                });
+            }
+
+            document.getElementById("loading").classList.remove("d-none");
+
+            $.ajax({
+                type: "post",
+                url: "{{ route("sync-roll-qty") }}",
+                data: {
+                    id_roll: idRoll,
+                },
+                dataType: "json",
+                success: function (response) {
+                    document.getElementById("loading").classList.add("d-none");
+
+                    Swal.fire({
+                        icon: response.status == 200 ? "success" : "error",
+                        title: response.status == 200 ? "Proses Selesai" : "Proses Gagal",
+                        html: response.message,
+                        confirmButtonText: 'Oke',
+                    });
+
+                    // tampilkan hasil setelah sync
+                    loadSyncRollPreview();
+                },
+                error: function (jqXHR) {
+                    document.getElementById("loading").classList.add("d-none");
+
+                    console.error(jqXHR);
+
+                    Swal.fire({
+                        icon: "error",
+                        title: "Proses Gagal",
+                        html: (jqXHR.responseJSON && jqXHR.responseJSON.message) ? jqXHR.responseJSON.message : "Terjadi kesalahan.",
+                        confirmButtonText: 'Oke',
+                    });
+                }
+            });
+        }
+
+        // input barcode berubah -> wajib preview ulang
+        document.getElementById('sync_roll_id').addEventListener('input', () => {
+            document.getElementById('sync_roll_button').disabled = $('#sync_roll_id').val().trim() != syncRollPreviewId || !syncRollPreviewId;
+        });
+
+        // tabel di dalam modal: sesuaikan lebar kolom saat modal dibuka
+        document.getElementById('syncRollQty').addEventListener('shown.bs.modal', () => {
+            initSyncRollTable().columns.adjust();
+            document.getElementById('sync_roll_id').focus();
+        });
 
         function deleteRedundantRoll() {
             Swal.fire({

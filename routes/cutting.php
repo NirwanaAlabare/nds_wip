@@ -527,6 +527,7 @@ Route::middleware('auth')->group(function () {
             // fix roll qty
             Route::get('/get-roll-qty', 'getRollQty')->name('get-roll-qty');
             Route::post('/fix-roll-qty', 'fixRollQty')->name('fix-roll-qty');
+            Route::post('/sync-roll-qty', 'syncRollQty')->name('sync-roll-qty');
 
             // fix form ratio
             Route::get('/get-form-ratio', 'getFormRatio')->name('get-form-ratio');
