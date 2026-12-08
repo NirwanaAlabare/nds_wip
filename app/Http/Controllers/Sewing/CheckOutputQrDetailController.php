@@ -1027,7 +1027,7 @@ class CheckOutputQrDetailController extends Controller
                                 NULL as stk_bk_id_qr_stocker,
                                 -- stk_bk.id_qr_stocker as stk_bk_id_qr_stocker,
                                 loading.nama_line as line_loading,
-                                loading.tanggal_loading as tanggal_loading
+                                loading.tanggal_loading as tanggal_loading,
                                 NULL as line_loading_bk,
                                 NULL as tanggal_loading_bk
                                 -- loading_bk.nama_line as line_loading_bk,
