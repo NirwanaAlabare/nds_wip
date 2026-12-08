@@ -531,8 +531,8 @@
                             'margin: -6px -12px; ' +
                             'padding: 6px 12px; ' +
                             'border-radius: 2px;' +
-                        '">' + 
-                            data.text + 
+                        '">' +
+                            data.text +
                         '</div>'
                     );
                 }
@@ -1504,7 +1504,14 @@
 
                 // 💡 Set title
                 const title = cloneCard.querySelector(".card-title");
-                if (title) title.textContent = `${(item.id_roll ? item.id_roll : item.id_item)}`;
+                if (title) {
+                    title.classList.add("text-sb");
+                    title.classList.add("bg-light");
+                    title.classList.add("fw-bold");
+                    title.classList.add("p-1");
+                    title.classList.add("rounded-2");
+                    title.textContent = `${(item.id_roll ? item.id_roll : item.id_item)}`;
+                }
 
                 // ✅ Value map from item
                 const valueMap = {
