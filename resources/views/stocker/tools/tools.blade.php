@@ -165,6 +165,15 @@
                         </div>
                     </a>
                 </div>
+                <div class="col-md-4">
+                    <a href="{{ route('reset-stocker-form-log') }}" class="home-item" data-keywords="log riwayat history reset hapus stocker form">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-clock-rotate-left"></i> Log Reset Stocker</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">Modify Data</h5>
                 </div>
