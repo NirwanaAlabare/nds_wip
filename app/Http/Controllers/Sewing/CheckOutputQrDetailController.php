@@ -1024,22 +1024,25 @@ class CheckOutputQrDetailController extends Controller
                                 null as apl_tgl, null as apl_line, null as apl_po,
                                 ys.id_year_sequence,
                                 stk.id_qr_stocker as stk_id_qr_stocker,
-                                stk_bk.id_qr_stocker as stk_bk_id_qr_stocker,
+                                NULL as stk_bk_id_qr_stocker,
+                                -- stk_bk.id_qr_stocker as stk_bk_id_qr_stocker,
                                 loading.nama_line as line_loading,
-                                loading.tanggal_loading as tanggal_loading,
-                                loading_bk.nama_line as line_loading_bk,
-                                loading_bk.tanggal_loading as tanggal_loading_bk
+                                loading.tanggal_loading as tanggal_loading
+                                NULL as line_loading_bk,
+                                NULL as tanggal_loading_bk
+                                -- loading_bk.nama_line as line_loading_bk,
+                                -- loading_bk.tanggal_loading as tanggal_loading_bk
                         from laravel_nds.year_sequence as ys
                         left join laravel_nds.master_sb_ws as msb on msb.id_so_det = ys.so_det_id
                         left join laravel_nds.stocker_input as stk on stk.id_qr_stocker = ys.id_qr_stocker
-                        left join laravel_nds.stocker_input as stk_bk on stk_bk.form_cut_id = ys.form_cut_id
-                                and stk_bk.form_reject_id = ys.form_reject_id
-                                and stk_bk.form_piece_id = ys.form_piece_id
-                                and stk_bk.so_det_id = ys.so_det_id
-                                and CAST(stk_bk.range_awal AS UNSIGNED) <= CAST(ys.number AS UNSIGNED)
-                                and CAST(stk_bk.range_akhir AS UNSIGNED) >= CAST(ys.number AS UNSIGNED)
+                        -- left join laravel_nds.stocker_input as stk_bk on stk_bk.form_cut_id = ys.form_cut_id
+                                -- and stk_bk.form_reject_id = ys.form_reject_id
+                                -- and stk_bk.form_piece_id = ys.form_piece_id
+                                -- and stk_bk.so_det_id = ys.so_det_id
+                                -- and CAST(stk_bk.range_awal AS UNSIGNED) <= CAST(ys.number AS UNSIGNED)
+                                -- and CAST(stk_bk.range_akhir AS UNSIGNED) >= CAST(ys.number AS UNSIGNED)
                         left join laravel_nds.loading_line as loading on loading.stocker_id = stk.id
-                        left join laravel_nds.loading_line as loading_bk on loading_bk.stocker_id = stk_bk.id
+                        -- left join laravel_nds.loading_line as loading_bk on loading_bk.stocker_id = stk_bk.id
                         where ys.id is not null
                         {$filterYs}
                         {$callbackFilterYs}
