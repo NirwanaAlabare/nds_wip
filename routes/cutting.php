@@ -305,6 +305,9 @@ Route::middleware('auth')->group(function () {
 
             Route::post('/save_fabric_form_reject', 'save_fabric_form_reject')->name('save_fabric_form_reject');
             Route::get('/show_fabric_form_reject', 'show_fabric_form_reject')->name('show_fabric_form_reject');
+            Route::post('/update_fabric_form_reject', 'update_fabric_form_reject')->name('update_fabric_form_reject')->middleware("role:superadmin");
+            Route::post('/refetch_fabric_form_reject', 'refetch_fabric_form_reject')->name('refetch_fabric_form_reject')->middleware("role:superadmin");
+            Route::post('/destroy_fabric_form_reject', 'destroy_fabric_form_reject')->name('destroy_fabric_form_reject')->middleware("role:superadmin");
         });
 
     // PIECE :
