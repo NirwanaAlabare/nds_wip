@@ -412,8 +412,8 @@
                         <div class="stat-value" id="statTotalMerk">-</div>
                     </div>
                 </div>
-                <button type="button" id="btnExportDetail" class="btn btn-success btn-sm d-none"
-                    onclick="exportMasterMesinDetail();">
+                <button type="button" id="btnExportDetail" class="btn btn-success btn-sm"
+                    onclick="exportMasterMesin();">
                     <i class="fas fa-file-excel"></i> Export Excel
                 </button>
             </div>
@@ -583,6 +583,8 @@
         const theadDetail = `
             <tr>
                 <th scope="col" class="text-center align-middle">Sumber</th>
+                <th scope="col" class="text-center align-middle">ID Item</th>
+                <th scope="col" class="text-center align-middle">Kode SB</th>
                 <th scope="col" class="text-center align-middle">Jenis</th>
                 <th scope="col" class="text-center align-middle">Merk</th>
                 <th scope="col" class="text-center align-middle">Tipe</th>
@@ -604,6 +606,8 @@
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="7" placeholder="Cari..."></th>
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="8" placeholder="Cari..."></th>
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="9" placeholder="Cari..."></th>
+                <th><input type="text" class="form-control form-control-sm col-filter" data-col="10" placeholder="Cari..."></th>
+                <th><input type="text" class="form-control form-control-sm col-filter" data-col="11" placeholder="Cari..."></th>
             </tr>`;
 
         // Dipakai kedua mode. Konvensi pil & warnanya disamakan dengan create_mutasi_mesin.blade.php
@@ -664,6 +668,8 @@
 
         const detailColumns = [
             { data: 'sumber', className: 'text-center', width: '110px', render: function(d, t) { return t === 'display' ? badgeSumber(d) : d; } }, // Sumber
+            { data: 'id_item', className: 'text-center', defaultContent: '-', render: teksAtauKosong }, // ID Item
+            { data: 'goods_code', defaultContent: '-', render: teksAtauKosong }, // Kode SB
             { data: 'nm_jenis', defaultContent: '-', render: teksAtauKosong }, // Jenis
             { data: 'nm_merk', defaultContent: '-', render: teksAtauKosong }, // Merk
             { data: 'tipe', defaultContent: '-', render: teksAtauKosong }, // Tipe
@@ -741,12 +747,12 @@
             datatable.destroy();
             $('#datatable tbody').remove();
             initDataTable(currentViewMode);
-            // Export Excel cuma relevan buat "List Detail" (per unit); mode "Per Jenis" cuma ringkasan/total
-            $('#btnExportDetail').toggleClass('d-none', currentViewMode !== 'detail');
         });
 
-        // Export Excel List Detail mengikuti filter (Sumber/Jenis/Merk/Supplier/Lokasi/Status) yang sedang aktif
-        function exportMasterMesinDetail() {
+        // Export Excel mengikuti tampilan (Per Jenis / List Detail) & filter
+        // (Sumber/Jenis/Merk/Supplier/Lokasi/Status) yang sedang aktif
+        function exportMasterMesin() {
+            const isDetail = currentViewMode === 'detail';
             Swal.fire({
                 title: 'Please Wait,',
                 html: 'Exporting Data...',
@@ -758,7 +764,9 @@
 
             $.ajax({
                 type: 'get',
-                url: '{{ route('export_excel_master_mesin_detail') }}',
+                url: isDetail ?
+                    '{{ route('export_excel_master_mesin_detail') }}' :
+                    '{{ route('export_excel_master_mesin_jenis') }}',
                 data: {
                     sumber: $('#cbosumber').val(),
                     nm_jenis: $('#cbojenis').val(),
@@ -781,7 +789,7 @@
                     let blob = new Blob([response]);
                     let link = document.createElement('a');
                     link.href = window.URL.createObjectURL(blob);
-                    link.download = 'List Detail Mesin.xlsx';
+                    link.download = isDetail ? 'List Detail Mesin.xlsx' : 'Master Mesin Per Jenis.xlsx';
                     link.click();
                 },
                 error: function(xhr) {
