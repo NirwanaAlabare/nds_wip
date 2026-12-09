@@ -227,6 +227,12 @@
             border-color: #c7dcfb;
         }
 
+        .t2-colorTabs {
+            align-items: center;
+            margin: -2px 0 9px;
+        }
+
+
         .t2-tablewrap {
             border: 1px solid #dce5ef;
             border-radius: 8px;
@@ -793,6 +799,7 @@
                 User cukup isi Qty Packing pada size yang masuk ke carton.
             </div>
             <div class="t2-tabs" id="wsTabs"></div>
+            <div class="t2-tabs t2-colorTabs" id="colorTabs"></div>
             <div class="t2-tablewrap t2-sizeWrap">
                 <table class="t2-matrix t2-sizeMatrix">
                     <thead id="masterHead"></thead>
@@ -1020,6 +1027,7 @@
         let selected = [];
         let packing = {};
         let filter = "ALL";
+        let colorFilter = []; // kosong = semua color
         let inputQty = {};
         let activePo = null;
 
@@ -1072,6 +1080,7 @@
                 worksheets: []
             };
             filter = "ALL";
+            colorFilter = [];
             inputQty = {};
             packing = {};
             resetPoInfo();
@@ -1214,7 +1223,42 @@
                 `<button type="button" class="t2-tab ${filter === w ? 'active' : ''}" onclick="filterWs('${w}')">${escHtml(w)}</button>`
             ).join("");
             $('#wsTabs').html(html);
+            renderColorTabs();
         }
+
+        // Chip Color: hanya warna yang ada di worksheet terpilih, angka = jumlah baris
+        function renderColorTabs() {
+            const list = currentMaster().filter(x => filter === "ALL" || x.ws === filter);
+            const rowsPerColor = {};
+            const seen = new Set();
+            list.forEach(x => {
+                const g = x.ws + "|" + x.style + "|" + x.color + "|" + x.dest;
+                if (seen.has(g)) return;
+                seen.add(g);
+                rowsPerColor[x.color] = (rowsPerColor[x.color] || 0) + 1;
+            });
+            const colors = Object.keys(rowsPerColor);
+            colorFilter = colorFilter.filter(c => colors.includes(c));
+
+            if (!colors.length) {
+                $('#colorTabs').html('');
+                return;
+            }
+
+            let html = `<button type="button" class="t2-tab ${!colorFilter.length ? 'active' : ''}" data-color="ALL">Semua Color</button>`;
+            html += colors.map(c =>
+                `<button type="button" class="t2-tab ${colorFilter.includes(c) ? 'active' : ''}" data-color="${escHtml(c).replace(/"/g, '&quot;')}">${escHtml(c)}</button>`
+            ).join("");
+            $('#colorTabs').html(html);
+        }
+
+        $(document).on('click', '#colorTabs .t2-tab', function() {
+            const c = $(this).attr('data-color');
+            if (c === 'ALL') colorFilter = [];
+            else colorFilter = colorFilter.includes(c) ? colorFilter.filter(v => v !== c) : [...colorFilter, c];
+            renderColorTabs();
+            renderMaster();
+        });
 
         function filterWs(ws) {
             filter = ws;
@@ -1231,7 +1275,10 @@
 
         function renderMaster() {
             const list = currentMaster();
-            const arr = filter === "ALL" ? list : list.filter(x => x.ws === filter);
+            const arr = list.filter(x =>
+                (filter === "ALL" || x.ws === filter) &&
+                (!colorFilter.length || colorFilter.includes(x.color))
+            );
             const groups = [];
             const seen = new Set();
             arr.forEach(x => {

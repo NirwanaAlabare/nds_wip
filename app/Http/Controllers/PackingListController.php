@@ -29,10 +29,9 @@ class PackingListController extends Controller
                 sum(c.is_full) carton_full,
                 sum(c.qty) tot_qty,
                 sum(least(c.qty_scan, c.qty)) qty_isi,
-                -- sisa qty PO yang belum masuk packing list, dihitung per SKU seperti form create_repeat
                 coalesce(max(s.qty_sisa), 0) qty_sisa,
                 DATE_FORMAT(max(c.created_at), '%d-%m-%Y %H:%i:%s') tgl_input,
-                max(c.created_by) created_by,
+                substring_index(group_concat(c.created_by order by c.created_at desc separator '||'), '||', 1) created_by,
                 CASE
                         WHEN sum(c.qty_scan) = 0 THEN 'PENDING'
                         WHEN sum(c.is_full) = count(c.no_carton) THEN 'FULL'
@@ -51,7 +50,7 @@ class PackingListController extends Controller
                 sum(coalesce(b.qty_scan,0)) qty_scan,
                 min(case when coalesce(b.qty_scan,0) >= a.qty then 1 else 0 end) is_full,
                 max(a.created_at) created_at,
-                max(a.created_by) created_by
+                substring_index(group_concat(a.created_by order by a.created_at desc separator '||'), '||', 1) created_by
                 from packing_master_packing_list a
                 -- tanggal hanya untuk memilih po & dest; karton & qty dihitung dari semua baris po & dest (sama dengan modal preview)
                 inner join (
