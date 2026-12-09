@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Stocker\StockerController;
 use App\Http\Controllers\Stocker\StockerRejectController;
+use App\Http\Controllers\Stocker\ResetStockerFormLogController;
 use App\Http\Controllers\Stocker\StockerToolsController;
 use App\Http\Controllers\Stocker\YearSequenceController;
 
@@ -177,5 +178,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/reset-separate-stocker', 'resetSeparateStocker')->name('reset-separate-stocker');
 
         Route::post('/store-modify-part-split', 'storeModifyPartSplit')->name('store-modify-part-split');
+    });
+
+    // Stocker Tools - Log Reset Stocker (dibaca dari storage/logs/resetStockerForm)
+    Route::controller(ResetStockerFormLogController::class)->prefix("stocker/reset-stocker-form-log")->middleware('role:superadmin')->group(function () {
+        Route::get('/', 'index')->name('reset-stocker-form-log');
+        Route::get('/list', 'list')->name('reset-stocker-form-log-list');
+        Route::get('/detail', 'detail')->name('reset-stocker-form-log-detail');
+        Route::post('/restore', 'restore')->name('reset-stocker-form-log-restore');
     });
 });

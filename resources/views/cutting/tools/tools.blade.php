@@ -1904,6 +1904,30 @@
                 ],
                 columnDefs: [
                     {
+                        targets: [0],
+                        render: (data, type, row, meta) => {
+                            switch (row.tipe) {
+                                case "REGULAR" :
+                                    return "<a class='text-decoration-underline' href = '{{ route("detail-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>"
+                                    break;
+                                case "PIECE" :
+                                    return "<a class='text-decoration-underline' href = '{{ route("process-cutting-piece") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
+                                case "PENERIMAAN CUTTING" :
+                                    return "<a class='text-success text-decoration-underline' href = '{{ route("edit-penerimaan-cutting") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
+                                case "REJECT" :
+                                    return "<a class='text-decoration-underline' href = '{{ route("edit-cutting-reject") }}/"+row.id_form+"' target='_blank'>"+data+"</a>";
+                                    break;
+                                default :
+                                    return data;
+                                    break;
+                            }
+
+                            return data;
+                        }
+                    },
+                    {
                         targets: [9],
                         render: (data) => isNotNull(data) ? formatDateTime(data) : '-',
                     },
@@ -2831,13 +2855,23 @@
                 ],
                 initComplete: function() {
                     var api = this.api();
-                    $('#datatable-logs-cutting thead tr:first').clone(true).appendTo('#datatable-logs-cutting thead');
+                    // Baris filter : clone tanpa event & kelas sorting supaya klik / ketik di input tidak ikut mengurutkan
+                    $('#datatable-logs-cutting thead tr:first').clone().appendTo('#datatable-logs-cutting thead');
                     $('#datatable-logs-cutting thead tr:eq(1) th').each(function(i) {
+                        $(this).removeClass('sorting sorting_asc sorting_desc').removeAttr('aria-sort aria-label tabindex');
                         $(this).html('<input type="text" class="form-control form-control-sm" placeholder="Filter..." />');
-                        $('input', this).on('keyup change', function() {
-                            if (api.column(i).search() !== this.value) {
-                                api.column(i).search(this.value).draw();
-                            }
+
+                        let timer = null;
+                        $('input', this).on('click', function(e) {
+                            e.stopPropagation();
+                        }).on('keyup change', function() {
+                            const value = this.value;
+                            clearTimeout(timer);
+                            timer = setTimeout(function() {
+                                if (api.column(i).search() !== value) {
+                                    api.column(i).search(value).draw();
+                                }
+                            }, 400);
                         });
                     });
                 },
@@ -2902,6 +2936,7 @@
             }
 
             logsCuttingPieceTable = $('#datatable-logs-cutting-piece').DataTable({
+                orderCellsTop: true,
                 processing: true,
                 serverSide: true,
                 destroy: true,
@@ -2961,13 +2996,23 @@
                 ],
                 initComplete: function() {
                     var api = this.api();
-                    $('#datatable-logs-cutting-piece thead tr:first').clone(true).appendTo('#datatable-logs-cutting-piece thead');
+                    // Baris filter : clone tanpa event & kelas sorting supaya klik / ketik di input tidak ikut mengurutkan
+                    $('#datatable-logs-cutting-piece thead tr:first').clone().appendTo('#datatable-logs-cutting-piece thead');
                     $('#datatable-logs-cutting-piece thead tr:eq(1) th').each(function(i) {
+                        $(this).removeClass('sorting sorting_asc sorting_desc').removeAttr('aria-sort aria-label tabindex');
                         $(this).html('<input type="text" class="form-control form-control-sm" placeholder="Filter..." />');
-                        $('input', this).on('keyup change', function() {
-                            if (api.column(i).search() !== this.value) {
-                                api.column(i).search(this.value).draw();
-                            }
+
+                        let timer = null;
+                        $('input', this).on('click', function(e) {
+                            e.stopPropagation();
+                        }).on('keyup change', function() {
+                            const value = this.value;
+                            clearTimeout(timer);
+                            timer = setTimeout(function() {
+                                if (api.column(i).search() !== value) {
+                                    api.column(i).search(value).draw();
+                                }
+                            }, 400);
                         });
                     });
                 },

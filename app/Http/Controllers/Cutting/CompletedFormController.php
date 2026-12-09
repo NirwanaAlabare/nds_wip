@@ -2230,6 +2230,18 @@ class CompletedFormController extends Controller
      * Validasi id roll custom untuk roll non system.
      * Mengembalikan array error, atau null jika valid.
      */
+    /**
+     * Cek apakah ID roll terdaftar di scanned_item.
+     * Dipakai form untuk menentukan apakah opsi Roll Non System boleh diaktifkan.
+     */
+    public function checkScannedItemExists($id = null) {
+        $idRoll = trim((string) $id);
+
+        return array(
+            "exists" => $idRoll !== "" && $idRoll !== "-" && ScannedItem::where("id_roll", $idRoll)->exists(),
+        );
+    }
+
     private function checkNonSystemRoll($idRoll) {
         $idRoll = trim((string) $idRoll);
 

@@ -1752,6 +1752,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/asset_mesin_master', 'asset_mesin_master')->name('asset_mesin_master');
         Route::get('/asset_mesin_master/unit', 'get_master_mesin_unit')->name('asset_mesin_master_unit');
         Route::get('/asset_mesin_master/export_excel', 'export_excel_master_mesin_detail')->name('export_excel_master_mesin_detail');
+        Route::get('/asset_mesin_master/export_excel_jenis', 'export_excel_master_mesin_jenis')->name('export_excel_master_mesin_jenis');
     });
     // Master Asset Management Opname Mesin
     Route::controller(AssetMesinOpnameController::class)->middleware('role:asset')->group(function () {
