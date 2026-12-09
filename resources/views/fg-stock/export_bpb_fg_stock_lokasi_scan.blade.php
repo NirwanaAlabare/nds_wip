@@ -3,10 +3,10 @@
 
 <table class="table">
     <tr>
-        <td colspan='10'>Laporan Penerimaan Lokasi Scan</td>
+        <td colspan='11'>Laporan Penerimaan Lokasi Scan</td>
     </tr>
     <tr>
-        <td colspan='10'>{{ date('d-M-Y', strtotime($from)) }} - {{ date('d-M-Y', strtotime($to)) }}
+        <td colspan='11'>{{ date('d-M-Y', strtotime($from)) }} - {{ date('d-M-Y', strtotime($to)) }}
         </td>
     </tr>
     <tr>
@@ -24,6 +24,7 @@
             <th style="background-color: yellow;border:1px solid black;font-weight:bold">Grade</th>
             <th style="background-color: yellow;border:1px solid black;font-weight:bold">WS</th>
             <th style="background-color: yellow;border:1px solid black;font-weight:bold">Color</th>
+            <th style="background-color: yellow;border:1px solid black;font-weight:bold">Size</th>
         </tr>
     </thead>
     <tbody>
@@ -42,6 +43,7 @@
                 <td>{{ $item->grade }}</td>
                 <td>{{ $item->ws }}</td>
                 <td>{{ $item->color }}</td>
+                <td>{{ $item->size }}</td>
             </tr>
         @endforeach
     </tbody>
