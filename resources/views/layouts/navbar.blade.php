@@ -525,6 +525,12 @@
                                 </a>
                             </li>
                             <li>
+                                <a href="{{ route('opname-carton-fg-stock') }}"
+                                    class="dropdown-item {{ $subPage == 'opname-carton-fg-stock' ? 'active' : '' }}">
+                                    Stock Opname per Carton <i class="fas fa-box fa-sm"></i>
+                                </a>
+                            </li>
+                            <li>
                                 <a href="{{ route('cek-qr-carton-opname-fg-stock') }}"
                                     class="dropdown-item {{ $subPage == 'cek-qr-carton-fg-stock' ? 'active' : '' }}">
                                     Check QR Carton <i class="fas fa-qrcode fa-sm"></i>
