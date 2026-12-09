@@ -136,6 +136,41 @@ class CuttingToolsController extends Controller
     }
 
     /**
+     * Mass restore dari Logs Cutting (checkbox). Tiap log diproses lewat restoreActivityLog,
+     * urut dari log terbaru ke terlama supaya beberapa "updated" pada data yang sama
+     * berakhir di kondisi paling awal (seperti undo berurutan).
+     */
+    public function restoreActivityLogMass(Request $request)
+    {
+        $validatedRequest = $request->validate([
+            "log_ids"   => "required|array|max:500",
+            "log_ids.*" => "numeric",
+        ]);
+
+        $logIds = collect($validatedRequest['log_ids'])->map(fn ($id) => (int) $id)->unique()->sortDesc()->values();
+
+        $success = [];
+        $failed  = [];
+
+        foreach ($logIds as $logId) {
+            $response = $this->restoreActivityLog(new Request(['log_id' => $logId]));
+            $message  = $response->getData(true)['message'] ?? '-';
+
+            if ($response->getStatusCode() == 200) {
+                $success[] = $logId;
+            } else {
+                $failed[] = ['log_id' => $logId, 'message' => $message];
+            }
+        }
+
+        return response()->json([
+            'message' => count($success) . ' log berhasil di-restore, ' . count($failed) . ' gagal.',
+            'success' => $success,
+            'failed'  => $failed,
+        ], count($success) ? 200 : 400);
+    }
+
+    /**
      * Reverse updateFormMarker using the snapshot stored in activity_log (log_name modify_form_marker).
      */
     private function reverseFormMarker($log)
@@ -2153,11 +2188,13 @@ class CuttingToolsController extends Controller
         $data = DB::table('activity_log')
             ->select(
                 'activity_log.id',
+                'activity_log.log_name',
                 'activity_log.created_at',
                 'activity_log.description as activity',
                 'activity_log.subject_id',
                 DB::raw("SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type"),
                 'activity_log.properties',
+                'activity_log.properties->route AS route_name',
                 'users.username AS user_name'
             )
             ->leftJoin('users', 'users.id', '=', 'activity_log.causer_id')
@@ -2173,9 +2210,12 @@ class CuttingToolsController extends Controller
             ->filterColumn('activity', fn ($q, $keyword) => $q->where('activity_log.description', 'like', '%' . $keyword . '%'))
             ->filterColumn('subject_type', fn ($q, $keyword) => $q->where('activity_log.subject_type', 'like', '%' . $keyword . '%'))
             ->filterColumn('properties_formatted', fn ($q, $keyword) => $q->where('activity_log.properties', 'like', '%' . $keyword . '%'))
+            ->filterColumn('route_name', fn ($q, $keyword) => $q->where('activity_log.properties->route', 'like', '%' . $keyword . '%'))
             ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
             ->orderColumn('id', 'activity_log.id $1')
             ->orderColumn('created_at', 'activity_log.created_at $1')
+            // Sama dengan syarat di restoreActivityLog
+            ->addColumn('can_restore', fn ($row) => $row->log_name == self::MODIFY_FORM_MARKER_LOG || in_array($row->activity, ['deleted', 'updated']))
             ->orderColumn('activity', 'activity_log.description $1')
             ->orderColumn('subject_type', 'activity_log.subject_type $1')
             ->orderColumn('user_name', 'users.username $1')

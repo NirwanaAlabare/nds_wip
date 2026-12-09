@@ -553,6 +553,7 @@ Route::middleware('auth')->group(function () {
 
             // Restore from activity log
             Route::post('/restore-activity-log', 'restoreActivityLog')->name('restore-activity-log');
+            Route::post('/restore-activity-log-mass', 'restoreActivityLogMass')->name('restore-activity-log-mass');
 
             // Rekap Custom
             Route::post('/rekap-fabric-custom', 'rekapFabricCustom')->name('rekap-fabric-custom');
@@ -588,6 +589,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/delete-empty-piece-detail', 'deleteEmptyPieceDetail')->name('delete-empty-piece-detail');
 
             // Logs cutting
+            Route::get('/logs-cutting', 'logsCutting')->name('logs-cutting');
             Route::get('/get-logs-cutting', 'getLogsCutting')->name('get-logs-cutting');
             Route::get('/get-logs-cutting-activity', 'getLogsCuttingActivity')->name('get-logs-cutting-activity');
             Route::get('/export-logs-cutting', 'exportLogsCutting')->name('export-logs-cutting');
