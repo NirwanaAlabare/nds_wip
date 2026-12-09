@@ -650,7 +650,7 @@
             serverSide: false,
             paging: true,
             searching: true,
-            scrollX: false,
+            scrollX: '100%',
             scrollY: '55vh',
             scrollCollapse: true,
             autoWidth: false,
