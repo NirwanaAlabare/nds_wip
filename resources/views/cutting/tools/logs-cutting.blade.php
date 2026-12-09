@@ -39,6 +39,7 @@
                         <option value="form_cut_input">Form Cutting</option>
                         <option value="form_cut_piece">Form Cut Piece</option>
                         <option value="scanned_item">Scanned Item</option>
+                        <option value="form_reject">Form Reject</option>
                     </select>
                 </div>
 
@@ -438,6 +439,7 @@
                         form_cut_input: 'Logs_Cutting_',
                         form_cut_piece: 'Logs_Cutting_Piece_',
                         scanned_item: 'Logs_Scanned_Item_',
+                        form_reject: 'Logs_Form_Reject_',
                     }[$('#logs_cutting_subject_type').val()] || 'Logs_Cutting_';
                     link.download = prefix + $('#logs_cutting_tanggal_awal').val() + '_' + $('#logs_cutting_tanggal_akhir').val() + '.xlsx';
                     link.click();

@@ -19,6 +19,7 @@ use App\Http\Controllers\FGStokBPPBController;
 use App\Http\Controllers\FGStokLaporanController;
 use App\Http\Controllers\FGStokOpnameController;
 use App\Http\Controllers\FGStokCekQrCartonController;
+use App\Http\Controllers\FGStokOpnameCartonController;
 use App\Http\Controllers\FGStokLokasiScanBPBController;
 use App\Http\Controllers\FGStokMasterController;
 use App\Http\Controllers\FGStokMutasiController;
@@ -799,6 +800,21 @@ Route::middleware('auth')->group(function () {
     Route::controller(FGStokCekQrCartonController::class)->prefix("cek-qr-carton-fg-stock")->middleware('fg-stock')->group(function () {
         Route::get('/', 'index')->name('cek-qr-carton-opname-fg-stock');
         Route::get('/get-data', 'getData')->name('get-cek-qr-carton-opname-fg-stock');
+    });
+
+    Route::controller(FGStokOpnameCartonController::class)->prefix("opname-carton-fg-stock")->middleware('fg-stock')->group(function () {
+        Route::get('/', 'index')->name('opname-carton-fg-stock');
+        Route::post('/store-header', 'storeHeader')->name('store-header-opname-carton-fg-stock');
+        Route::get('/create', 'create')->name('create-opname-carton-fg-stock');
+        Route::get('/cek-pallet', 'cekPallet')->name('cek-pallet-opname-carton-fg-stock');
+        Route::get('/get-carton', 'getCarton')->name('get-carton-opname-carton-fg-stock');
+        Route::post('/store', 'store')->name('store-opname-carton-fg-stock');
+        Route::get('/scanned-list', 'getScannedList')->name('scanned-list-opname-carton-fg-stock');
+        Route::post('/cancel-carton', 'cancelCarton')->name('cancel-carton-opname-carton-fg-stock');
+        Route::post('/finish', 'finish')->name('finish-opname-carton-fg-stock');
+        Route::get('/export-excel', 'exportExcel')->name('export-excel-opname-carton-fg-stock');
+        Route::get('/dashboard', 'dashboard')->name('dashboard-opname-carton-fg-stock');
+        Route::get('/dashboard/data', 'dashboardData')->name('dashboard-data-opname-carton-fg-stock');
     });
 
     Route::controller(FGStokMutasiController::class)->prefix("mutasi-fg-stock")->middleware('fg-stock')->group(function () {
