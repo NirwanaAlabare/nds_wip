@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Yajra\DataTables\Facades\DataTables;
 use DB;
 
@@ -2099,9 +2100,55 @@ class CuttingToolsController extends Controller
         }
     }
 
+    public function logsCutting()
+    {
+        return view('cutting.tools.logs-cutting', [
+            'page' => 'dashboard-cutting',
+        ]);
+    }
+
+    /**
+     * Mapping subject_type (dari dropdown Logs Cutting) ke nilai subject_type di activity_log.
+     * form_cut_piece tidak ada di sini karena log-nya disimpan di activity_log_history.
+     *
+     * Sengaja pakai daftar class persis (bukan LIKE '%FormCutInput%') supaya index
+     * activity_log.subject bisa dipakai; isinya sama dengan hasil LIKE lama.
+     */
+    private function logsCuttingSubjectTypes(?string $subjectType): array
+    {
+        return [
+            'form_cut_input' => [
+                'App\Models\Cutting\FormCutInput',
+                'App\Models\Cutting\FormCutInputDetail',
+                'App\Models\Cutting\FormCutInputDetailOutput',
+                'App\Models\Cutting\FormCutInputDetailOutputLog',
+            ],
+            'scanned_item' => [
+                'App\Models\Cutting\ScannedItem',
+            ],
+        ][$subjectType] ?? [];
+    }
+
+    /**
+     * Rentang tanggal [awal 00:00:00, akhir+1 00:00:00) supaya index created_at terpakai
+     * (whereDate / DATE(created_at) membuat index tidak bisa dipakai).
+     */
+    private function logsDateRange($tanggalAwal, $tanggalAkhir): array
+    {
+        return [
+            Carbon::parse($tanggalAwal)->startOfDay()->toDateTimeString(),
+            Carbon::parse($tanggalAkhir)->addDay()->startOfDay()->toDateTimeString(),
+        ];
+    }
+
     public function getLogsCutting(Request $request)
     {
-        $type = $request->subject_type == 'form_cut_input' ? 'FormCutInput' : '';
+        if ($request->subject_type == 'form_cut_piece') {
+            return $this->getLogsCuttingPiece($request);
+        }
+
+        $types = $this->logsCuttingSubjectTypes($request->subject_type);
+        [$dari, $sampai] = $this->logsDateRange($request->tanggal_awal, $request->tanggal_akhir);
 
         $data = DB::table('activity_log')
             ->select(
@@ -2114,17 +2161,21 @@ class CuttingToolsController extends Controller
                 'users.username AS user_name'
             )
             ->leftJoin('users', 'users.id', '=', 'activity_log.causer_id')
-            ->where('activity_log.subject_type', 'like', '%' . $type . '%')
-            ->whereDate('activity_log.created_at', '>=', $request->tanggal_awal)
-            ->whereDate('activity_log.created_at', '<=', $request->tanggal_akhir)
+            ->whereIn('activity_log.subject_type', $types)
+            ->where('activity_log.created_at', '>=', $dari)
+            ->where('activity_log.created_at', '<', $sampai)
             ->when($request->activity, fn ($q, $act) => $q->where('activity_log.description', $act));
 
         // Kolom alias / tambahan diarahkan ke kolom asli supaya filter thead & search tidak error
+        // skipTotalRecords: lewati query COUNT total (activity_log besar), recordsTotal = recordsFiltered
         return DataTables::of($data)
+            ->skipTotalRecords()
             ->filterColumn('activity', fn ($q, $keyword) => $q->where('activity_log.description', 'like', '%' . $keyword . '%'))
             ->filterColumn('subject_type', fn ($q, $keyword) => $q->where('activity_log.subject_type', 'like', '%' . $keyword . '%'))
             ->filterColumn('properties_formatted', fn ($q, $keyword) => $q->where('activity_log.properties', 'like', '%' . $keyword . '%'))
             ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->orderColumn('id', 'activity_log.id $1')
+            ->orderColumn('created_at', 'activity_log.created_at $1')
             ->orderColumn('activity', 'activity_log.description $1')
             ->orderColumn('subject_type', 'activity_log.subject_type $1')
             ->orderColumn('user_name', 'users.username $1')
@@ -2180,16 +2231,25 @@ class CuttingToolsController extends Controller
 
     public function getLogsCuttingActivity(Request $request)
     {
-        if ($request->subject_type == 'form_cut_input') {
-            $type = 'FormCutInput';
-        } else {
+        if ($request->subject_type == 'form_cut_piece') {
+            return $this->getLogsCuttingPieceActivity($request);
+        }
+
+        $types = $this->logsCuttingSubjectTypes($request->subject_type);
+
+        if (!$types) {
             return response()->json([]);
         }
 
-        $data = DB::table('activity_log')
-            ->where('subject_type', 'like', '%' . $type . '%')
-            ->distinct()
-            ->pluck('description');
+        // DISTINCT description harus membaca semua baris type tsb (tabel besar), padahal
+        // daftar activity jarang berubah -> cache 1 jam
+        $data = Cache::remember('logs-cutting-activity:' . $request->subject_type, now()->addHour(), function () use ($types) {
+            return DB::table('activity_log')
+                ->whereIn('subject_type', $types)
+                ->distinct()
+                ->pluck('description')
+                ->all();
+        });
 
         return response()->json($data);
     }
@@ -2215,9 +2275,13 @@ class CuttingToolsController extends Controller
             ->when($request->activity, fn ($q, $act) => $q->where('activity_log_history.activity', $act));
 
         // Kolom alias / tambahan diarahkan ke kolom asli supaya filter thead & search tidak error
+        // Kolom 'id' hanya ada di log activity_log (dipakai view gabungan Logs Cutting), di sini diabaikan
         return DataTables::of($data)
+            ->filterColumn('id', fn ($q, $keyword) => $q)
             ->filterColumn('properties_formatted', fn ($q, $keyword) => $q->where('activity_log_history.properties', 'like', '%' . $keyword . '%'))
             ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->orderColumn('id', 'activity_log_history.created_at $1')
+            ->orderColumn('created_at', 'activity_log_history.created_at $1')
             ->orderColumn('user_name', 'users.username $1')
             ->addColumn('properties_formatted', function ($row) {
                 $props = json_decode($row->properties, true);
@@ -2266,32 +2330,15 @@ class CuttingToolsController extends Controller
 
     public function exportLogsCutting(Request $request)
     {
-        if ($request->subject_type == 'form_cut_input') {
-            $type = 'FormCutInput';
-        } else {
-            $type = '';
+        if ($request->subject_type == 'form_cut_piece') {
+            return $this->exportLogsCuttingPiece($request);
         }
 
-        $data = DB::select("
-            SELECT
-                activity_log.created_at,
-                activity_log.description as activity,
-                activity_log.subject_id,
-                SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type,
-                activity_log.properties,
-                users.username AS user_name
-            FROM activity_log
-            LEFT JOIN users
-                ON users.id = activity_log.causer_id
-            WHERE activity_log.subject_type LIKE ?
-                AND activity_log.description = COALESCE(NULLIF(?, ''), activity_log.description)
-                AND DATE(activity_log.created_at) BETWEEN ? AND ?
-        ", [
-            '%' . $type . '%',
-            $request->activity,
-            $request->tanggal_awal,
-            $request->tanggal_akhir
-        ]);
+        if ($request->subject_type == 'scanned_item') {
+            return $this->exportLogsScannedItem($request);
+        }
+
+        $data = $this->logsCuttingExportRows('form_cut_input', $request);
 
         $filename = 'Logs_Cutting_' . $request->tanggal_awal . '_' . $request->tanggal_akhir . '.xlsx';
 
@@ -2399,27 +2446,34 @@ class CuttingToolsController extends Controller
         return $excel->download($filename);
     }
 
+    /**
+     * Data export Logs Cutting dari activity_log (Form Cutting / Scanned Item),
+     * memakai filter yang sama dengan getLogsCutting supaya index terpakai.
+     */
+    private function logsCuttingExportRows(string $subjectType, Request $request)
+    {
+        [$dari, $sampai] = $this->logsDateRange($request->tanggal_awal, $request->tanggal_akhir);
+
+        return DB::table('activity_log')
+            ->select(
+                'activity_log.created_at',
+                'activity_log.description as activity',
+                'activity_log.subject_id',
+                DB::raw("SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type"),
+                'activity_log.properties',
+                'users.username AS user_name'
+            )
+            ->leftJoin('users', 'users.id', '=', 'activity_log.causer_id')
+            ->whereIn('activity_log.subject_type', $this->logsCuttingSubjectTypes($subjectType))
+            ->where('activity_log.created_at', '>=', $dari)
+            ->where('activity_log.created_at', '<', $sampai)
+            ->when($request->activity, fn ($q, $act) => $q->where('activity_log.description', $act))
+            ->get();
+    }
+
     public function exportLogsScannedItem(Request $request)
     {
-        $data = DB::select("
-            SELECT
-                activity_log.created_at,
-                activity_log.description as activity,
-                activity_log.subject_id,
-                SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type,
-                activity_log.properties,
-                users.username AS user_name
-            FROM activity_log
-            LEFT JOIN users
-                ON users.id = activity_log.causer_id
-            WHERE activity_log.subject_type LIKE '%ScannedItem%'
-                AND activity_log.description = COALESCE(NULLIF(?, ''), activity_log.description)
-                AND DATE(activity_log.created_at) BETWEEN ? AND ?
-        ", [
-            $request->activity,
-            $request->tanggal_awal,
-            $request->tanggal_akhir
-        ]);
+        $data = $this->logsCuttingExportRows('scanned_item', $request);
 
         $filename = 'Logs_Scanned_Item_' . $request->tanggal_awal . '_' . $request->tanggal_akhir . '.xlsx';
 
