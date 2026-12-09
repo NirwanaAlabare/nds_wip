@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Yajra\DataTables\Facades\DataTables;
 use DB;
 
@@ -108,30 +109,62 @@ class CuttingToolsController extends Controller
                 $message = 'Data dengan ID ' . $modelId . ' berhasil dikembalikan ke kondisi sebelum diupdate (dari log #' . $log->id . ').';
             }
 
-            if (in_array($modelClass, ["App\Models\Cutting\FormCutInputDetail", "App\Models\Cutting\Piping", "App\Models\Cutting\FormCutAlokasiGantiRejectPanel"])) {
+            // Model pemakaian roll: hitung ulang rantai qty roll + scanned_item setelah restore
+            $rollColumns = [
+                "App\Models\Cutting\FormCutInputDetail"             => "id_roll",
+                "App\Models\Cutting\Piping"                         => "id_roll",
+                "App\Models\Cutting\FormCutAlokasiGantiRejectPanel" => "barcode",
+                "App\Models\Cutting\FormCutRejectBarcode"           => "barcode",
+            ];
+
+            if (array_key_exists($modelClass, $rollColumns)) {
                 $model = $modelClass::find($log->subject_id);
 
-                $column = "id_roll";
-                switch ($modelClass) {
-                    case "App\Models\Cutting\FormCutInputDetail":
-                        $column = "id_roll";
-                        break;
-                    case "App\Models\Cutting\Piping":
-                        $column = "id_roll";
-                        break;
-                    case "App\Models\Cutting\FormCutAlokasiGantiRejectPanel":
-                        $column = "barcode";
-                        break;
+                if ($model && $model[$rollColumns[$modelClass]]) {
+                    $cuttingService = new CuttingService();
+                    $cuttingService->fixChainedQty($model[$rollColumns[$modelClass]], null);
                 }
-
-                $cuttingService = new CuttingService();
-                $cuttingService->fixChainedQty($model[$column], null);
             }
 
             return response()->json(['message' => $message]);
         } catch (\Exception $e) {
             return response()->json(['message' => 'Terjadi kesalahan: ' . $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Mass restore dari Logs Cutting (checkbox). Tiap log diproses lewat restoreActivityLog,
+     * urut dari log terbaru ke terlama supaya beberapa "updated" pada data yang sama
+     * berakhir di kondisi paling awal (seperti undo berurutan).
+     */
+    public function restoreActivityLogMass(Request $request)
+    {
+        $validatedRequest = $request->validate([
+            "log_ids"   => "required|array|max:500",
+            "log_ids.*" => "numeric",
+        ]);
+
+        $logIds = collect($validatedRequest['log_ids'])->map(fn ($id) => (int) $id)->unique()->sortDesc()->values();
+
+        $success = [];
+        $failed  = [];
+
+        foreach ($logIds as $logId) {
+            $response = $this->restoreActivityLog(new Request(['log_id' => $logId]));
+            $message  = $response->getData(true)['message'] ?? '-';
+
+            if ($response->getStatusCode() == 200) {
+                $success[] = $logId;
+            } else {
+                $failed[] = ['log_id' => $logId, 'message' => $message];
+            }
+        }
+
+        return response()->json([
+            'message' => count($success) . ' log berhasil di-restore, ' . count($failed) . ' gagal.',
+            'success' => $success,
+            'failed'  => $failed,
+        ], count($success) ? 200 : 400);
     }
 
     /**
@@ -2099,90 +2132,192 @@ class CuttingToolsController extends Controller
         }
     }
 
+    public function logsCutting()
+    {
+        return view('cutting.tools.logs-cutting', [
+            'page' => 'dashboard-cutting',
+        ]);
+    }
+
+    /**
+     * Mapping subject_type (dari dropdown Logs Cutting) ke nilai subject_type di activity_log.
+     * form_cut_piece tidak ada di sini karena log-nya disimpan di activity_log_history.
+     *
+     * Sengaja pakai daftar class persis (bukan LIKE '%FormCutInput%') supaya index
+     * activity_log.subject bisa dipakai; isinya sama dengan hasil LIKE lama.
+     */
+    private function logsCuttingSubjectTypes(?string $subjectType): array
+    {
+        return [
+            'form_cut_input' => [
+                'App\Models\Cutting\FormCutInput',
+                'App\Models\Cutting\FormCutInputDetail',
+                'App\Models\Cutting\FormCutInputDetailOutput',
+                'App\Models\Cutting\FormCutInputDetailOutputLog',
+            ],
+            'scanned_item' => [
+                'App\Models\Cutting\ScannedItem',
+            ],
+            'form_reject' => [
+                'App\Models\Cutting\FormCutReject',
+                'App\Models\Cutting\FormCutRejectDetail',
+                'App\Models\Cutting\FormCutRejectBarcode',
+            ],
+        ][$subjectType] ?? [];
+    }
+
+    /**
+     * Rentang tanggal [awal 00:00:00, akhir+1 00:00:00) supaya index created_at terpakai
+     * (whereDate / DATE(created_at) membuat index tidak bisa dipakai).
+     */
+    private function logsDateRange($tanggalAwal, $tanggalAkhir): array
+    {
+        return [
+            Carbon::parse($tanggalAwal)->startOfDay()->toDateTimeString(),
+            Carbon::parse($tanggalAkhir)->addDay()->startOfDay()->toDateTimeString(),
+        ];
+    }
+
     public function getLogsCutting(Request $request)
     {
-        $type = $request->subject_type == 'form_cut_input' ? 'FormCutInput' : '';
+        if ($request->subject_type == 'form_cut_piece') {
+            return $this->getLogsCuttingPiece($request);
+        }
+
+        $types = $this->logsCuttingSubjectTypes($request->subject_type);
+        [$dari, $sampai] = $this->logsDateRange($request->tanggal_awal, $request->tanggal_akhir);
 
         $data = DB::table('activity_log')
             ->select(
                 'activity_log.id',
+                'activity_log.log_name',
                 'activity_log.created_at',
                 'activity_log.description as activity',
                 'activity_log.subject_id',
                 DB::raw("SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type"),
                 'activity_log.properties',
+                'activity_log.properties->route AS route_name',
                 'users.username AS user_name'
             )
             ->leftJoin('users', 'users.id', '=', 'activity_log.causer_id')
-            ->where('activity_log.subject_type', 'like', '%' . $type . '%')
-            ->whereDate('activity_log.created_at', '>=', $request->tanggal_awal)
-            ->whereDate('activity_log.created_at', '<=', $request->tanggal_akhir)
-            ->when($request->activity, fn ($q, $act) => $q->where('activity_log.description', $act))
-            ->when($request->input('columns.4.search.value'), fn ($q, $search) => $q->where('activity_log.properties', 'like', '%' . $search . '%'));
+            ->whereIn('activity_log.subject_type', $types)
+            ->where('activity_log.created_at', '>=', $dari)
+            ->where('activity_log.created_at', '<', $sampai)
+            ->when($request->activity, fn ($q, $act) => $q->where('activity_log.description', $act));
 
+        // Kolom alias / tambahan diarahkan ke kolom asli supaya filter thead & search tidak error
+        // skipTotalRecords: lewati query COUNT total (activity_log besar), recordsTotal = recordsFiltered
         return DataTables::of($data)
-            ->addColumn('properties_formatted', function ($row) {
-
-                $props = json_decode($row->properties, true);
-
-                if (!$props) {
-                    return '-';
-                }
-
-                $attributes = $props['attributes'] ?? [];
-                $old        = $props['old'] ?? [];
-
-                $lines = [];
-
-                $keys = array_unique(
-                    array_merge(
-                        array_keys($attributes),
-                        array_keys($old)
-                    )
-                );
-
-                foreach ($keys as $key) {
-                    $newVal = $attributes[$key] ?? null;
-                    $oldVal = $old[$key] ?? null;
-
-                    if (
-                        $oldVal !== null &&
-                        $newVal !== null &&
-                        $oldVal != $newVal
-                    ) {
-                        $lines[] = "<b>{$key}</b>: <span class='text-muted'>"
-                            . e($oldVal)
-                            . "</span> → <span class='text-primary'>"
-                            . e($newVal)
-                            . "</span>";
-                    } elseif (
-                        $newVal !== null &&
-                        $oldVal === null
-                    ) {
-                        $lines[] = "<b>{$key}</b>: <span class='text-success'>"
-                            . e($newVal)
-                            . "</span>";
-                    }
-                }
-
-                return implode('<br>', $lines) ?: '-';
-            })
+            ->skipTotalRecords()
+            ->filterColumn('activity', fn ($q, $keyword) => $q->where('activity_log.description', 'like', '%' . $keyword . '%'))
+            ->filterColumn('subject_type', fn ($q, $keyword) => $q->where('activity_log.subject_type', 'like', '%' . $keyword . '%'))
+            ->filterColumn('properties_formatted', fn ($q, $keyword) => $q->where('activity_log.properties', 'like', '%' . $keyword . '%'))
+            ->filterColumn('route_name', fn ($q, $keyword) => $q->where('activity_log.properties->route', 'like', '%' . $keyword . '%'))
+            ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->orderColumn('id', 'activity_log.id $1')
+            ->orderColumn('created_at', 'activity_log.created_at $1')
+            // Sama dengan syarat di restoreActivityLog
+            ->addColumn('can_restore', fn ($row) => $row->log_name == self::MODIFY_FORM_MARKER_LOG || in_array($row->activity, ['deleted', 'updated']))
+            ->orderColumn('activity', 'activity_log.description $1')
+            ->orderColumn('subject_type', 'activity_log.subject_type $1')
+            ->orderColumn('user_name', 'users.username $1')
+            ->addColumn('properties_formatted', fn ($row) => $this->formatActivityLogProperties($row->properties, true))
             ->rawColumns(['properties_formatted'])
             ->toJson();
     }
 
+    /**
+     * Format properties activity_log (attributes / old + key lain seperti route, action, url)
+     * untuk tabel ($html = true) maupun export Excel ($html = false).
+     * Nilai bisa berupa array (mis. log kustom created_details / deleted_relations): ditampilkan sebagai JSON.
+     */
+    private function formatActivityLogProperties($properties, bool $html)
+    {
+        $props = json_decode($properties, true);
+
+        if (!is_array($props) || !$props) {
+            return $html ? '-' : '';
+        }
+
+        $toString = function ($value) {
+            if (is_array($value)) {
+                return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+
+            if (is_bool($value)) {
+                return $value ? 'true' : 'false';
+            }
+
+            return (string) $value;
+        };
+
+        $esc = fn ($value) => $html ? e($toString($value)) : $toString($value);
+        $key = fn ($name) => $html ? '<b>' . e($name) . '</b>' : $name;
+
+        $attributes = is_array($props['attributes'] ?? null) ? $props['attributes'] : [];
+        $old        = is_array($props['old'] ?? null) ? $props['old'] : [];
+
+        $lines = [];
+
+        foreach (array_unique(array_merge(array_keys($attributes), array_keys($old))) as $name) {
+            $newVal = $attributes[$name] ?? null;
+            $oldVal = $old[$name] ?? null;
+
+            if ($oldVal !== null && $newVal !== null) {
+                if ($oldVal != $newVal) {
+                    // Berubah
+                    $lines[] = $html
+                        ? $key($name) . ": <span class='text-muted'>" . $esc($oldVal) . "</span> → <span class='text-primary'>" . $esc($newVal) . "</span>"
+                        : "{$name}: " . $esc($oldVal) . " -> " . $esc($newVal);
+                }
+            } elseif ($newVal !== null) {
+                // Hanya nilai baru (created / deleted)
+                $lines[] = $html
+                    ? $key($name) . ": <span class='text-success'>" . $esc($newVal) . "</span>"
+                    : "{$name}: " . $esc($newVal);
+            } elseif ($oldVal !== null) {
+                // Hanya nilai lama (mis. deleted_relations)
+                $lines[] = $html
+                    ? $key($name) . ": <span class='text-danger'>" . $esc($oldVal) . "</span>"
+                    : "{$name}: " . $esc($oldVal);
+            }
+        }
+
+        // Key lain di luar attributes / old (route, action, url, snapshot kustom, dll)
+        foreach ($props as $name => $value) {
+            if (in_array($name, ['attributes', 'old'], true) || $value === null || $value === '' || $value === []) {
+                continue;
+            }
+
+            $lines[] = $html
+                ? $key($name) . ": <span class='text-secondary'>" . $esc($value) . "</span>"
+                : "{$name}: " . $esc($value);
+        }
+
+        return implode($html ? '<br>' : "\n", $lines) ?: ($html ? '-' : '');
+    }
+
     public function getLogsCuttingActivity(Request $request)
     {
-        if ($request->subject_type == 'form_cut_input') {
-            $type = 'FormCutInput';
-        } else {
+        if ($request->subject_type == 'form_cut_piece') {
+            return $this->getLogsCuttingPieceActivity($request);
+        }
+
+        $types = $this->logsCuttingSubjectTypes($request->subject_type);
+
+        if (!$types) {
             return response()->json([]);
         }
 
-        $data = DB::table('activity_log')
-            ->where('subject_type', 'like', '%' . $type . '%')
-            ->distinct()
-            ->pluck('description');
+        // DISTINCT description harus membaca semua baris type tsb (tabel besar), padahal
+        // daftar activity jarang berubah -> cache 1 jam
+        $data = Cache::remember('logs-cutting-activity:' . $request->subject_type, now()->addHour(), function () use ($types) {
+            return DB::table('activity_log')
+                ->whereIn('subject_type', $types)
+                ->distinct()
+                ->pluck('description')
+                ->all();
+        });
 
         return response()->json($data);
     }
@@ -2205,10 +2340,17 @@ class CuttingToolsController extends Controller
             ->where('activity_log_history.subject_type', $type)
             ->whereDate('activity_log_history.created_at', '>=', $request->tanggal_awal)
             ->whereDate('activity_log_history.created_at', '<=', $request->tanggal_akhir)
-            ->when($request->activity, fn ($q, $act) => $q->where('activity_log_history.activity', $act))
-            ->when($request->input('columns.5.search.value'), fn ($q, $search) => $q->where('activity_log_history.properties', 'like', '%' . $search . '%'));
+            ->when($request->activity, fn ($q, $act) => $q->where('activity_log_history.activity', $act));
 
+        // Kolom alias / tambahan diarahkan ke kolom asli supaya filter thead & search tidak error
+        // Kolom 'id' hanya ada di log activity_log (dipakai view gabungan Logs Cutting), di sini diabaikan
         return DataTables::of($data)
+            ->filterColumn('id', fn ($q, $keyword) => $q)
+            ->filterColumn('properties_formatted', fn ($q, $keyword) => $q->where('activity_log_history.properties', 'like', '%' . $keyword . '%'))
+            ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->orderColumn('id', 'activity_log_history.created_at $1')
+            ->orderColumn('created_at', 'activity_log_history.created_at $1')
+            ->orderColumn('user_name', 'users.username $1')
             ->addColumn('properties_formatted', function ($row) {
                 $props = json_decode($row->properties, true);
 
@@ -2256,32 +2398,16 @@ class CuttingToolsController extends Controller
 
     public function exportLogsCutting(Request $request)
     {
-        if ($request->subject_type == 'form_cut_input') {
-            $type = 'FormCutInput';
-        } else {
-            $type = '';
+        if ($request->subject_type == 'form_cut_piece') {
+            return $this->exportLogsCuttingPiece($request);
         }
 
-        $data = DB::select("
-            SELECT
-                activity_log.created_at,
-                activity_log.description as activity,
-                activity_log.subject_id,
-                SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type,
-                activity_log.properties,
-                users.username AS user_name
-            FROM activity_log
-            LEFT JOIN users
-                ON users.id = activity_log.causer_id
-            WHERE activity_log.subject_type LIKE ?
-                AND activity_log.description = COALESCE(NULLIF(?, ''), activity_log.description)
-                AND DATE(activity_log.created_at) BETWEEN ? AND ?
-        ", [
-            '%' . $type . '%',
-            $request->activity,
-            $request->tanggal_awal,
-            $request->tanggal_akhir
-        ]);
+        if ($request->subject_type == 'scanned_item') {
+            return $this->exportLogsScannedItem($request);
+        }
+
+        // form_cut_input / form_reject
+        $data = $this->logsCuttingExportRows($request->subject_type, $request);
 
         $filename = 'Logs_Cutting_' . $request->tanggal_awal . '_' . $request->tanggal_akhir . '.xlsx';
 
@@ -2292,28 +2418,12 @@ class CuttingToolsController extends Controller
         collect($data)->chunk(1000)->each(function ($rows) use ($sheet) {
             $sheet->writeAreas();
             foreach ($rows as $row) {
-                $props = json_decode($row->properties, true);
-                $lines = [];
-                if ($props) {
-                    $attributes = $props['attributes'] ?? [];
-                    $old        = $props['old'] ?? [];
-                    $keys = array_unique(array_merge(array_keys($attributes), array_keys($old)));
-                    foreach ($keys as $key) {
-                        $newVal = $attributes[$key] ?? null;
-                        $oldVal = $old[$key] ?? null;
-                        if ($oldVal !== null && $newVal !== null && $oldVal != $newVal) {
-                            $lines[] = "{$key}: {$oldVal} -> {$newVal}";
-                        } elseif ($newVal !== null && $oldVal === null) {
-                            $lines[] = "{$key}: {$newVal}";
-                        }
-                    }
-                }
                 $sheet->writeRow([
                     $row->created_at   ?? '',
                     $row->subject_id   ?? '',
                     $row->activity     ?? '',
                     $row->subject_type ?? '',
-                    implode("\n", $lines),
+                    $this->formatActivityLogProperties($row->properties, false),
                     $row->user_name    ?? '',
                 ]);
             }
@@ -2389,27 +2499,34 @@ class CuttingToolsController extends Controller
         return $excel->download($filename);
     }
 
+    /**
+     * Data export Logs Cutting dari activity_log (Form Cutting / Scanned Item),
+     * memakai filter yang sama dengan getLogsCutting supaya index terpakai.
+     */
+    private function logsCuttingExportRows(?string $subjectType, Request $request)
+    {
+        [$dari, $sampai] = $this->logsDateRange($request->tanggal_awal, $request->tanggal_akhir);
+
+        return DB::table('activity_log')
+            ->select(
+                'activity_log.created_at',
+                'activity_log.description as activity',
+                'activity_log.subject_id',
+                DB::raw("SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type"),
+                'activity_log.properties',
+                'users.username AS user_name'
+            )
+            ->leftJoin('users', 'users.id', '=', 'activity_log.causer_id')
+            ->whereIn('activity_log.subject_type', $this->logsCuttingSubjectTypes($subjectType))
+            ->where('activity_log.created_at', '>=', $dari)
+            ->where('activity_log.created_at', '<', $sampai)
+            ->when($request->activity, fn ($q, $act) => $q->where('activity_log.description', $act))
+            ->get();
+    }
+
     public function exportLogsScannedItem(Request $request)
     {
-        $data = DB::select("
-            SELECT
-                activity_log.created_at,
-                activity_log.description as activity,
-                activity_log.subject_id,
-                SUBSTRING_INDEX(activity_log.subject_type, '\\\\', -1) AS subject_type,
-                activity_log.properties,
-                users.username AS user_name
-            FROM activity_log
-            LEFT JOIN users
-                ON users.id = activity_log.causer_id
-            WHERE activity_log.subject_type LIKE '%ScannedItem%'
-                AND activity_log.description = COALESCE(NULLIF(?, ''), activity_log.description)
-                AND DATE(activity_log.created_at) BETWEEN ? AND ?
-        ", [
-            $request->activity,
-            $request->tanggal_awal,
-            $request->tanggal_akhir
-        ]);
+        $data = $this->logsCuttingExportRows('scanned_item', $request);
 
         $filename = 'Logs_Scanned_Item_' . $request->tanggal_awal . '_' . $request->tanggal_akhir . '.xlsx';
 
@@ -2420,28 +2537,12 @@ class CuttingToolsController extends Controller
         collect($data)->chunk(1000)->each(function ($rows) use ($sheet) {
             $sheet->writeAreas();
             foreach ($rows as $row) {
-                $props = json_decode($row->properties, true);
-                $lines = [];
-                if ($props) {
-                    $attributes = $props['attributes'] ?? [];
-                    $old        = $props['old'] ?? [];
-                    $keys = array_unique(array_merge(array_keys($attributes), array_keys($old)));
-                    foreach ($keys as $key) {
-                        $newVal = $attributes[$key] ?? null;
-                        $oldVal = $old[$key] ?? null;
-                        if ($oldVal !== null && $newVal !== null && $oldVal != $newVal) {
-                            $lines[] = "{$key}: {$oldVal} -> {$newVal}";
-                        } elseif ($newVal !== null && $oldVal === null) {
-                            $lines[] = "{$key}: {$newVal}";
-                        }
-                    }
-                }
                 $sheet->writeRow([
                     $row->created_at   ?? '',
                     $row->subject_id   ?? '',
                     $row->activity     ?? '',
                     $row->subject_type ?? '',
-                    implode("\n", $lines),
+                    $this->formatActivityLogProperties($row->properties, false),
                     $row->user_name    ?? '',
                 ]);
             }

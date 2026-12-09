@@ -45,13 +45,19 @@
         height: calc(100% - var(--bs-modal-margin) * 2);
     }
 
+    /*
+        overflow-y: auto (bukan hidden) sebagai cadangan untuk konten dinamis : kalau .modal-body
+        dibungkus elemen lain (hasil render ajax / wrapper div) sehingga tidak bisa menyusut,
+        isi modal tetap bisa di-scroll dari .modal-content, bukan terpotong.
+    */
     .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) .modal-content {
         max-height: 100%;
-        overflow: hidden;
+        overflow-y: auto;
     }
 
     .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) .modal-body {
         overflow-y: auto;
+        min-height: 0;
     }
 
     /* Form yang membungkus .modal-content tidak ikut jadi kotak layout, supaya tinggi tetap terkunci */

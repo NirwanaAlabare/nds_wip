@@ -399,6 +399,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/cutting/update-roll-created-at', 'updateRollCreatedAt')->name('update-created-at-spreading-roll')->middleware("role:superadmin");
             Route::get('/cutting/insert-time', 'getInsertTime')->name('get-insert-time-spreading-roll')->middleware("role:superadmin");
             Route::post('/cutting/store-roll', 'storeAddedRoll')->name('store-added-spreading-roll')->middleware("role:superadmin");
+            Route::get('/cutting/check-scanned-item/{id?}', 'checkScannedItemExists')->name('check-scanned-item-exists')->middleware("role:superadmin");
             Route::get('/check-stocker-form', 'checkStockerForm')->name('check-stocker-form');
         });
 
@@ -552,6 +553,7 @@ Route::middleware('auth')->group(function () {
 
             // Restore from activity log
             Route::post('/restore-activity-log', 'restoreActivityLog')->name('restore-activity-log');
+            Route::post('/restore-activity-log-mass', 'restoreActivityLogMass')->name('restore-activity-log-mass');
 
             // Rekap Custom
             Route::post('/rekap-fabric-custom', 'rekapFabricCustom')->name('rekap-fabric-custom');
@@ -587,6 +589,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/delete-empty-piece-detail', 'deleteEmptyPieceDetail')->name('delete-empty-piece-detail');
 
             // Logs cutting
+            Route::get('/logs-cutting', 'logsCutting')->name('logs-cutting');
             Route::get('/get-logs-cutting', 'getLogsCutting')->name('get-logs-cutting');
             Route::get('/get-logs-cutting-activity', 'getLogsCuttingActivity')->name('get-logs-cutting-activity');
             Route::get('/export-logs-cutting', 'exportLogsCutting')->name('export-logs-cutting');
