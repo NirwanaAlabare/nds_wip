@@ -170,7 +170,7 @@
                 <div class="d-flex justify-content-end gap-1">
                     <a href="{{ route('cutting-reject') }}" class="btn btn-sm btn-danger"><i class="fa fa-times"></i>
                         BATAL</a>
-                    <button type="submit" class="btn btn-sm btn-sb-secondary"><i class="fa fa-check"></i>
+                    <button type="submit" class="btn btn-sm btn-sb-secondary" id="btn-submit"><i class="fa fa-check"></i>
                         SIMPAN</button>
                 </div>
             </div>
@@ -372,7 +372,6 @@
         // Initialize Select2BS4 Elements
         $('.select2bs4').select2({
             theme: 'bootstrap4',
-            containerCssClass: 'form-control-sm',
             templateResult: function (data) {
                 if (!data.id) return data.text;
 
@@ -386,8 +385,8 @@
                             'margin: -6px -12px; ' +
                             'padding: 6px 12px; ' +
                             'border-radius: 2px;' +
-                        '">' + 
-                            data.text + 
+                        '">' +
+                            data.text +
                         '</div>'
                     );
                 }
@@ -425,7 +424,6 @@
 
                     element.classList.add("d-none");
 
-
                     // 🔹 Reset semua input di card Input Fabric
                     const fabricInputs = document.querySelectorAll('#cardInputFabric input');
                     fabricInputs.forEach(input => {
@@ -440,7 +438,7 @@
 
                     datatable_list.ajax.reload();
 
-
+                    setFormSubmit();
                 }
             });
         }
@@ -602,6 +600,8 @@
                     if (response) {
                         document.getElementById("id").value = response.id;
                         document.getElementById("no_form").value = response.no_form;
+
+                        $("#btn-submit").prop("disabled", false);
                     }
                 },
                 error: function(jqXHR) {
@@ -963,6 +963,18 @@
 
             // Hitung sekali saat halaman load
             updateTotals();
+
+            // Set form submit
+            setFormSubmit();
         });
+
+        function setFormSubmit() {
+            // Submit disable
+            if ($("#id").val() && $("#no_form").val()) {
+                $("#btn-submit").prop("disabled", false);
+            } else {
+                $("#btn-submit").prop("disabled", true);
+            }
+        }
     </script>
 @endsection

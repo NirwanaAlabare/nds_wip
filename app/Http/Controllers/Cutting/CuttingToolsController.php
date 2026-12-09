@@ -109,24 +109,21 @@ class CuttingToolsController extends Controller
                 $message = 'Data dengan ID ' . $modelId . ' berhasil dikembalikan ke kondisi sebelum diupdate (dari log #' . $log->id . ').';
             }
 
-            if (in_array($modelClass, ["App\Models\Cutting\FormCutInputDetail", "App\Models\Cutting\Piping", "App\Models\Cutting\FormCutAlokasiGantiRejectPanel"])) {
+            // Model pemakaian roll: hitung ulang rantai qty roll + scanned_item setelah restore
+            $rollColumns = [
+                "App\Models\Cutting\FormCutInputDetail"             => "id_roll",
+                "App\Models\Cutting\Piping"                         => "id_roll",
+                "App\Models\Cutting\FormCutAlokasiGantiRejectPanel" => "barcode",
+                "App\Models\Cutting\FormCutRejectBarcode"           => "barcode",
+            ];
+
+            if (array_key_exists($modelClass, $rollColumns)) {
                 $model = $modelClass::find($log->subject_id);
 
-                $column = "id_roll";
-                switch ($modelClass) {
-                    case "App\Models\Cutting\FormCutInputDetail":
-                        $column = "id_roll";
-                        break;
-                    case "App\Models\Cutting\Piping":
-                        $column = "id_roll";
-                        break;
-                    case "App\Models\Cutting\FormCutAlokasiGantiRejectPanel":
-                        $column = "barcode";
-                        break;
+                if ($model && $model[$rollColumns[$modelClass]]) {
+                    $cuttingService = new CuttingService();
+                    $cuttingService->fixChainedQty($model[$rollColumns[$modelClass]], null);
                 }
-
-                $cuttingService = new CuttingService();
-                $cuttingService->fixChainedQty($model[$column], null);
             }
 
             return response()->json(['message' => $message]);
@@ -2161,6 +2158,11 @@ class CuttingToolsController extends Controller
             'scanned_item' => [
                 'App\Models\Cutting\ScannedItem',
             ],
+            'form_reject' => [
+                'App\Models\Cutting\FormCutReject',
+                'App\Models\Cutting\FormCutRejectDetail',
+                'App\Models\Cutting\FormCutRejectBarcode',
+            ],
         ][$subjectType] ?? [];
     }
 
@@ -2219,54 +2221,80 @@ class CuttingToolsController extends Controller
             ->orderColumn('activity', 'activity_log.description $1')
             ->orderColumn('subject_type', 'activity_log.subject_type $1')
             ->orderColumn('user_name', 'users.username $1')
-            ->addColumn('properties_formatted', function ($row) {
-
-                $props = json_decode($row->properties, true);
-
-                if (!$props) {
-                    return '-';
-                }
-
-                $attributes = $props['attributes'] ?? [];
-                $old        = $props['old'] ?? [];
-
-                $lines = [];
-
-                $keys = array_unique(
-                    array_merge(
-                        array_keys($attributes),
-                        array_keys($old)
-                    )
-                );
-
-                foreach ($keys as $key) {
-                    $newVal = $attributes[$key] ?? null;
-                    $oldVal = $old[$key] ?? null;
-
-                    if (
-                        $oldVal !== null &&
-                        $newVal !== null &&
-                        $oldVal != $newVal
-                    ) {
-                        $lines[] = "<b>{$key}</b>: <span class='text-muted'>"
-                            . e($oldVal)
-                            . "</span> → <span class='text-primary'>"
-                            . e($newVal)
-                            . "</span>";
-                    } elseif (
-                        $newVal !== null &&
-                        $oldVal === null
-                    ) {
-                        $lines[] = "<b>{$key}</b>: <span class='text-success'>"
-                            . e($newVal)
-                            . "</span>";
-                    }
-                }
-
-                return implode('<br>', $lines) ?: '-';
-            })
+            ->addColumn('properties_formatted', fn ($row) => $this->formatActivityLogProperties($row->properties, true))
             ->rawColumns(['properties_formatted'])
             ->toJson();
+    }
+
+    /**
+     * Format properties activity_log (attributes / old + key lain seperti route, action, url)
+     * untuk tabel ($html = true) maupun export Excel ($html = false).
+     * Nilai bisa berupa array (mis. log kustom created_details / deleted_relations): ditampilkan sebagai JSON.
+     */
+    private function formatActivityLogProperties($properties, bool $html)
+    {
+        $props = json_decode($properties, true);
+
+        if (!is_array($props) || !$props) {
+            return $html ? '-' : '';
+        }
+
+        $toString = function ($value) {
+            if (is_array($value)) {
+                return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+
+            if (is_bool($value)) {
+                return $value ? 'true' : 'false';
+            }
+
+            return (string) $value;
+        };
+
+        $esc = fn ($value) => $html ? e($toString($value)) : $toString($value);
+        $key = fn ($name) => $html ? '<b>' . e($name) . '</b>' : $name;
+
+        $attributes = is_array($props['attributes'] ?? null) ? $props['attributes'] : [];
+        $old        = is_array($props['old'] ?? null) ? $props['old'] : [];
+
+        $lines = [];
+
+        foreach (array_unique(array_merge(array_keys($attributes), array_keys($old))) as $name) {
+            $newVal = $attributes[$name] ?? null;
+            $oldVal = $old[$name] ?? null;
+
+            if ($oldVal !== null && $newVal !== null) {
+                if ($oldVal != $newVal) {
+                    // Berubah
+                    $lines[] = $html
+                        ? $key($name) . ": <span class='text-muted'>" . $esc($oldVal) . "</span> → <span class='text-primary'>" . $esc($newVal) . "</span>"
+                        : "{$name}: " . $esc($oldVal) . " -> " . $esc($newVal);
+                }
+            } elseif ($newVal !== null) {
+                // Hanya nilai baru (created / deleted)
+                $lines[] = $html
+                    ? $key($name) . ": <span class='text-success'>" . $esc($newVal) . "</span>"
+                    : "{$name}: " . $esc($newVal);
+            } elseif ($oldVal !== null) {
+                // Hanya nilai lama (mis. deleted_relations)
+                $lines[] = $html
+                    ? $key($name) . ": <span class='text-danger'>" . $esc($oldVal) . "</span>"
+                    : "{$name}: " . $esc($oldVal);
+            }
+        }
+
+        // Key lain di luar attributes / old (route, action, url, snapshot kustom, dll)
+        foreach ($props as $name => $value) {
+            if (in_array($name, ['attributes', 'old'], true) || $value === null || $value === '' || $value === []) {
+                continue;
+            }
+
+            $lines[] = $html
+                ? $key($name) . ": <span class='text-secondary'>" . $esc($value) . "</span>"
+                : "{$name}: " . $esc($value);
+        }
+
+        return implode($html ? '<br>' : "\n", $lines) ?: ($html ? '-' : '');
     }
 
     public function getLogsCuttingActivity(Request $request)
@@ -2378,7 +2406,8 @@ class CuttingToolsController extends Controller
             return $this->exportLogsScannedItem($request);
         }
 
-        $data = $this->logsCuttingExportRows('form_cut_input', $request);
+        // form_cut_input / form_reject
+        $data = $this->logsCuttingExportRows($request->subject_type, $request);
 
         $filename = 'Logs_Cutting_' . $request->tanggal_awal . '_' . $request->tanggal_akhir . '.xlsx';
 
@@ -2389,28 +2418,12 @@ class CuttingToolsController extends Controller
         collect($data)->chunk(1000)->each(function ($rows) use ($sheet) {
             $sheet->writeAreas();
             foreach ($rows as $row) {
-                $props = json_decode($row->properties, true);
-                $lines = [];
-                if ($props) {
-                    $attributes = $props['attributes'] ?? [];
-                    $old        = $props['old'] ?? [];
-                    $keys = array_unique(array_merge(array_keys($attributes), array_keys($old)));
-                    foreach ($keys as $key) {
-                        $newVal = $attributes[$key] ?? null;
-                        $oldVal = $old[$key] ?? null;
-                        if ($oldVal !== null && $newVal !== null && $oldVal != $newVal) {
-                            $lines[] = "{$key}: {$oldVal} -> {$newVal}";
-                        } elseif ($newVal !== null && $oldVal === null) {
-                            $lines[] = "{$key}: {$newVal}";
-                        }
-                    }
-                }
                 $sheet->writeRow([
                     $row->created_at   ?? '',
                     $row->subject_id   ?? '',
                     $row->activity     ?? '',
                     $row->subject_type ?? '',
-                    implode("\n", $lines),
+                    $this->formatActivityLogProperties($row->properties, false),
                     $row->user_name    ?? '',
                 ]);
             }
@@ -2490,7 +2503,7 @@ class CuttingToolsController extends Controller
      * Data export Logs Cutting dari activity_log (Form Cutting / Scanned Item),
      * memakai filter yang sama dengan getLogsCutting supaya index terpakai.
      */
-    private function logsCuttingExportRows(string $subjectType, Request $request)
+    private function logsCuttingExportRows(?string $subjectType, Request $request)
     {
         [$dari, $sampai] = $this->logsDateRange($request->tanggal_awal, $request->tanggal_akhir);
 
@@ -2524,28 +2537,12 @@ class CuttingToolsController extends Controller
         collect($data)->chunk(1000)->each(function ($rows) use ($sheet) {
             $sheet->writeAreas();
             foreach ($rows as $row) {
-                $props = json_decode($row->properties, true);
-                $lines = [];
-                if ($props) {
-                    $attributes = $props['attributes'] ?? [];
-                    $old        = $props['old'] ?? [];
-                    $keys = array_unique(array_merge(array_keys($attributes), array_keys($old)));
-                    foreach ($keys as $key) {
-                        $newVal = $attributes[$key] ?? null;
-                        $oldVal = $old[$key] ?? null;
-                        if ($oldVal !== null && $newVal !== null && $oldVal != $newVal) {
-                            $lines[] = "{$key}: {$oldVal} -> {$newVal}";
-                        } elseif ($newVal !== null && $oldVal === null) {
-                            $lines[] = "{$key}: {$newVal}";
-                        }
-                    }
-                }
                 $sheet->writeRow([
                     $row->created_at   ?? '',
                     $row->subject_id   ?? '',
                     $row->activity     ?? '',
                     $row->subject_type ?? '',
-                    implode("\n", $lines),
+                    $this->formatActivityLogProperties($row->properties, false),
                     $row->user_name    ?? '',
                 ]);
             }

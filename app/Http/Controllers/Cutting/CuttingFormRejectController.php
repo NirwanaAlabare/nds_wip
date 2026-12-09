@@ -150,13 +150,25 @@ class CuttingFormRejectController extends Controller
                         "size" => $currentSoDet->size,
                         "qty" => $request["qty"][$i],
                         "created_by" => Auth::user()->id,
-                        "created_by" => Auth::user()->username
+                        "created_by_username" => Auth::user()->username
                     ]);
                 }
 
                 $upsertFormCutRejectDetail = FormCutRejectDetail::upsert($formCutRejectDetails, ['form_id', 'so_det_id']);
 
                 if ($upsertFormCutRejectDetail) {
+                    // Log form cut reject detail
+                    activity()->
+                    performedOn($storeFormCutReject)-> // Sets subject_type & subject_id
+                    causedBy(Auth::user())->           // Sets causer_type & causer_id
+                    withProperties([
+                        'attributes' => $formCutRejectDetails,
+                        'route' => request()->route()->getName(),
+                        'action' => request()->route()->getActionMethod(),
+                        'url' => request()->fullUrl(),
+                    ])->
+                    log('created_details');
+
                     return array(
                         "status" => 200,
                         "message" => "Form Ganti Reject Berhasil disimpan.",
@@ -305,12 +317,15 @@ class CuttingFormRejectController extends Controller
                 //     );
                 // }
 
-                $oldForm = FormCutReject::find($validatedRequest["id"]);
+                $currentForm = FormCutReject::find($validatedRequest["id"]);
+                if (!$currentForm) {
+                    return ["status" => 400, "message" => "Form tidak ditemukan."];
+                }
 
-                $wsChanged = $oldForm->act_costing_ws != $validatedRequest["act_costing_ws"];
-                $colorChanged = $oldForm->color != $validatedRequest["color"];
+                $wsChanged = $currentForm->act_costing_ws != $validatedRequest["act_costing_ws"];
+                $colorChanged = $currentForm->color != $validatedRequest["color"];
 
-                $updateFormCutReject = FormCutReject::where("id", $validatedRequest["id"])->update([
+                $updateFormCutReject = $currentForm->update([
                     "no_form" => $validatedRequest["no_form"],
                     "tanggal" => $validatedRequest["tanggal"],
                     "act_costing_id" => $validatedRequest["act_costing_id"],
@@ -331,12 +346,27 @@ class CuttingFormRejectController extends Controller
                     // JIKA WS / COLOR BERUBAH
                     // =====================================================
                     if ($wsChanged || $colorChanged) {
+                        // ambil detail lama
+                        $oldDetails = FormCutRejectDetail::where("form_id", $validatedRequest["id"])->get();
 
                         // hapus detail lama
                         FormCutRejectDetail::where(
                             "form_id",
                             $validatedRequest["id"]
                         )->delete();
+
+                        // Delete detail logging
+                        activity()
+                            ->performedOn($currentForm)
+                            ->causedBy(Auth::user())
+                            ->withProperties([
+                                'old' => $oldDetails->toArray(),
+                                'reason' => 'WS or Color changed',
+                                'route' => request()->route()->getName(),
+                                'action' => request()->route()->getActionMethod(),
+                                'url' => request()->fullUrl(),
+                            ])
+                            ->log('deleted_details');
 
                         $newDetails = [];
 
@@ -363,7 +393,21 @@ class CuttingFormRejectController extends Controller
                             ];
                         }
 
-                        FormCutRejectDetail::insert($newDetails);
+                        // Insert detail logging
+                        if (count($newDetails) > 0) {
+                            FormCutRejectDetail::insert($newDetails);
+
+                            activity()
+                                ->performedOn($currentForm)
+                                ->causedBy(Auth::user())
+                                ->withProperties([
+                                    'attributes' => $newDetails,
+                                    'route' => request()->route()->getName(),
+                                    'action' => request()->route()->getActionMethod(),
+                                    'url' => request()->fullUrl(),
+                                ])
+                                ->log('inserted_new_details');
+                        }
                     }
 
                     // =====================================================
@@ -394,11 +438,25 @@ class CuttingFormRejectController extends Controller
                             ];
                         }
 
-                        FormCutRejectDetail::upsert(
-                            $formCutRejectDetails,
-                            ['form_id', 'so_det_id'],
-                            ['qty']
-                        );
+                        if (count($formCutRejectDetails) > 0) {
+                            FormCutRejectDetail::upsert(
+                                $formCutRejectDetails,
+                                ['form_id', 'so_det_id'],
+                                ['qty']
+                            );
+
+                            // Upsert detail logging
+                            activity()
+                                ->performedOn($currentForm)
+                                ->causedBy(Auth::user())
+                                ->withProperties([
+                                    'attributes' => $formCutRejectDetails,
+                                    'route' => request()->route()->getName(),
+                                    'action' => request()->route()->getActionMethod(),
+                                    'url' => request()->fullUrl(),
+                                ])
+                                ->log('updated_details');
+                        }
                     }
 
                     return [
@@ -466,42 +524,69 @@ class CuttingFormRejectController extends Controller
             $rejectRolls = [];
 
             DB::transaction(function () use ($id, &$rejectRolls) {
-                $deleteFormCutReject = FormCutReject::where('id', $id)->delete();
+                // 1. Ambil parent model terlebih dahulu agar bisa memicu event 'deleted' otomatis
+                $formCutReject = FormCutReject::find($id);
 
-                if (! $deleteFormCutReject) {
+                if (! $formCutReject) {
                     throw new \Exception('Form Cut Reject not found.');
                 }
 
-                // Detail
-                FormCutRejectDetail::where('form_id', $id)->delete();
+                // 2. Ambil semua data child SEBELUM dihapus untuk keperluan log & kalkulasi roll
+                $oldDetails = FormCutRejectDetail::where('form_id', $id)->get();
 
-                // Barcode (Roll)
-                // Qty roll sebelum dipakai di form reject ini (baris paling awal per roll)
-                $formCutRejectRolls = FormCutRejectBarcode::where('form_id', $id)->orderBy('created_at', 'asc')->get();
+                $formCutRejectRolls = FormCutRejectBarcode::where('form_id', $id)
+                    ->orderBy('created_at', 'asc')
+                    ->get();
+
                 foreach ($formCutRejectRolls as $roll) {
                     if ($roll->barcode && !array_key_exists($roll->barcode, $rejectRolls)) {
                         $rejectRolls[$roll->barcode] = $roll->qty_roll;
                     }
                 }
 
+                $stockers = Stocker::where('form_reject_id', $id)->get();
+
+                // 3. Hapus semua child records (bulk delete)
+                FormCutRejectDetail::where('form_id', $id)->delete();
                 FormCutRejectBarcode::where('form_id', $id)->delete();
 
-                // Stocker
-                $stockers = Stocker::where('form_reject_id', $id)->get();
+                $deletedRelatedCounts = [];
 
                 if ($stockers->isNotEmpty()) {
                     $stockerIds = $stockers->pluck('id');
-                    $stockerIdQrs = $stockers->pluck('id_qr_stocker');
+                    $stockerIdQrs = $stockers->pluck('id_qr_stocker')->filter(); // filter() mencegah null masuk ke whereIn
 
-                    LoadingLine::whereIn('stocker_id', $stockerIds)->delete();
-                    TrolleyStocker::whereIn('stocker_id', $stockerIds)->delete();
-                    DCIn::whereIn('id_qr_stocker', $stockerIdQrs)->delete();
-                    SecondaryInhouseIn::whereIn('id_qr_stocker', $stockerIdQrs)->delete();
-                    SecondaryInhouse::whereIn('id_qr_stocker', $stockerIdQrs)->delete();
-                    SecondaryIn::whereIn('id_qr_stocker', $stockerIdQrs)->delete();
+                    $deletedRelatedCounts = [
+                        'loading_lines' => LoadingLine::whereIn('stocker_id', $stockerIds)->delete(),
+                        'trolley_stockers' => TrolleyStocker::whereIn('stocker_id', $stockerIds)->delete(),
+                        'dc_ins' => DCIn::whereIn('id_qr_stocker', $stockerIdQrs)->delete(),
+                        'secondary_inhouse_ins' => SecondaryInhouseIn::whereIn('id_qr_stocker', $stockerIdQrs)->delete(),
+                        'secondary_inhouses' => SecondaryInhouse::whereIn('id_qr_stocker', $stockerIdQrs)->delete(),
+                        'secondary_ins' => SecondaryIn::whereIn('id_qr_stocker', $stockerIdQrs)->delete(),
+                    ];
 
                     Stocker::where('form_reject_id', $id)->delete();
                 }
+
+                // 4. Catat semua child yang terhapus ke activity_log
+                activity()
+                    ->performedOn($formCutReject)
+                    ->causedBy(Auth::user())
+                    ->withProperties([
+                        'old' => [
+                            'details' => $oldDetails->toArray(),
+                            'barcodes' => $formCutRejectRolls->toArray(),
+                            'stockers' => $stockers->toArray(),
+                            'related_deleted_counts' => $deletedRelatedCounts,
+                        ],
+                        'route' => request()->route()->getName(),
+                        'action' => request()->route()->getActionMethod(),
+                        'url' => request()->fullUrl(),
+                    ])
+                    ->log('deleted_relations');
+
+                // 5. Terakhir, hapus parent model (memicu log 'deleted' otomatis untuk FormCutReject)
+                $formCutReject->delete();
             });
 
             // Rantai qty roll yang dipakai di form reject ini
@@ -511,9 +596,13 @@ class CuttingFormRejectController extends Controller
                     $cuttingService->fixChainedQty($barcode, null);
                 } else {
                     // tidak ada pemakaian lain: kembalikan qty roll seperti sebelum dipakai
-                    ScannedItem::where('id_roll', $barcode)->update([
-                        'qty' => $qtyRoll,
-                    ]);
+                    // Lewat model (bukan mass update) supaya perubahan qty tercatat di activity_log
+                    $scannedItem = ScannedItem::where('id_roll', $barcode)->first();
+                    if ($scannedItem) {
+                        $scannedItem->update([
+                            'qty' => $qtyRoll,
+                        ]);
+                    }
                 }
             }
 
@@ -677,7 +766,7 @@ class CuttingFormRejectController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::table('form_cut_reject_barcode')->insertGetId([
+            FormCutReject::create([
                 'form_id'               => $id,
                 'tgl_trans'             => $today,
                 'barcode'               => $barcode,
@@ -812,13 +901,17 @@ class CuttingFormRejectController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::table('form_cut_reject_barcode')->where('id', $row->id)->update([
-                'qty_pakai' => $qtyPakai,
-                'qty_reject' => $qtyReject,
-                'sisa_kain' => $qtySisa,
-                'qty_total' => round($qtyPakai + $qtyReject, 2),
-                'updated_at' => Carbon::now(),
-            ]);
+            $barcodeRow = FormCutRejectBarcode::find($row->id);
+
+            if ($barcodeRow) {
+                $barcodeRow->update([
+                    'qty_pakai'  => $qtyPakai,
+                    'qty_reject' => $qtyReject,
+                    'sisa_kain'  => $qtySisa,
+                    'qty_total'  => round($qtyPakai + $qtyReject, 2),
+                    'updated_at' => Carbon::now(),
+                ]);
+            }
 
             // Rantai qty roll (pemakaian setelahnya) + scanned_item
             $cuttingService->fixChainedQty($row->barcode, null);
@@ -895,16 +988,21 @@ class CuttingFormRejectController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::table('form_cut_reject_barcode')->where('id', $row->id)->delete();
+            $currentForm = FormCutRejectBarcode::find($row->id);
+            $currentForm->delete();
 
             if ($cuttingService->isRollUsed($row->barcode)) {
                 // masih ada pemakaian lain: hitung ulang rantai qty + scanned_item
                 $cuttingService->fixChainedQty($row->barcode, null);
             } else {
                 // tidak ada pemakaian lain: kembalikan qty roll seperti sebelum dipakai
-                ScannedItem::where('id_roll', $row->barcode)->update([
-                    'qty' => $row->qty_roll,
-                ]);
+                // Lewat model (bukan mass update) supaya perubahan qty tercatat di activity_log
+                $scannedItem = ScannedItem::where('id_roll', $row->barcode)->first();
+                if ($scannedItem) {
+                    $scannedItem->update([
+                        'qty' => $row->qty_roll,
+                    ]);
+                }
             }
 
             DB::commit();
