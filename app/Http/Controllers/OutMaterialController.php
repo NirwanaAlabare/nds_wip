@@ -301,11 +301,11 @@ class OutMaterialController extends Controller
     public function showdetailitem(Request $request)
     {
 
-        $det_item = DB::connection('mysql_sb')->select("select no_barcode id_roll, id_item, id_jo, kode_lok kode_rak, itemdesc, kode_lok raknya, no_lot lot_no, no_roll roll_no, sal_akhir qty_sisa, satuan unit from data_stock_fabric where id_jo='" . $request->id_jo . "' and id_item='" . $request->id_item . "'");
+        $det_item = DB::connection('mysql_sb')->select("select no_barcode id_roll, id_item, id_jo, kode_lok kode_rak, itemdesc, kode_lok raknya, no_lot lot_no, no_roll roll_no, no_roll_buyer, sal_akhir qty_sisa, satuan unit from data_stock_fabric where id_jo='" . $request->id_jo . "' and id_item='" . $request->id_item . "'");
 
         // Stok dari view bisa lebih besar dari aslinya bila ada transaksi backdate setelah copy saldo,
         // jadi dibatasi dengan stok akurat per barcode.
-        $det_item = $this->capRowsToAvailableStock($det_item, 'qty_sisa');
+        $det_item = $this->fillRollBuyer($this->capRowsToAvailableStock($det_item, 'qty_sisa'));
 
         // $det_item = DB::connection('mysql_sb')->select("select id_roll,id_item,id_jo,kode_rak,itemdesc,raknya,lot_no, roll_no, qty_sisa, unit from (select br.id id_roll,br.id_h,brh.id_item,brh.id_jo,roll_no,lot_no,roll_qty,roll_qty_used,roll_qty - roll_qty_used qty_sisa,roll_foc,br.unit, concat(kode_rak,' ',nama_rak) raknya,kode_rak,br.barcode, mi.itemdesc from bpb_roll br inner join
         //         bpb_roll_h brh on br.id_h=brh.id
@@ -325,6 +325,7 @@ class OutMaterialController extends Controller
         <th class="text-center" style="font-size: 0.6rem;width: 10%;">Lokasi</th>
         <th class="text-center" style="font-size: 0.6rem;width: 13%;">No Lot</th>
         <th class="text-center" style="font-size: 0.6rem;width: 10%;">No Roll</th>
+        <th class="text-center" style="font-size: 0.6rem;width: 10%;">No Roll Buyer</th>
         <th class="text-center" style="font-size: 0.6rem;width: 13%;">Stok</th>
         <th class="text-center" style="font-size: 0.6rem;width: 13%;">Satuan</th>
         <th class="text-center" style="font-size: 0.6rem;width: 13%;">Qty Out</th>
@@ -346,6 +347,7 @@ class OutMaterialController extends Controller
             <td >'.$detitem->raknya.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="rak'.$x.'" name="rak['.$x.']" value="'.$detitem->kode_rak.'" / readonly></td>
             <td >'.$detitem->lot_no.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="no_lot'.$x.'" name="no_lot['.$x.']" value="'.$detitem->lot_no.'" / readonly></td>
             <td >'.$detitem->roll_no.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="no_roll'.$x.'" name="no_roll['.$x.']" value="'.$detitem->roll_no.'" / readonly></td>
+            <td >'.e($detitem->no_roll_buyer).'</td>
             <td class="text-right">'.$detitem->qty_sisa.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="qty_stok'.$x.'" name="qty_stok['.$x.']" value="'.$detitem->qty_sisa.'" / readonly></td>
             <td >'.$detitem->unit.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="unit'.$x.'" name="unit['.$x.']" value="'.$detitem->unit.'" / readonly></td>
             <td><input style="width:90px;text-align:right;" class="form-control" type="text" id="qty_out'.$x.'" name="qty_out['.$x.']" value="" onkeyup="sum_qty_item(this.value)" / disabled></td>
@@ -379,7 +381,7 @@ class OutMaterialController extends Controller
     {
         // dd(str_replace(",","','",$request->id_barcode));
         // dd($request->id_barcode);
-        $det_item = DB::connection('mysql_sb')->select("select no_barcode id_roll, a.id_item, id_jo ,no_roll roll_no, no_lot lot_no, b.goods_code, b.itemdesc, sal_akhir sisa, satuan unit, kode_lok kode_rak, kpno from data_stock_fabric a INNER JOIN masteritem b on a.id_item = b.id_item where no_barcode in (" . $request->id_barcode . ") and sal_akhir > 0");
+        $det_item = DB::connection('mysql_sb')->select("select no_barcode id_roll, a.id_item, id_jo ,no_roll roll_no, no_roll_buyer, no_lot lot_no, b.goods_code, b.itemdesc, sal_akhir sisa, satuan unit, kode_lok kode_rak, kpno from data_stock_fabric a INNER JOIN masteritem b on a.id_item = b.id_item where no_barcode in (" . $request->id_barcode . ") and sal_akhir > 0");
 
 //         $det_item = DB::connection('mysql_sb')->select("select id id_roll,id_item ,id_jo ,no_roll roll_no, no_lot lot_no,kode_item goods_code,item_desc itemdesc,qty_aktual sisa,satuan unit,kode_lok kode_rak,no_ws kpno from whs_lokasi_inmaterial where id in (" . $request->id_barcode . ")
 //             UNION
@@ -391,7 +393,7 @@ class OutMaterialController extends Controller
 
         // Stok dari view bisa lebih besar dari aslinya bila ada transaksi backdate setelah copy saldo,
         // jadi dibatasi dengan stok akurat per barcode.
-        $det_item = $this->capRowsToAvailableStock($det_item, 'sisa');
+        $det_item = $this->fillRollBuyer($this->capRowsToAvailableStock($det_item, 'sisa'));
 
 //     $sum_item = DB::connection('mysql_sb')->select("select count(id_roll) ttl_roll from (select id id_roll,id_item ,id_jo ,no_roll roll_no, no_lot lot_no,kode_item goods_code,item_desc itemdesc,qty_aktual sisa,satuan unit,kode_lok kode_rak,no_ws kpno from whs_lokasi_inmaterial where id in (" . $request->id_barcode . ")
 // UNION
@@ -409,6 +411,7 @@ class OutMaterialController extends Controller
         <th class="text-center" style="font-size: 0.6rem;width: 10%;">No Barcode</th>
         <th class="text-center" style="font-size: 0.6rem;width: 10%;">Lokasi</th>
         <th class="text-center" style="font-size: 0.6rem;width: 10%;">No Roll</th>
+        <th class="text-center" style="font-size: 0.6rem;width: 10%;">No Roll Buyer</th>
         <th class="text-center" style="font-size: 0.6rem;width: 11%;">No Lot</th>
         <th class="text-center" style="font-size: 0.6rem;width: 11%;">ID Item</th>
         <th class="text-center" style="font-size: 0.6rem;width: 14%;">Nama Barang</th>
@@ -430,6 +433,7 @@ class OutMaterialController extends Controller
             <td> '.$detitem->id_roll.'</td>
             <td> '.$detitem->kode_rak.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="rak'.$x.'" name="rak['.$x.']" value="'.$detitem->kode_rak.'" / readonly></td>
             <td> '.$detitem->roll_no.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="no_roll'.$x.'" name="no_roll['.$x.']" value="'.$detitem->roll_no.'" / readonly></td>
+            <td> '.e($detitem->no_roll_buyer).'</td>
             <td> '.$detitem->lot_no.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="no_lot'.$x.'" name="no_lot['.$x.']" value="'.$detitem->lot_no.'" / readonly></td>
             <td> '.$detitem->id_item.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="id_item'.$x.'" name="id_item['.$x.']" value="'.$detitem->id_item.'" / readonly></td>
             <td> '.$detitem->itemdesc.' <input style="width:100%;align:center;" class="form-control" type="hidden" id="itemdesc'.$x.'" name="itemdesc['.$x.']" value="'.$detitem->itemdesc.'" / readonly></td>
@@ -1394,7 +1398,7 @@ public function pdfoutmaterial(Request $request, $id)
 
     public function showdetailBppb(Request $request)
     {
-        $det_bppb = DB::connection('mysql_sb')->select(" select id, id_roll, no_roll, no_lot, satuan, qty_out, no_rak from whs_bppb_det where no_bppb = '".$request->no_bppb."' and id_item = '".$request->id_item."' and id_jo = '".$request->id_jo."'");
+        $det_bppb = DB::connection('mysql_sb')->select(" select id, id_roll, no_roll, no_roll_buyer, no_lot, satuan, qty_out, no_rak from whs_bppb_det where no_bppb = '".$request->no_bppb."' and id_item = '".$request->id_item."' and id_jo = '".$request->id_jo."'");
     // dd($det_bppb);
 
         $html = '
@@ -1404,6 +1408,7 @@ public function pdfoutmaterial(Request $request, $id)
         <tr>
         <th class="text-center" style="font-size: 0.7rem;">No Barcode</th>
         <th class="text-center" style="font-size: 0.7rem;">No Roll</th>
+        <th class="text-center" style="font-size: 0.7rem;">No Roll Buyer</th>
         <th class="text-center" style="font-size: 0.7rem;">No Lot</th>
         <th class="text-center" style="font-size: 0.7rem;">Lokasi</th>
         <th class="text-center" style="font-size: 0.7rem;">Satuan</th>
@@ -1419,11 +1424,12 @@ public function pdfoutmaterial(Request $request, $id)
             <tr data-id_roll="'.$det->id_roll.'">
             <td class="text-center">'.$det->id_roll.'</td>
             <td class="text-center">'.$det->no_roll.'</td>
+            <td class="text-center">'.e($det->no_roll_buyer).'</td>
             <td class="text-center">'.$det->no_lot.'</td>
             <td class="text-center">'.$det->no_rak.'</td>
             <td class="text-center">'.$det->satuan.'</td>
-            <td class="text-left editable" contenteditable="true">'.$det->qty_out.'</td>
-            <td class="text-center">'.$det->id.'</td>
+            <td class="text-left editable qty-out-cell" contenteditable="true">'.$det->qty_out.'</td>
+            <td class="text-center id-det-cell">'.$det->id.'</td>
             </tr>
             ';
         }
@@ -1507,6 +1513,37 @@ public function pdfoutmaterial(Request $request, $id)
     // Batasi qty stok tiap baris dari view (per barcode+lokasi) dengan stok akurat per barcode. Bila satu barcode
     // punya beberapa baris lokasi, stok akurat dialokasikan berurutan supaya totalnya tidak melebihi stok akurat.
     // Baris yang stoknya habis dibuang.
+    // no_roll_buyer dari view data_stock_fabric bisa kosong (saldo dari copy saldo tidak membawa kolom ini),
+    // jadi dilengkapi dari data penerimaan barcode yang sama (baris pertama yang terisi), sama seperti saat simpan BPPB.
+    private function fillRollBuyer(array $rows)
+    {
+        $kosong = array_values(array_unique(array_map(fn($row) => $row->id_roll, array_filter($rows, fn($row) => trim((string) ($row->no_roll_buyer ?? '')) === ''))));
+
+        if (empty($kosong)) {
+            return $rows;
+        }
+
+        $map = [];
+        foreach (array_chunk($kosong, 500) as $chunk) {
+            $found = DB::connection('mysql_sb')->select("
+                select no_barcode, no_roll_buyer from whs_lokasi_inmaterial
+                where no_barcode in (" . implode(',', array_fill(0, count($chunk), '?')) . ") and no_roll_buyer <> ''
+                order by id
+            ", $chunk);
+            foreach ($found as $f) {
+                $map[$f->no_barcode] = $map[$f->no_barcode] ?? $f->no_roll_buyer;
+            }
+        }
+
+        foreach ($rows as $row) {
+            if (trim((string) ($row->no_roll_buyer ?? '')) === '') {
+                $row->no_roll_buyer = $map[$row->id_roll] ?? '';
+            }
+        }
+
+        return $rows;
+    }
+
     private function capRowsToAvailableStock(array $rows, $qtyField)
     {
         $available = $this->getAvailableQtyByBarcode(array_map(fn($row) => $row->id_roll, $rows));
@@ -1802,7 +1839,7 @@ public function pdfoutmaterial(Request $request, $id)
             for ($i = 1; $i <= $request['tot_roll']; $i++) {
                 if ($request["qty_out"][$i] > 0) {
 
-                    $barcode_in = DB::connection('mysql_sb')->select("select no_roll_buyer, IFNULL(np_curr_rev,np_curr) np_curr, np_tgl_in, IFNULL(np_price_rev,np_price) np_price from whs_lokasi_inmaterial where no_barcode = ? ORDER BY id ASC LIMIT 1", [$request["id_roll"][$i] ?? null]);
+                    $barcode_in = DB::connection('mysql_sb')->select("select (select x.no_roll_buyer from whs_lokasi_inmaterial x where x.no_barcode = a.no_barcode and x.no_roll_buyer <> '' order by x.id limit 1) no_roll_buyer, IFNULL(np_curr_rev,np_curr) np_curr, np_tgl_in, IFNULL(np_price_rev,np_price) np_price from whs_lokasi_inmaterial a where no_barcode = ? ORDER BY id ASC LIMIT 1", [$request["id_roll"][$i] ?? null]);
                     $no_roll_buyer = $barcode_in ? $barcode_in[0]->no_roll_buyer : null;
                     $np_curr = $barcode_in ? $barcode_in[0]->np_curr : null;
                     $np_tgl_in = $barcode_in ? $barcode_in[0]->np_tgl_in : null;
@@ -1943,7 +1980,7 @@ public function pdfoutmaterial(Request $request, $id)
                 foreach ($qtyOut as $key => $value) {
                     if ($request['qty_out'][$key] > 0) {
 
-                        $barcode_in = DB::connection('mysql_sb')->select("select no_roll_buyer, IFNULL(np_curr_rev,np_curr) np_curr, np_tgl_in, IFNULL(np_price_rev,np_price) np_price from whs_lokasi_inmaterial where no_barcode = ? ORDER BY id ASC LIMIT 1", [$request["id_roll"][$key] ?? null]);
+                        $barcode_in = DB::connection('mysql_sb')->select("select (select x.no_roll_buyer from whs_lokasi_inmaterial x where x.no_barcode = a.no_barcode and x.no_roll_buyer <> '' order by x.id limit 1) no_roll_buyer, IFNULL(np_curr_rev,np_curr) np_curr, np_tgl_in, IFNULL(np_price_rev,np_price) np_price from whs_lokasi_inmaterial a where no_barcode = ? ORDER BY id ASC LIMIT 1", [$request["id_roll"][$key] ?? null]);
                         $no_roll_buyer = $barcode_in ? $barcode_in[0]->no_roll_buyer : null;
                         $np_curr = $barcode_in ? $barcode_in[0]->np_curr : null;
                         $np_tgl_in = $barcode_in ? $barcode_in[0]->np_tgl_in : null;

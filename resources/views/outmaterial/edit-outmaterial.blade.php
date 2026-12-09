@@ -1440,7 +1440,7 @@ function sum_qty_barcode(val){
     function updateQtyTotal() {
         let total = 0;
         $('#tableshow tbody tr').each(function(){
-            let val = parseFloat($(this).find('td:eq(5)').text()) || 0; // kolom 5 = Qty Aktual
+            let val = parseFloat($(this).find('td.qty-out-cell').text()) || 0; // kolom Qty Out
             total += val;
         });
         $('#mdl_qty_out').val(total.toFixed(2));
@@ -1549,7 +1549,7 @@ function sum_qty_barcode(val){
     function updateQtyTotal() {
         let total = 0;
         $('#tableshow tbody tr').each(function(){
-            let val = parseFloat($(this).find('td:eq(5)').text()) || 0;
+            let val = parseFloat($(this).find('td.qty-out-cell').text()) || 0;
             total += val;
         });
         
@@ -1560,7 +1560,7 @@ function sum_qty_barcode(val){
 
 
     // Saat user mengubah qty di kolom qty aktual
-    $(document).on('keyup blur', '#tableshow td:nth-child(6)', function() {
+    $(document).on('keyup blur', '#tableshow td.qty-out-cell', function() {
         let value = $(this).text().trim();
 
         if (value === '' || isNaN(value)) {
@@ -1583,11 +1583,10 @@ function saveEditedBppbDet() {
     const rows = [];
     $("#tableshow tbody tr").each(function() {
         const id_roll = $(this).data('id_roll');
-        const cols = $(this).find('td');
         rows.push({
             id_roll: id_roll,
-            id_bppbdet: $(cols[6]).text().trim(),
-            qty_out: $(cols[5]).text().trim(),
+            id_bppbdet: $(this).find('td.id-det-cell').text().trim(),
+            qty_out: $(this).find('td.qty-out-cell').text().trim(),
             no_bppb: $('#mdl_no_bppb').val(),
             id_item: $('#mdl_id_item').val(),
             id_jo: $('#mdl_id_jo').val(),
