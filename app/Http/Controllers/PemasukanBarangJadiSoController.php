@@ -360,7 +360,7 @@ class PemasukanBarangJadiSoController extends Controller
         // Satu baris per PO + so_det (tanpa karton), qty global:
         // qty_pl = total packing_master_packing_list.qty, qty_scan = jumlah scan packing out,
         // qty_masuk = total BPB FG status_input nds per so_det + PO (po_fg), selain nds = 0,
-        //             dikurangi retur FG (bppb FG/RO, remark RETUR) per so_det + PO
+        //             dikurangi retur FG (bppb FG/RO, status_retur Y) per so_det + PO
         $rows = DB::select("
             select pl.po,
                 pl.id_so_det,
@@ -405,7 +405,7 @@ class PemasukanBarangJadiSoController extends Controller
             ) fgin on fgin.id_so_det = pl.id_so_det
                 and fgin.po_fg = pl.po
             left join (
-                -- Retur FG (modul finish_good_retur): bppb FG/RO, remark RETUR, status_retur Y.
+                -- Retur FG (modul finish_good_retur): bppb FG/RO, status_retur Y (remark tidak dicek: retur lama remark-nya berisi catatan user).
                 -- bppb tidak menyimpan PO, jadi PO diambil dari fg_fg_out (no_sb = bppbno_int, status RETUR).
                 select b.id_so_det, o.po, sum(b.qty) as qty_retur
                 from signalbit_erp.bppb b
@@ -417,7 +417,6 @@ class PemasukanBarangJadiSoController extends Controller
                 ) o on o.no_sb = b.bppbno_int
                     and o.id_so_det = b.id_so_det
                 where b.bppbno_int like 'FG/RO%'
-                    and b.remark = 'RETUR'
                     and b.status_retur = 'Y'
                     and b.id_so_det in (select id_so_det from master_sb_ws where id_act_cost in ($idCost))
                 group by b.id_so_det, o.po

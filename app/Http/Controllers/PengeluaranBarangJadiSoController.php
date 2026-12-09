@@ -10,7 +10,8 @@ use \avadim\FastExcelLaravel\Excel as FastExcel;
 class PengeluaranBarangJadiSoController extends Controller
 {
     // Penanda bppb retur, sama dengan FinishGoodReturController::store & yang dibaca pemasukan
-    private $retur = "coalesce(bppb.remark, '') = 'RETUR' and coalesce(bppb.status_retur, '') = 'Y'";
+    // (remark tidak dicek: retur lama remark-nya berisi catatan user)
+    private $retur = "coalesce(bppb.status_retur, '') = 'Y'";
 
     // Daftar pengeluaran (pola sama dengan PemasukanBarangJadiSoController::index)
     public function index(Request $request)

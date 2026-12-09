@@ -1572,7 +1572,9 @@ class ReturMaterialController extends Controller
         $details = [];
         foreach ($po_temps as $t) {
             $det_barcode = DB::connection('mysql_sb')->select(
-                "select IFNULL(np_curr_rev,np_curr) np_curr, np_tgl_in, IFNULL(np_price_rev,np_price) np_price from whs_lokasi_inmaterial where no_barcode = ? ORDER BY id ASC LIMIT 1",
+                "select IFNULL(np_curr_rev,np_curr) np_curr, np_tgl_in, IFNULL(np_price_rev,np_price) np_price,
+                    (select x.no_roll_buyer from whs_lokasi_inmaterial x where x.no_barcode = a.no_barcode and x.no_roll_buyer <> '' order by x.id limit 1) no_roll_buyer
+                 from whs_lokasi_inmaterial a where no_barcode = ? ORDER BY id ASC LIMIT 1",
                 [$t->no_barcode]
             );
 
@@ -1590,6 +1592,7 @@ class ReturMaterialController extends Controller
                 'no_rak'     => $t->kode_lok,
                 'no_lot'     => $t->no_lot,
                 'no_roll'    => $t->no_roll,
+                'no_roll_buyer' => $det_barcode[0]->no_roll_buyer ?? null,
                 'item_desc'  => $t->itemdesc,
                 'qty_stok'   => $t->qty_aktual,
                 'satuan'     => $t->unit,
