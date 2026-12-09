@@ -2117,10 +2117,17 @@ class CuttingToolsController extends Controller
             ->where('activity_log.subject_type', 'like', '%' . $type . '%')
             ->whereDate('activity_log.created_at', '>=', $request->tanggal_awal)
             ->whereDate('activity_log.created_at', '<=', $request->tanggal_akhir)
-            ->when($request->activity, fn ($q, $act) => $q->where('activity_log.description', $act))
-            ->when($request->input('columns.4.search.value'), fn ($q, $search) => $q->where('activity_log.properties', 'like', '%' . $search . '%'));
+            ->when($request->activity, fn ($q, $act) => $q->where('activity_log.description', $act));
 
+        // Kolom alias / tambahan diarahkan ke kolom asli supaya filter thead & search tidak error
         return DataTables::of($data)
+            ->filterColumn('activity', fn ($q, $keyword) => $q->where('activity_log.description', 'like', '%' . $keyword . '%'))
+            ->filterColumn('subject_type', fn ($q, $keyword) => $q->where('activity_log.subject_type', 'like', '%' . $keyword . '%'))
+            ->filterColumn('properties_formatted', fn ($q, $keyword) => $q->where('activity_log.properties', 'like', '%' . $keyword . '%'))
+            ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->orderColumn('activity', 'activity_log.description $1')
+            ->orderColumn('subject_type', 'activity_log.subject_type $1')
+            ->orderColumn('user_name', 'users.username $1')
             ->addColumn('properties_formatted', function ($row) {
 
                 $props = json_decode($row->properties, true);
@@ -2205,10 +2212,13 @@ class CuttingToolsController extends Controller
             ->where('activity_log_history.subject_type', $type)
             ->whereDate('activity_log_history.created_at', '>=', $request->tanggal_awal)
             ->whereDate('activity_log_history.created_at', '<=', $request->tanggal_akhir)
-            ->when($request->activity, fn ($q, $act) => $q->where('activity_log_history.activity', $act))
-            ->when($request->input('columns.5.search.value'), fn ($q, $search) => $q->where('activity_log_history.properties', 'like', '%' . $search . '%'));
+            ->when($request->activity, fn ($q, $act) => $q->where('activity_log_history.activity', $act));
 
+        // Kolom alias / tambahan diarahkan ke kolom asli supaya filter thead & search tidak error
         return DataTables::of($data)
+            ->filterColumn('properties_formatted', fn ($q, $keyword) => $q->where('activity_log_history.properties', 'like', '%' . $keyword . '%'))
+            ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->orderColumn('user_name', 'users.username $1')
             ->addColumn('properties_formatted', function ($row) {
                 $props = json_decode($row->properties, true);
 
