@@ -894,7 +894,7 @@ class InvoiceEximController extends Controller
             return $this->alamatKapitalAwal($teks);
         };
 
-        return array(
+        $hasil = array(
             'baris_knit'   => $baris,
             // Dicetak di dokumennya - dua berkas ini mudah tertukar kalau
             // tidak ada yang membedakan di kertasnya sendiri.
@@ -908,8 +908,75 @@ class InvoiceEximController extends Controller
                                     'baris' => $alamat($inv['alamat'])),
             'bill_to'      => array('nama' => (string) $inv['bill_customer'],
                                     'baris' => $alamat($inv['bill_alamat'])),
-            'bayar'        => $this->acuanBayarLocal($inv),
         );
+
+        // Pelanggan yang membayar ke rekening NAG sendiri: dikirim atas nama
+        // NAG dan rekeningnya rekening knitting di b_masterbank.
+        $topNag = $this->topBayarKeNag($inv);
+        if ($topNag !== null) {
+            $hasil['kirim_atas'] = 'Nirwana Alabare Garment';
+            $hasil['bayar'] = $this->rekeningNagKnitting($inv, $topNag);
+        } else {
+            $hasil['bayar'] = $this->acuanBayarLocal($inv);
+        }
+        return $hasil;
+    }
+
+    /**
+     * Pelanggan knitting yang membayar ke rekening NAG sendiri, bukan ke
+     * rekening pihak BILL TO, beserta Payment Terms yang dicetak.
+     * Kunci = mastersupplier.Id_Supplier (sebagai consignee atau bill to).
+     */
+    const KNIT_BAYAR_KE_NAG = array(
+        '2485' => 'T/T 30 Days After Delivery',   // TI MATSUOKA WINNER INDUSTRY
+    );
+
+    /** Payment Terms kalau invoice ini dibayar ke rekening NAG, selain itu null. */
+    private function topBayarKeNag(array $inv)
+    {
+        foreach (array('id_customer', 'id_customer_ship') as $k) {
+            $id = trim((string) ($inv[$k] ?? ''));
+            if ($id !== '' && isset(self::KNIT_BAYAR_KE_NAG[$id])) {
+                return self::KNIT_BAYAR_KE_NAG[$id];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Rekening knitting (profit center NAK) di b_masterbank, mata uangnya
+     * mengikuti invoice (kosong = IDR). Kalau tidak ketemu, bloknya "-" -
+     * lebih baik kosong daripada salah nomor rekening.
+     */
+    private function rekeningNagKnitting(array $inv, $top)
+    {
+        $hasil = array('top' => $top, 'bank' => '-', 'no_rek' => '-', 'swift' => '-', 'curr' => '-');
+        $curr = strtoupper(trim((string) $inv['curr']));
+        try {
+            $r = $this->koneksiAr()->select(
+                "SELECT bank_name, bank_account, swift_code, curr
+                   FROM b_masterbank
+                  WHERE profit_center_bank = 'NAK'
+                    AND UPPER(TRIM(curr)) = ?
+                    AND status = 'Active'
+                  ORDER BY id DESC
+                  LIMIT 1",
+                array($curr !== '' ? $curr : 'IDR')
+            );
+            if ($r) {
+                $isi = function ($v) {
+                    $v = trim((string) $v);
+                    return $v === '' ? '-' : $v;
+                };
+                $hasil['bank']   = $isi($r[0]->bank_name);
+                $hasil['no_rek'] = $isi($r[0]->bank_account);
+                $hasil['swift']  = $isi($r[0]->swift_code);
+                $hasil['curr']   = $isi($r[0]->curr);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Invoice EXIM: rekening knitting NAG gagal dibaca - ' . $e->getMessage());
+        }
+        return $hasil;
     }
 
     /**
