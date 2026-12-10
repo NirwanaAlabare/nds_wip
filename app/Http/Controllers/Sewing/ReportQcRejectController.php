@@ -40,7 +40,6 @@ class ReportQcRejectController extends Controller
                             mb.styleno,
                             mb.color,
                             mb.size,
-                            DATE(a.created_at) AS tgl,
                             COUNT(*) AS jumlah
                         FROM signalbit_erp.output_reject_in a
                         INNER JOIN signalbit_erp.master_plan mp ON mp.id = a.master_plan_id
@@ -64,7 +63,7 @@ class ReportQcRejectController extends Controller
                             a.created_at >= '{$tglAwal} 00:00:00'
                             AND a.created_at <= '{$tglAkhir} 23:59:59'
                             AND mp.cancel = 'N'
-                        GROUP BY so_det_id, DATE(a.created_at)
+                        GROUP BY so_det_id
 
                         UNION ALL
 
@@ -75,15 +74,13 @@ class ReportQcRejectController extends Controller
                             styleno,
                             color,
                             size,
-                            tgl_saldo AS tgl,
                             SUM(COALESCE(qty_reject_in, 0)) AS jumlah
                         FROM signalbit_erp.inject_mutasi_sewing
                         WHERE buyer != '-' AND tgl_saldo >= '{$tglAwal}' AND tgl_saldo <= '{$tglAkhir}' and qty_reject_in > 0
                         GROUP BY
                             ws,
                             color,
-                            size,
-                            tgl_saldo
+                            size
                     ) as results
                 "))
                 ->when($buyer, function ($query) use ($buyer) {
@@ -100,7 +97,6 @@ class ReportQcRejectController extends Controller
                             mb.styleno,
                             mb.color,
                             mb.size,
-                            DATE(a.created_at) AS tgl,
                             COUNT(*) AS jumlah
                         FROM signalbit_erp.output_reject_out_detail a
                         INNER JOIN signalbit_erp.output_reject_in b ON b.id = a.reject_in_id
@@ -127,7 +123,7 @@ class ReportQcRejectController extends Controller
                             AND mp.cancel = 'N'
                             AND b.status = 'reworked'
                             AND b.output_type != 'qc_fns_pck_return'
-                        GROUP BY so_det_id, DATE(a.created_at)
+                        GROUP BY so_det_id
 
                         UNION ALL
 
@@ -138,15 +134,13 @@ class ReportQcRejectController extends Controller
                             styleno,
                             color,
                             size,
-                            tgl_saldo AS tgl,
                             SUM(COALESCE(qty_reworked, 0)) AS jumlah
                         FROM signalbit_erp.inject_mutasi_sewing
                         WHERE buyer != '-' AND tgl_saldo >= '{$tglAwal}' AND tgl_saldo <= '{$tglAkhir}' and qty_reworked > 0
                         GROUP BY
                             ws,
                             color,
-                            size,
-                            tgl_saldo
+                            size
                     ) as results
                 "))
                 ->when($buyer, function ($query) use ($buyer) {
@@ -186,7 +180,6 @@ class ReportQcRejectController extends Controller
                             mb.styleno,
                             mb.color,
                             mb.size,
-                            DATE(a.created_at) AS tgl,
                             COUNT(*) AS jumlah
                         FROM signalbit_erp.output_reject_out_detail a
                         INNER JOIN signalbit_erp.output_reject_in b ON b.id = a.reject_in_id
@@ -221,7 +214,7 @@ class ReportQcRejectController extends Controller
                             AND mp.cancel = 'N'
                             AND b.status = 'reworked'
                             AND b.output_type = '{$outputType[$kategori]}'
-                        GROUP BY so_det_id, DATE(a.created_at)
+                        GROUP BY so_det_id
                     ) as results
                 "))
                 ->when($buyer, function ($query) use ($buyer) {
@@ -239,15 +232,13 @@ class ReportQcRejectController extends Controller
                             styleno,
                             color,
                             size,
-                            tgl_saldo AS tgl,
                             SUM(COALESCE(qty_reworked, 0)) AS jumlah
                         FROM signalbit_erp.inject_mutasi_sewing
                         WHERE buyer != '-' AND tgl_saldo >= '{$tglAwal}' AND tgl_saldo <= '{$tglAkhir}' and qty_reworked > 0
                         GROUP BY
                             ws,
                             color,
-                            size,
-                            tgl_saldo
+                            size
                     ) as results
                 "))
                 ->when($buyer, function ($query) use ($buyer) {
@@ -264,7 +255,6 @@ class ReportQcRejectController extends Controller
                             styleno,
                             color,
                             size,
-                            tgl,
                             SUM(jumlah) AS jumlah
                         FROM
                         (
@@ -275,7 +265,6 @@ class ReportQcRejectController extends Controller
                                 mb.styleno,
                                 mb.color,
                                 mb.size,
-                                DATE(a.created_at) AS tgl,
                                 COUNT(*) AS jumlah
                             FROM signalbit_erp.output_reject_out_detail a
                             INNER JOIN signalbit_erp.output_reject_in b ON b.id = a.reject_in_id
@@ -302,7 +291,7 @@ class ReportQcRejectController extends Controller
                                 AND DATE(a.created_at) <= '{$tglAkhir}'
                                 AND b.status = 'rejected'
                                 AND mp.cancel = 'N'
-                            GROUP BY so_det_id, ws, color, size, DATE(a.created_at)
+                            GROUP BY so_det_id, ws, color, size
 
                             UNION ALL
 
@@ -313,15 +302,13 @@ class ReportQcRejectController extends Controller
                                 styleno,
                                 color,
                                 size,
-                                tgl_saldo AS tgl,
                                 SUM(COALESCE(qty_rejected, 0)) AS jumlah
                             FROM signalbit_erp.inject_mutasi_sewing
                             WHERE buyer != '-' AND tgl_saldo >= '{$tglAwal}' AND tgl_saldo <= '{$tglAkhir}' and qty_rejected > 0
                             GROUP BY
                                 ws,
                                 color,
-                                size,
-                                tgl_saldo
+                                size
                         ) as results
                         GROUP BY
                             ws,
