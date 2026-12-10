@@ -318,23 +318,55 @@ class FGStokOpnameCartonController extends Controller
             return response()->json(['message' => 'Carton ini tidak punya item di opname acuan.'], 422);
         }
 
+        $palletSistem = reset($sistem)->no_pallet;
         $fisik = [];
+        $tambahan = []; // item yang ditemukan di carton tapi tidak ada di opname acuan (qty sistem 0)
+
         foreach ($request->items as $item) {
             $key = $item['id_so_det'] . '|' . ($item['grade'] ?? '');
-            if (!array_key_exists($key, $sistem)) {
+
+            if (array_key_exists($key, $sistem)) {
+                $fisik[$key] = (float) $item['qty_fisik'];
+                continue;
+            }
+
+            if (empty($item['tambahan'])) {
                 return response()->json(['message' => 'Ada item yang tidak termasuk isi carton ini. Scan ulang carton.'], 422);
             }
-            $fisik[$key] = (float) $item['qty_fisik'];
+
+            if ((float) $item['qty_fisik'] <= 0) {
+                return response()->json(['message' => 'Qty item tambahan minimal 1.'], 422);
+            }
+
+            // Item sama yang ditambahkan dua kali digabung qty-nya
+            $tambahan[$key] = [
+                'id_so_det' => $item['id_so_det'],
+                'grade' => $item['grade'] ?? '',
+                'qty_fisik' => ($tambahan[$key]['qty_fisik'] ?? 0) + (float) $item['qty_fisik'],
+            ];
         }
 
         if (count($fisik) !== count($sistem)) {
             return response()->json(['message' => 'Qty fisik semua item harus diisi.'], 422);
         }
 
+        // Item tambahan harus ada di master WS dan grade-nya terdaftar
+        foreach ($tambahan as $item) {
+            $ada = DB::selectOne("
+                SELECT
+                    (SELECT COUNT(*) FROM master_sb_ws WHERE id_so_det = ?) AS so_det,
+                    (SELECT COUNT(*) FROM fg_stok_master_grade WHERE grade = ? AND cancel = 'N') AS grade
+            ", [$item['id_so_det'], $item['grade']]);
+
+            if (!$ada->so_det || !$ada->grade) {
+                return response()->json(['message' => 'Item tambahan tidak valid (WS / size / grade tidak terdaftar).'], 422);
+            }
+        }
+
         $user = Auth::user()->name;
         $now = Carbon::now();
 
-        $sudah = DB::transaction(function () use ($header, $request, $sistem, $fisik, $user, $now) {
+        $sudah = DB::transaction(function () use ($header, $request, $sistem, $fisik, $tambahan, $palletSistem, $user, $now) {
             // Kunci baris header supaya dua operator yang menyimpan carton yang sama
             // bersamaan tidak sama-sama lolos pengecekan di bawah
             DB::select("
@@ -360,6 +392,25 @@ class FGStokOpnameCartonController extends Controller
                     $item->grade,
                     $item->qty_sistem,
                     $fisik[$key],
+                    $user,
+                    $now,
+                    $now,
+                ]);
+            }
+
+            foreach ($tambahan as $item) {
+                DB::insert("
+                    INSERT INTO fg_stok_opname_carton_detail
+                        (no_opname_carton, no_pallet, no_pallet_sistem, no_carton, id_so_det, grade, qty_sistem, qty_fisik, cancel, created_by, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'N', ?, ?, ?)
+                ", [
+                    $header->no_opname_carton,
+                    $request->no_pallet,
+                    $palletSistem,
+                    $request->no_carton,
+                    $item['id_so_det'],
+                    $item['grade'],
+                    $item['qty_fisik'],
                     $user,
                     $now,
                     $now,
