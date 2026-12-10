@@ -344,9 +344,9 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN master_part mp_asal ON mp_asal.id = pd_asal.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
                         LEFT JOIN master_part mp_com ON mp_com.id = pd_com.master_part_id
-                        LEFT JOIN part_custom pcust ON pcust.part_detail_id = pd_asal.id AND pcust.color = msb_asal.color
+                        LEFT JOIN part_custom pcust ON pcust.part_id = part_asal.id AND pcust.part_detail_id = pd_asal.id AND pcust.color = msb_asal.color AND (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE(DATE(form_asal.waktu_selesai), DATE(form_asal.waktu_mulai), DATE(form_asal.tgl_input)) ELSE 1=1 END)
                 WHERE
-                        (pd_asal.part_status != 'complement' OR pd_asal.part_status IS NULL)
+                        (COALESCE(pcust.set_part_status, pd_asal.part_status) != 'complement' OR COALESCE(pcust.set_part_status, pd_asal.part_status) IS NULL)
                         AND ".$logFilter."
 
                 UNION ALL
@@ -394,9 +394,9 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN master_part mp_tujuan ON mp_tujuan.id = pd_tujuan.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
                         LEFT JOIN master_part mp_com ON mp_com.id = pd_com.master_part_id
-                        LEFT JOIN part_custom pcust ON pcust.part_detail_id = pd_tujuan.id AND pcust.color = msb_tujuan.color
+                        LEFT JOIN part_custom pcust ON pcust.part_id = part_tujuan.id AND pcust.part_detail_id = pd_tujuan.id AND pcust.color = msb_tujuan.color AND (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE(DATE(form_tujuan.waktu_selesai), DATE(form_tujuan.waktu_mulai), DATE(form_tujuan.tgl_input)) ELSE 1=1 END)
                 WHERE
-                        (pd_tujuan.part_status != 'complement' OR pd_tujuan.part_status IS NULL)
+                        (COALESCE(pcust.set_part_status, pd_tujuan.part_status) != 'complement' OR COALESCE(pcust.set_part_status, pd_tujuan.part_status) IS NULL)
                         AND ".$logFilter."
 
                 UNION ALL
@@ -445,9 +445,9 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN master_part mp_asal ON mp_asal.id = pd_asal.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
                         LEFT JOIN master_part mp_com ON mp_com.id = pd_com.master_part_id
-                        LEFT JOIN part_custom pcust ON pcust.part_detail_id = pd_asal.id AND pcust.color = stocker_ws_additional_asal.color
+                        LEFT JOIN part_custom pcust ON pcust.part_id = part_asal.id AND pcust.part_detail_id = pd_asal.id AND pcust.color = stocker_ws_additional_asal.color AND (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE(DATE(form_asal.waktu_selesai), DATE(form_asal.waktu_mulai), DATE(form_asal.tgl_input)) ELSE 1=1 END)
                 WHERE
-                        (pd_asal.part_status != 'complement' OR pd_asal.part_status IS NULL)
+                        (COALESCE(pcust.set_part_status, pd_asal.part_status) != 'complement' OR COALESCE(pcust.set_part_status, pd_asal.part_status) IS NULL)
                         AND ".$logFilter."
 
                 UNION ALL
@@ -496,9 +496,9 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN master_part mp_tujuan ON mp_tujuan.id = pd_tujuan.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
                         LEFT JOIN master_part mp_com ON mp_com.id = pd_com.master_part_id
-                        LEFT JOIN part_custom pcust ON pcust.part_detail_id = pd_tujuan.id AND pcust.color = stocker_ws_additional_tujuan.color
+                        LEFT JOIN part_custom pcust ON pcust.part_id = part_tujuan.id AND pcust.part_detail_id = pd_tujuan.id AND pcust.color = stocker_ws_additional_tujuan.color AND (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE(DATE(form_tujuan.waktu_selesai), DATE(form_tujuan.waktu_mulai), DATE(form_tujuan.tgl_input)) ELSE 1=1 END)
                 WHERE
-                        (pd_tujuan.part_status != 'complement' OR pd_tujuan.part_status IS NULL)
+                        (COALESCE(pcust.set_part_status, pd_tujuan.part_status) != 'complement' OR COALESCE(pcust.set_part_status, pd_tujuan.part_status) IS NULL)
                         AND ".$logFilter."
         ) form_cut_input_detail_output_logs
         GROUP BY
