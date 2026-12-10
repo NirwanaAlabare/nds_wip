@@ -213,7 +213,16 @@
         }
 
         .oc-mode .btn {
-            padding: .45rem .75rem;
+            padding: .35rem .7rem;
+        }
+
+        .oc-carton-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .5rem;
+            margin-bottom: .5rem;
         }
 
         .oc-scan-label {
@@ -490,25 +499,230 @@
             color: var(--sb-secondary-color);
         }
 
+        /* Qty fisik: tombol − angka + (seperti Sewing In) */
+        .oc-stepper {
+            display: inline-flex;
+            align-items: stretch;
+            border: 1.5px solid #ced4da;
+            border-radius: 8px;
+            background: #fff;
+            overflow: hidden;
+            vertical-align: middle;
+            transition: border-color .2s, box-shadow .2s;
+        }
+
+        .oc-stepper:focus-within {
+            border-color: #2c6cdf;
+            box-shadow: 0 0 0 .15rem rgba(44, 108, 223, .2);
+        }
+
+        .oc-qbtn {
+            width: 34px;
+            border: none;
+            background: transparent;
+            color: var(--sb-color);
+            font-size: 12px;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .oc-qbtn:hover {
+            background: #f1f5fb;
+        }
+
+        .oc-qbtn:active {
+            background: #e3eaf5;
+        }
+
+        .oc-qbtn:disabled {
+            color: #cbd5e1;
+            background: transparent;
+        }
+
         .qty-fisik {
-            width: 72px;
-            text-align: right;
+            width: 58px;
+            height: 34px;
+            text-align: center;
             font-weight: 700;
             font-size: 15px;
-            border: 1.5px solid #ced4da;
-            border-radius: 6px;
-            padding: .15rem .4rem;
+            border: none;
+            border-left: 1px solid #e6ebf3;
+            border-right: 1px solid #e6ebf3;
+            border-radius: 0;
+            padding: 0 .25rem;
+            background: #fff;
+            font-variant-numeric: tabular-nums;
+            -moz-appearance: textfield;
+        }
+
+        .qty-fisik::-webkit-outer-spin-button,
+        .qty-fisik::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
         }
 
         .qty-fisik:focus {
-            border-color: #2c6cdf;
-            box-shadow: 0 0 0 .15rem rgba(44, 108, 223, .2);
             outline: none;
+            background: #f4f8ff;
+        }
+
+        /* Di tablet angka hanya bisa diketuk (buka numpad), keyboard tablet tidak muncul */
+        .qty-fisik[readonly] {
+            cursor: pointer;
+            caret-color: transparent;
+        }
+
+        .row-selisih .oc-stepper {
+            border-color: #e57373;
         }
 
         .row-selisih .qty-fisik {
+            color: #c0392b;
+            background: #fff5f5;
+        }
+
+        .oc-bump {
+            animation: oc-bump .3s ease;
+        }
+
+        @keyframes oc-bump {
+            40% {
+                transform: scale(1.18);
+            }
+        }
+
+        /* Layar sentuh (termasuk tablet yang melapor sebagai mouse): tombol seukuran jari */
+        @media (any-pointer: coarse) {
+            .oc-qbtn {
+                width: 42px;
+                font-size: 14px;
+            }
+
+            .qty-fisik {
+                height: 42px;
+                font-size: 17px;
+            }
+        }
+
+        /* Numpad (layar sentuh) */
+        .oc-numpad-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 1060;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: rgba(8, 33, 73, .45);
+        }
+
+        .oc-numpad {
+            width: 100%;
+            max-width: 340px;
+            padding: 1rem;
+            border-radius: 16px;
+            background: #fff;
+            box-shadow: 0 20px 40px rgba(8, 33, 73, .25);
+            animation: oc-numpad-in .18s ease-out;
+        }
+
+        @keyframes oc-numpad-in {
+            from {
+                transform: translateY(12px) scale(.97);
+                opacity: 0;
+            }
+        }
+
+        .oc-numpad-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: .5rem;
+            font-size: 12px;
+            color: #6c7a91;
+        }
+
+        .oc-numpad-head small {
+            display: block;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            color: #9aa8bd;
+        }
+
+        .oc-numpad-head b {
+            color: var(--sb-color);
+        }
+
+        .oc-numpad-display {
+            margin-top: .75rem;
+            padding: .45rem .75rem;
+            border: 2px solid var(--rft-color, #0aac23);
+            border-radius: 12px;
+            text-align: right;
+            font-size: 2rem;
+            font-weight: 800;
+            color: #1f2937;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .oc-numpad-display.is-selisih {
             border-color: #e57373;
             color: #c0392b;
+        }
+
+        .oc-numpad-hint {
+            min-height: 1.2rem;
+            margin: .3rem 0 .6rem;
+            font-size: 12px;
+            font-weight: 600;
+            text-align: right;
+            color: #1f8f4d;
+        }
+
+        .oc-numpad-hint.is-selisih {
+            color: #c0392b;
+        }
+
+        .oc-numpad-keys {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: .5rem;
+        }
+
+        .oc-numpad-keys button {
+            height: 56px;
+            border: 1px solid #e3e8f0;
+            border-radius: 12px;
+            background: #fff;
+            font-size: 1.35rem;
+            font-weight: 600;
+            color: #1f2937;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .oc-numpad-keys button:active {
+            background: #eef3fb;
+        }
+
+        .oc-numpad-keys button.is-muted {
+            background: #f7f9fc;
+            font-size: .9rem;
+            color: #6c7a91;
+        }
+
+        .oc-numpad-actions {
+            display: flex;
+            gap: .5rem;
+            margin-top: .75rem;
+        }
+
+        .oc-numpad-actions .btn {
+            height: 48px;
+            border-radius: 12px;
+            font-weight: 700;
         }
 
         .oc-diff {
@@ -526,28 +740,66 @@
         }
 
         .oc-done {
-            display: flex;
-            align-items: center;
-            gap: .7rem;
-            padding: .6rem .7rem;
-            border-radius: 12px;
-            border: 1px solid #eef1f6;
-            margin-bottom: .5rem;
-            transition: background .2s, box-shadow .2s;
-            border-left: 4px solid var(--rft-color);
+            position: relative;
+            background: #fff;
+            border-radius: 14px;
+            border: 1px solid #e9eef5;
+            margin-bottom: .6rem;
+            overflow: hidden;
+            cursor: pointer;
+            transition: background .2s, box-shadow .2s, transform .15s;
+        }
+
+        /* Garis status di kiri */
+        .oc-done::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--rft-color);
+        }
+
+        .oc-done.beda::before {
+            background: var(--reject-color);
         }
 
         .oc-done:hover {
-            background: #f7faff;
-            box-shadow: 0 2px 8px rgba(8, 33, 73, .06);
+            box-shadow: 0 6px 18px rgba(8, 33, 73, .09);
+            transform: translateY(-1px);
         }
 
-        .oc-done.beda {
-            border-left-color: var(--reject-color);
+        .oc-done:active {
+            transform: none;
         }
 
         .oc-done.baru {
             animation: oc-new 1.6s ease;
+        }
+
+        .oc-done-top {
+            display: flex;
+            align-items: center;
+            gap: .7rem;
+            padding: .65rem .75rem .55rem 1rem;
+        }
+
+        .oc-done-icon {
+            width: 38px;
+            height: 38px;
+            flex-shrink: 0;
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+            background: #e7f6ec;
+            color: #1f8f4d;
+            font-size: 16px;
+        }
+
+        .oc-done.beda .oc-done-icon {
+            background: #fdeaea;
+            color: #c0392b;
         }
 
         .oc-done-main {
@@ -556,19 +808,174 @@
         }
 
         .oc-done-main .no {
+            font-size: 17px;
             font-weight: 800;
             color: var(--sb-color);
+            line-height: 1.15;
+            letter-spacing: .01em;
         }
 
-        .oc-done-main .sub {
+        .oc-done-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .3rem;
+            margin-top: .3rem;
+        }
+
+        .oc-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: .3rem;
+            padding: .1rem .5rem;
+            border-radius: 999px;
+            background: #f1f4f9;
+            color: #4b5770;
             font-size: 11px;
-            color: #7d8597;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .oc-tag.pindah {
+            background: #fff4dd;
+            color: #a86500;
         }
 
         .oc-done-qty {
             text-align: right;
-            font-size: 12px;
             white-space: nowrap;
+        }
+
+        .oc-done-qty .angka {
+            font-size: 18px;
+            font-weight: 800;
+            color: #1f2937;
+            line-height: 1.1;
+        }
+
+        .oc-done-qty .angka span {
+            font-size: 12px;
+            font-weight: 600;
+            color: #98a2b3;
+        }
+
+        .oc-done-qty .badge {
+            margin-top: .2rem;
+            font-size: 11px;
+        }
+
+        /* Siapa yang menginput: dibuat jelas */
+        .oc-done-foot {
+            display: flex;
+            align-items: center;
+            gap: .55rem;
+            padding: .45rem .5rem .45rem 1rem;
+            background: #f8fafd;
+            border-top: 1px dashed #e3e9f2;
+        }
+
+        .oc-avatar {
+            width: 28px;
+            height: 28px;
+            flex-shrink: 0;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(8, 33, 73, .2);
+        }
+
+        .oc-user {
+            flex: 1;
+            min-width: 0;
+            line-height: 1.15;
+        }
+
+        .oc-user small {
+            display: block;
+            font-size: 10px;
+            color: #98a2b3;
+        }
+
+        .oc-user b {
+            display: block;
+            font-size: 13px;
+            color: var(--sb-color);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .oc-when {
+            text-align: right;
+            font-size: 11px;
+            color: #7d8597;
+            line-height: 1.15;
+            white-space: nowrap;
+        }
+
+        .oc-when b {
+            display: block;
+            font-size: 12.5px;
+            color: #344054;
+        }
+
+        .oc-done .btn-hapus {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            color: #c0392b;
+            text-decoration: none;
+        }
+
+        .oc-done .btn-hapus:hover {
+            background: #fdeaea;
+        }
+
+        /* Modal detail carton */
+        .oc-det-sum {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: .5rem;
+            margin-bottom: .75rem;
+        }
+
+        .oc-det-sum>div {
+            background: #f6f8fc;
+            border-radius: 10px;
+            padding: .45rem .6rem;
+        }
+
+        .oc-det-sum small {
+            display: block;
+            font-size: 11px;
+            color: #6c7a91;
+        }
+
+        .oc-det-sum b {
+            font-size: 16px;
+        }
+
+        .oc-det-who {
+            display: flex;
+            align-items: center;
+            gap: .6rem;
+            padding: .55rem .7rem;
+            border-radius: 12px;
+            background: #f8fafd;
+            border: 1px solid #eef1f6;
+            margin-bottom: .75rem;
+        }
+
+        @media (max-width: 575.98px) {
+            .oc-det-sum {
+                grid-template-columns: repeat(2, 1fr);
+            }
         }
 
         .oc-badge-ok {
@@ -852,11 +1259,6 @@
                 font-size: 16px;
             }
 
-            .qty-fisik {
-                width: 64px;
-                padding: .3rem .35rem;
-            }
-
             .oc-tbl td:nth-child(2) .oc-sub {
                 max-width: 150px;
             }
@@ -905,12 +1307,17 @@
                 font-size: 11px;
             }
 
+            /* HP kecil: stepper dipersempit supaya tabel tidak geser ke samping */
+            .oc-qbtn {
+                width: 34px;
+            }
+
             .qty-fisik {
-                width: 56px;
+                width: 46px;
             }
 
             .oc-tbl td:nth-child(2) .oc-sub {
-                max-width: 120px;
+                max-width: 110px;
             }
         }
     </style>
@@ -926,7 +1333,20 @@
                 <h4><i class="fas fa-boxes"></i> Opname per Carton</h4>
                 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
                     <span class="oc-chip"><i class="fas fa-hashtag"></i> {{ $header->no_opname_carton }}</span>
-                    <span class="oc-chip"><i class="far fa-calendar"></i> {{ date('d-m-Y', strtotime($header->tgl_opname)) }}</span>
+                    @php
+                    $tglAwalTs = strtotime($header->tgl_awal);
+                    $tglAkhirTs = strtotime($header->tgl_akhir);
+                    $jmlHari = intdiv($tglAkhirTs - $tglAwalTs, 86400) + 1;
+                    $hariKe = intdiv(strtotime(date('Y-m-d')) - $tglAwalTs, 86400) + 1;
+                @endphp
+                <span class="oc-chip" title="Periode opname">
+                    <i class="far fa-calendar"></i>
+                    {{ date('d-m-Y', $tglAwalTs) }}@if ($tglAkhirTs !== $tglAwalTs) &ndash; {{ date('d-m-Y', $tglAkhirTs) }}@endif
+                    &middot; {{ $jmlHari }} hari
+                </span>
+                @if ($hariKe >= 1 && $hariKe <= $jmlHari)
+                    <span class="oc-chip"><i class="far fa-clock"></i> Hari ke-{{ $hariKe }} dari {{ $jmlHari }}</span>
+                @endif
                     <span class="oc-chip"><i class="fas fa-link"></i> Acuan {{ $header->ref_no_opname }}</span>
                     <span class="oc-chip {{ $isOpen ? 'open' : 'closed' }}">
                         <i class="fas fa-circle" style="font-size:7px"></i> {{ $header->status }}
@@ -1009,18 +1429,6 @@
                 <div class="oc-card oc-card-scan">
                     <div class="oc-card-head">
                         <span><i class="fas fa-barcode"></i> Scan</span>
-                        <div class="btn-group btn-group-sm oc-mode" role="group">
-                            <input type="radio" class="btn-check" name="modeInput" id="modeManual" value="manual"
-                                autocomplete="off" checked>
-                            <label class="btn btn-outline-primary" for="modeManual">
-                                <i class="fas fa-keyboard"></i> Scanner
-                            </label>
-                            <input type="radio" class="btn-check" name="modeInput" id="modeKamera" value="kamera"
-                                autocomplete="off">
-                            <label class="btn btn-outline-primary" for="modeKamera">
-                                <i class="fas fa-camera"></i> Kamera
-                            </label>
-                        </div>
                     </div>
                     <div class="oc-card-body">
                         <!-- Pallet yang sedang aktif -->
@@ -1038,8 +1446,8 @@
                         </div>
 
                         <!-- Langkah 1 -->
-                        <div id="stepPallet" class="panel-manual">
-                            <div class="oc-scan-label"><i class="fas fa-pallet"></i> Scan No. Pallet</div>
+                        <div id="stepPallet">
+                            <div class="oc-scan-label"><i class="fas fa-pallet"></i> No. Pallet</div>
                             <div class="position-relative">
                                 <div class="oc-scan-box" id="boxPallet">
                                     <i class="fas fa-qrcode lead-icon"></i>
@@ -1057,27 +1465,44 @@
 
                         <!-- Langkah 2 -->
                         <div id="stepCarton" class="d-none">
-                            <div class="oc-scan-label"><i class="fas fa-box"></i> Scan No. Carton</div>
-                            <div class="oc-scan-box" id="boxCarton">
-                                <i class="fas fa-qrcode lead-icon"></i>
-                                <input type="text" id="txtCarton" autocomplete="off" enterkeyhint="go"
-                                    placeholder="Scan No. Carton...">
-                                <button class="btn btn-primary" type="button" id="btnCarton">
-                                    <i class="fas fa-search"></i> Cek
-                                </button>
+                            <div class="oc-carton-head">
+                                <div class="oc-scan-label mb-0"><i class="fas fa-box"></i> Scan No. Carton</div>
+                                <div class="btn-group btn-group-sm oc-mode" role="group">
+                                    <input type="radio" class="btn-check" name="modeInput" id="modeManual" value="manual"
+                                        autocomplete="off" checked>
+                                    <label class="btn btn-outline-primary" for="modeManual">
+                                        <i class="fas fa-keyboard"></i> Scanner
+                                    </label>
+                                    <input type="radio" class="btn-check" name="modeInput" id="modeKamera" value="kamera"
+                                        autocomplete="off">
+                                    <label class="btn btn-outline-primary" for="modeKamera">
+                                        <i class="fas fa-camera"></i> Kamera
+                                    </label>
+                                </div>
                             </div>
-                            <div class="oc-hint">
-                                Isi carton muncul &rarr; ubah qty yang beda &rarr; tekan <kbd>Enter</kbd> (input kosong) untuk simpan.
-                            </div>
-                        </div>
 
-                        <div id="panelKamera" class="d-none">
-                            <div id="cameraWarning" class="alert alert-warning py-2 d-none">
-                                <small></small>
+                            <div id="panelManual">
+                                <div class="oc-scan-box" id="boxCarton">
+                                    <i class="fas fa-qrcode lead-icon"></i>
+                                    <input type="text" id="txtCarton" autocomplete="off" enterkeyhint="go"
+                                        placeholder="Scan No. Carton...">
+                                    <button class="btn btn-primary" type="button" id="btnCarton">
+                                        <i class="fas fa-search"></i> Cek
+                                    </button>
+                                </div>
+                                <div class="oc-hint">
+                                    Isi carton muncul &rarr; ubah qty yang beda &rarr; tekan <kbd>Enter</kbd> (input kosong) untuk simpan.
+                                </div>
                             </div>
-                            <div id="reader" class="mx-auto"></div>
-                            <div class="text-center mt-2">
-                                <small class="text-muted" id="cameraStatus">Mengaktifkan kamera...</small>
+
+                            <div id="panelKamera" class="d-none">
+                                <div id="cameraWarning" class="alert alert-warning py-2 d-none">
+                                    <small></small>
+                                </div>
+                                <div id="reader" class="mx-auto"></div>
+                                <div class="text-center mt-2">
+                                    <small class="text-muted" id="cameraStatus">Mengaktifkan kamera...</small>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1165,6 +1590,21 @@
         </div>
     </div>
 
+    {{-- Detail hasil opname satu carton --}}
+    <div class="modal fade" id="modalDetail" tabindex="-1" aria-labelledby="detJudul" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+            <div class="modal-content" style="border-radius: 16px; overflow: hidden; border: none;">
+                <div class="modal-header bg-sb text-light">
+                    <h3 class="modal-title fs-5 mb-0">
+                        <i class="fas fa-box-open"></i> Detail Carton <span id="detJudul" class="fw-bold">-</span>
+                    </h3>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body" id="detIsi"></div>
+            </div>
+        </div>
+    </div>
+
     @if ($isOpen)
         {{-- Tur panduan --}}
         <div class="d-none" id="tour">
@@ -1191,6 +1631,35 @@
                 </div>
             </div>
         </div>
+
+        {{-- Numpad qty fisik (layar sentuh) --}}
+        <div class="oc-numpad-backdrop d-none" id="numpad" onclick="if (event.target === this) tutupNumpad()">
+            <div class="oc-numpad" role="dialog" aria-modal="true" aria-labelledby="numpadJudul">
+                <div class="oc-numpad-head">
+                    <div>
+                        <small>Qty Fisik</small>
+                        <b id="numpadJudul">-</b>
+                    </div>
+                    <span class="text-end">Sistem <b id="numpadSistem">-</b></span>
+                </div>
+                <div class="oc-numpad-display" id="numpadDisplay">0</div>
+                <div class="oc-numpad-hint" id="numpadHint"></div>
+                <div class="oc-numpad-keys">
+                    @foreach (['1', '2', '3', '4', '5', '6', '7', '8', '9'] as $key)
+                        <button type="button" onclick="numpadTekan('{{ $key }}')">{{ $key }}</button>
+                    @endforeach
+                    <button type="button" class="is-muted" onclick="numpadTekan('sistem')">= Sistem</button>
+                    <button type="button" onclick="numpadTekan('0')">0</button>
+                    <button type="button" class="is-muted" onclick="numpadTekan('hapus')" aria-label="Hapus">
+                        <i class="fas fa-backspace"></i>
+                    </button>
+                </div>
+                <div class="oc-numpad-actions">
+                    <button type="button" class="btn btn-light w-50" onclick="tutupNumpad()">Batal</button>
+                    <button type="button" class="btn btn-primary w-100" id="numpadOk" onclick="numpadOk()">OK</button>
+                </div>
+            </div>
+        </div>
     @endif
 @endsection
 
@@ -1213,17 +1682,22 @@
             return Number(n ?? 0).toLocaleString('id-ID');
         }
 
+        // Tablet / HP: qty fisik diisi lewat tombol − / + dan numpad, bukan keyboard layar
+        const LAYAR_SENTUH = window.matchMedia('(pointer: coarse)').matches;
+
         function modeAktif() {
             return $('input[name="modeInput"]:checked').val();
         }
 
         function fokusInput() {
-            if (tourActive || modeAktif() !== 'manual') return;
-            palletAktif ? $('#txtCarton').focus() : $('#txtPallet').focus();
+            if (tourActive) return;
+            // Pallet selalu lewat ketik / scanner; kamera hanya untuk carton
+            if (!palletAktif) $('#txtPallet').focus();
+            else if (modeAktif() === 'manual') $('#txtCarton').focus();
         }
 
         function animasi($el, cls) {
-            $el.removeClass('ok err bump');
+            $el.removeClass('ok err bump oc-bump');
             void $el[0]?.offsetWidth; // restart animasi kalau kelas yang sama dipasang lagi
             $el.addClass(cls);
         }
@@ -1271,24 +1745,21 @@
             palletAktif = noPallet;
             $('#palletAktif').text(palletAktif);
             $('#infoPalletScan').text(palletAktif);
-            $('#stepPallet').addClass('d-none').removeClass('panel-manual');
-            $('#stepCarton').addClass('panel-manual');
-            $('#palletAktifWrap').removeClass('d-none');
-            if (modeAktif() === 'manual') $('#stepCarton').removeClass('d-none');
+            $('#stepPallet').addClass('d-none');
+            $('#palletAktifWrap, #stepCarton').removeClass('d-none');
             $('#txtPallet').val('');
             updateSteps();
-            setCameraStatus();
+            // Mode kamera tetap diingat: setelah pallet terpasang kamera langsung menyala lagi
+            if (modeAktif() === 'kamera' && !tourActive && !cameraOn) startCamera();
             fokusInput();
         }
 
         function gantiPallet() {
             palletAktif = null;
             $('#palletAktifWrap, #stepCarton').addClass('d-none');
-            $('#stepCarton').removeClass('panel-manual');
-            $('#stepPallet').addClass('panel-manual');
-            if (modeAktif() === 'manual') $('#stepPallet').removeClass('d-none');
+            $('#stepPallet').removeClass('d-none');
+            if (cameraOn) stopCamera();
             updateSteps();
-            setCameraStatus();
             fokusInput();
         }
 
@@ -1376,8 +1847,15 @@
                     <td class="d-none d-xl-table-cell oc-clip">${escapeHtml(item.product_item)}</td>
                     <td class="text-end fw-bold">${angka(item.qty_sistem)}</td>
                     <td class="text-center">
-                        <input type="number" min="0" step="1" inputmode="numeric"
-                            class="qty-fisik" data-idx="${idx}" value="${qtyFisik}">
+                        <div class="oc-stepper">
+                            <button type="button" class="oc-qbtn" data-step="-1" data-idx="${idx}" tabindex="-1"
+                                title="Kurangi 1"><i class="fas fa-minus"></i></button>
+                            <input type="number" min="0" step="1" inputmode="numeric" class="qty-fisik"
+                                data-idx="${idx}" value="${qtyFisik}" ${LAYAR_SENTUH ? 'readonly' : ''}
+                                aria-label="Qty fisik size ${escapeHtml(item.size)}">
+                            <button type="button" class="oc-qbtn" data-step="1" data-idx="${idx}" tabindex="-1"
+                                title="Tambah 1"><i class="fas fa-plus"></i></button>
+                        </div>
                         <div class="oc-diff d-sm-none" data-diff="${idx}"></div>
                     </td>
                     <td class="text-end oc-diff d-none d-sm-table-cell" data-diff="${idx}"></td>
@@ -1397,17 +1875,137 @@
 
         $(document).on('input', '.qty-fisik', hitungTotal);
 
+        // PC: ketik angka langsung, Tab pindah ke size berikutnya, Enter = Simpan
         $(document).on('keydown', '.qty-fisik', function(e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 simpanCarton();
+                return;
             }
+            // Qty hanya bilangan bulat ≥ 0
+            if (['e', 'E', '-', '+', '.', ','].includes(e.key)) e.preventDefault();
         });
 
         // Klik qty langsung terpilih semua, supaya mengetik angka baru tidak perlu hapus dulu
         $(document).on('focus', '.qty-fisik', function() {
-            $(this).select();
+            if (!LAYAR_SENTUH) $(this).select();
         });
+
+        // Diketuk jari / stylus -> numpad, diklik mouse -> ketik langsung.
+        // Ditentukan per sentuhan (bukan jenis perangkat) karena sebagian tablet & laptop layar sentuh
+        // melapor sebagai "mouse". preventDefault di touchend menahan input ter-fokus, jadi keyboard layar tidak muncul.
+        var sentuhAwal = null;
+
+        $(document).on('touchstart', '.qty-fisik', function(e) {
+            let t = e.originalEvent.touches[0];
+            sentuhAwal = { x: t.clientX, y: t.clientY };
+        });
+
+        $(document).on('touchend', '.qty-fisik', function(e) {
+            let t = e.originalEvent.changedTouches[0];
+            // Jari bergeser = sedang scroll tabel, bukan mengetuk angka
+            if (!sentuhAwal || Math.abs(t.clientX - sentuhAwal.x) > 10 || Math.abs(t.clientY - sentuhAwal.y) > 10) return;
+            sentuhAwal = null;
+            e.preventDefault();
+            this.blur();
+            bukaNumpad(Number(this.dataset.idx));
+        });
+
+        $(document).on('click', '.qty-fisik[readonly]', function() {
+            this.blur();
+            bukaNumpad(Number(this.dataset.idx));
+        });
+
+        // Tombol − / + tidak mengambil fokus, jadi scanner tetap mengetik ke kolom carton
+        $(document).on('mousedown', '.oc-qbtn', function(e) {
+            e.preventDefault();
+        });
+
+        $(document).on('click', '.oc-qbtn', function() {
+            let idx = Number(this.dataset.idx);
+            setFisik(idx, (nilaiFisik(idx) ?? 0) + Number(this.dataset.step));
+        });
+
+        function setFisik(idx, nilai) {
+            let $input = $(`.qty-fisik[data-idx="${idx}"]`);
+            $input.val(Math.max(0, Math.round(Number(nilai) || 0)));
+            animasi($input, 'oc-bump');
+            hitungTotal();
+        }
+
+        // ---------------- Numpad (layar sentuh, seperti Sewing In) ----------------
+        var numpadIdx = null;
+        var numpadNilai = '';
+        var numpadBaru = true; // angka pertama yang ditekan mengganti nilai lama
+
+        function bukaNumpad(idx) {
+            if (!cartonAktif || !cartonAktif.items[idx]) return;
+            let item = cartonAktif.items[idx];
+
+            numpadIdx = idx;
+            numpadNilai = String(nilaiFisik(idx) ?? 0);
+            numpadBaru = true;
+
+            $('#numpadJudul').text('Size ' + (item.size ?? '-') + ' · ' + (item.color ?? '-'));
+            $('#numpadSistem').text(angka(item.qty_sistem));
+            renderNumpad();
+            $('#numpad').removeClass('d-none');
+            document.activeElement?.blur();
+        }
+
+        function tutupNumpad() {
+            numpadIdx = null;
+            $('#numpad').addClass('d-none');
+        }
+
+        function renderNumpad() {
+            let sistem = Number(cartonAktif.items[numpadIdx].qty_sistem);
+            let nilai = Number(numpadNilai || 0);
+            let selisih = nilai - sistem;
+            let hint = numpadNilai === '' ? 'Ketik qty fisik' :
+                selisih === 0 ? 'Sesuai sistem' :
+                selisih < 0 ? 'Kurang ' + angka(-selisih) : 'Lebih ' + angka(selisih);
+
+            $('#numpadDisplay').text(numpadNilai === '' ? '0' : angka(nilai))
+                .toggleClass('is-selisih', numpadNilai !== '' && selisih !== 0);
+            $('#numpadHint').text(hint).toggleClass('is-selisih', numpadNilai !== '' && selisih !== 0);
+            $('#numpadOk').prop('disabled', numpadNilai === '');
+        }
+
+        function numpadTekan(key) {
+            if (numpadIdx === null) return;
+
+            if (key === 'hapus') {
+                numpadNilai = numpadBaru ? '' : numpadNilai.slice(0, -1);
+            } else if (key === 'sistem') {
+                numpadNilai = String(Number(cartonAktif.items[numpadIdx].qty_sistem));
+            } else {
+                numpadNilai = String(Number((numpadBaru ? '' : numpadNilai) + key)).slice(0, 6);
+            }
+
+            numpadBaru = false;
+            renderNumpad();
+        }
+
+        function numpadOk() {
+            if (numpadIdx === null || numpadNilai === '') return;
+            let idx = numpadIdx;
+            tutupNumpad();
+            setFisik(idx, Number(numpadNilai));
+        }
+
+        // Keyboard fisik juga bisa dipakai saat numpad terbuka. Fase capture: Enter tidak sampai
+        // ke kolom carton (yang artinya Simpan) selama numpad masih terbuka.
+        document.addEventListener('keydown', function(e) {
+            if (numpadIdx === null) return;
+            if (/^[0-9]$/.test(e.key)) numpadTekan(e.key);
+            else if (e.key === 'Backspace') numpadTekan('hapus');
+            else if (e.key === 'Enter') numpadOk();
+            else if (e.key === 'Escape') tutupNumpad();
+            else return;
+            e.preventDefault();
+            e.stopPropagation();
+        }, true);
 
         function nilaiFisik(idx) {
             let val = $(`.qty-fisik[data-idx="${idx}"]`).val();
@@ -1426,6 +2024,7 @@
                 totalFisik += fisik;
                 $(`.oc-item[data-idx="${idx}"]`).toggleClass('row-selisih', selisih !== 0);
                 $(`[data-diff="${idx}"]`).text(selisih === 0 ? '' : (selisih > 0 ? '+' : '') + angka(selisih));
+                $(`.oc-qbtn[data-step="-1"][data-idx="${idx}"]`).prop('disabled', fisik <= 0);
             });
 
             $('#infoQtySistem').text(angka(totalSistem));
@@ -1435,6 +2034,7 @@
         }
 
         function tutupCarton() {
+            tutupNumpad();
             cartonAktif = null;
             $('#cardHasil').addClass('d-none');
             updateSteps();
@@ -1519,7 +2119,7 @@
 
         // Kode yang masuk (scanner / kamera) diarahkan ke pallet atau carton sesuai langkahnya
         function prosesKode(kode, onDone) {
-            if (tourActive) return;
+            if (tourActive) return onDone && onDone(true);
 
             if (!palletAktif) {
                 cekPallet(kode, () => onDone && onDone(true));
@@ -1717,6 +2317,112 @@
             }
         }
 
+        // Avatar inisial; warnanya tetap per nama supaya orang yang sama selalu berwarna sama
+        const WARNA_AVATAR = ['#2a5ec9', '#238380', '#8a4fd6', '#c2410c', '#0f766e', '#be185d', '#4d7c0f', '#1e3a8a'];
+
+        function avatarUser(nama) {
+            nama = String(nama ?? '-').trim() || '-';
+            let hash = 0;
+            for (let i = 0; i < nama.length; i++) hash = (hash * 31 + nama.charCodeAt(i)) >>> 0;
+            let kata = nama.split(/[\s._-]+/).filter(Boolean);
+            let inisial = (kata.length > 1 ? kata[0][0] + kata[1][0] : nama.slice(0, 2));
+            return `<span class="oc-avatar" style="background:${WARNA_AVATAR[hash % WARNA_AVATAR.length]}"
+                title="${escapeHtml(nama)}">${escapeHtml(inisial)}</span>`;
+        }
+
+        function jamSaja(iso) {
+            if (!iso) return '-';
+            let d = new Date(iso);
+            let jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            // Tanggal hanya ditampilkan kalau bukan hari ini
+            return d.toDateString() === new Date().toDateString() ? jam :
+                d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ' ' + jam;
+        }
+
+        function waktuLalu(iso) {
+            if (!iso) return '';
+            let menit = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+            if (menit < 1) return 'baru saja';
+            if (menit < 60) return menit + ' mnt lalu';
+            if (menit < 1440) return Math.floor(menit / 60) + ' jam lalu';
+            return Math.floor(menit / 1440) + ' hari lalu';
+        }
+
+        // ---------------- Modal detail carton ----------------
+        $(document).on('click', '.oc-done', function(e) {
+            if ($(e.target).closest('.btn-hapus').length) return;
+            bukaDetailCarton(String($(this).data('carton')));
+        });
+
+        function bukaDetailCarton(noCarton) {
+            let ringkas = doneData.find(r => String(r.no_carton) === noCarton) ?? {};
+
+            $('#detJudul').text(noCarton);
+            $('#detIsi').html('<div class="oc-empty"><i class="fas fa-spinner fa-spin"></i>Memuat detail...</div>');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDetail')).show();
+
+            $.get('{{ route('detail-carton-opname-carton-fg-stock') }}', {
+                no_opname_carton: NO_OPNAME_CARTON,
+                no_carton: noCarton,
+            }).done(function(res) {
+                let items = res.items ?? [];
+                let sistem = items.reduce((s, i) => s + Number(i.qty_sistem), 0);
+                let fisik = items.reduce((s, i) => s + Number(i.qty_fisik), 0);
+                let jmlBeda = items.filter(i => Number(i.selisih) !== 0).length;
+                let pertama = items[0] ?? {};
+                let pindah = pertama.no_pallet_sistem && pertama.no_pallet_sistem !== pertama.no_pallet;
+                let selisih = fisik - sistem;
+
+                let baris = items.map(function(i) {
+                    let s = Number(i.selisih);
+                    return `<tr class="${s !== 0 ? 'row-selisih' : ''}">
+                        <td>
+                            <div class="fw-bold text-nowrap">${escapeHtml(i.ws)}</div>
+                            <div class="oc-sub">${escapeHtml(i.color)} &middot; ${escapeHtml(i.styleno)}</div>
+                        </td>
+                        <td class="text-center"><span class="oc-size">${escapeHtml(i.size)}</span></td>
+                        <td class="text-center d-none d-sm-table-cell">${escapeHtml(i.grade)}</td>
+                        <td class="text-end">${angka(i.qty_sistem)}</td>
+                        <td class="text-end fw-bold">${angka(i.qty_fisik)}</td>
+                        <td class="text-end ${s !== 0 ? 'oc-diff' : 'text-muted'}">${s === 0 ? '<i class="fas fa-check text-success"></i>' : (s > 0 ? '+' : '') + angka(s)}</td>
+                    </tr>`;
+                }).join('');
+
+                $('#detIsi').html(`
+                    <div class="oc-det-who">
+                        ${avatarUser(ringkas.created_by ?? pertama.created_by)}
+                        <div class="oc-user">
+                            <small>Diinput oleh</small>
+                            <b>${escapeHtml(ringkas.created_by ?? pertama.created_by ?? '-')}</b>
+                        </div>
+                        <div class="oc-when"><b>${escapeHtml(ringkas.waktu ?? pertama.waktu ?? '-')}</b>${waktuLalu(ringkas.waktu_iso)}</div>
+                    </div>
+                    <div class="oc-det-sum">
+                        <div><small>Pallet Scan</small><b>${escapeHtml(pertama.no_pallet ?? '-')}</b></div>
+                        <div><small>Pallet Sistem</small><b class="${pindah ? 'text-warning' : ''}">${escapeHtml(pertama.no_pallet_sistem ?? '-')}</b></div>
+                        <div><small>Qty Fisik / Sistem</small><b>${angka(fisik)}</b> <span class="text-muted">/ ${angka(sistem)}</span></div>
+                        <div><small>Hasil</small><b class="${selisih === 0 && jmlBeda === 0 ? 'text-success' : 'text-danger'}">
+                            ${jmlBeda === 0 ? '<i class="fas fa-check"></i> Sesuai' : jmlBeda + ' item selisih'}</b></div>
+                    </div>
+                    ${pindah ? `<div class="alert alert-warning py-2 small mb-2"><i class="fas fa-random"></i>
+                        Carton ini di sistem tercatat di pallet <b>${escapeHtml(pertama.no_pallet_sistem)}</b>, ditemukan di <b>${escapeHtml(pertama.no_pallet)}</b>.</div>` : ''}
+                    <div class="oc-tbl-wrap" style="max-height:50vh">
+                        <table class="oc-tbl">
+                            <thead><tr>
+                                <th>WS / Color</th><th class="text-center">Size</th>
+                                <th class="text-center d-none d-sm-table-cell">Grade</th>
+                                <th class="text-end">Sistem</th><th class="text-end">Fisik</th><th class="text-end">&plusmn;</th>
+                            </tr></thead>
+                            <tbody>${baris}</tbody>
+                        </table>
+                    </div>
+                    ${jmlBeda > 0 ? '<div class="small text-muted mt-2"><i class="fas fa-info-circle"></i> Item yang selisih ditaruh paling atas.</div>' : ''}
+                `);
+            }).fail(function(xhr) {
+                $('#detIsi').html(`<div class="oc-empty"><i class="fas fa-exclamation-circle"></i>${escapeHtml(xhr.responseJSON?.message ?? 'Gagal memuat detail.')}</div>`);
+            });
+        }
+
         function loadDone(onLoaded) {
             $.get('{{ route('scanned-list-opname-carton-fg-stock') }}', { no_opname_carton: NO_OPNAME_CARTON })
                 .done(function(res) {
@@ -1759,25 +2465,40 @@
                 let selisih = Number(r.selisih);
                 let badge = selisih === 0 ?
                     '<span class="badge oc-badge-ok"><i class="fas fa-check"></i> Sesuai</span>' :
-                    `<span class="badge oc-badge-diff">${selisih > 0 ? '+' : ''}${angka(selisih)}</span>`;
+                    `<span class="badge oc-badge-diff"><i class="fas fa-exclamation"></i> ${selisih > 0 ? '+' : ''}${angka(selisih)}</span>`;
                 let pindah = r.no_pallet_sistem && r.no_pallet_sistem !== r.no_pallet ?
-                    ` <span class="text-warning" title="Pallet sistem ${escapeHtml(r.no_pallet_sistem)}"><i class="fas fa-random"></i> ${escapeHtml(r.no_pallet_sistem)}</span>` : '';
+                    `<span class="oc-tag pindah" title="Di sistem tercatat di pallet ${escapeHtml(r.no_pallet_sistem)}">
+                        <i class="fas fa-random"></i> dari ${escapeHtml(r.no_pallet_sistem)}</span>` : '';
 
                 $list.append(`<div class="oc-done ${selisih === 0 ? '' : 'beda'} ${r.no_carton === cartonBaru ? 'baru' : ''}"
-                        data-carton="${escapeHtml(r.no_carton)}">
-                    <div class="oc-done-main">
-                        <div class="no"><i class="fas fa-box fa-sm text-muted"></i> ${escapeHtml(r.no_carton)}</div>
-                        <div class="sub">
-                            <i class="fas fa-pallet"></i> ${escapeHtml(r.no_pallet)}${pindah}
-                            &middot; ${escapeHtml(r.jml_item)} item &middot; ${escapeHtml(r.created_by)} &middot; ${escapeHtml(r.waktu)}
+                        data-carton="${escapeHtml(r.no_carton)}" title="Klik untuk lihat detail">
+                    <div class="oc-done-top">
+                        <div class="oc-done-icon"><i class="fas ${selisih === 0 ? 'fa-box' : 'fa-box-open'}"></i></div>
+                        <div class="oc-done-main">
+                            <div class="no">${escapeHtml(r.no_carton)}</div>
+                            <div class="oc-done-tags">
+                                <span class="oc-tag"><i class="fas fa-pallet"></i> ${escapeHtml(r.no_pallet)}</span>
+                                ${pindah}
+                                <span class="oc-tag"><i class="fas fa-tshirt"></i> ${escapeHtml(r.jml_item)} item</span>
+                            </div>
+                        </div>
+                        <div class="oc-done-qty">
+                            <div class="angka">${angka(r.qty_fisik)} <span>/ ${angka(r.qty_sistem)}</span></div>
+                            ${badge}
                         </div>
                     </div>
-                    <div class="oc-done-qty">
-                        <div><b>${angka(r.qty_fisik)}</b> <span class="text-muted">/ ${angka(r.qty_sistem)}</span></div>
-                        ${badge}
+                    <div class="oc-done-foot">
+                        ${avatarUser(r.created_by)}
+                        <div class="oc-user">
+                            <small>Diinput oleh</small>
+                            <b>${escapeHtml(r.created_by ?? '-')}</b>
+                        </div>
+                        <div class="oc-when" title="${escapeHtml(r.waktu)}">
+                            <b>${jamSaja(r.waktu_iso)}</b>${waktuLalu(r.waktu_iso)}
+                        </div>
+                        ${IS_OPEN ? `<button type="button" class="btn btn-link btn-sm btn-hapus" title="Batalkan carton (untuk koreksi)">
+                            <i class="fas fa-trash-alt"></i></button>` : ''}
                     </div>
-                    ${IS_OPEN ? `<button type="button" class="btn btn-link text-danger btn-sm p-1 btn-hapus" title="Batalkan carton">
-                        <i class="fas fa-trash-alt"></i></button>` : ''}
                 </div>`);
             });
 
@@ -1839,9 +2560,7 @@
 
         function setCameraStatus() {
             if (!cameraOn) return;
-            $('#cameraStatus').html(palletAktif ?
-                '<i class="fas fa-box"></i> Arahkan kamera ke QR <b>carton</b>.' :
-                '<i class="fas fa-pallet"></i> Arahkan kamera ke QR <b>pallet</b> terlebih dulu.');
+            $('#cameraStatus').html('<i class="fas fa-box"></i> Arahkan kamera ke QR <b>carton</b>.');
         }
 
         function resumeCamera() {
@@ -1868,7 +2587,8 @@
 
             // Browser hanya memberi akses kamera di https atau localhost
             if (!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
-                let httpsUrl = 'https://' + location.host + location.pathname + location.search;
+                // Arahkan ke alamat https resmi, halaman yang sama (path setelah base aplikasi)
+                let httpsUrl = 'https://nag.ddns.net/nds_wip' + @json(request()->getPathInfo()) + location.search;
                 showCameraWarning(`Kamera diblokir browser karena halaman dibuka lewat <b>${location.protocol}//${location.host}</b>. ` +
                     `<a href="${httpsUrl}" class="alert-link">Buka lewat https</a> untuk memakai kamera.`);
                 return;
@@ -1918,13 +2638,14 @@
         }
 
         $('input[name="modeInput"]').on('change', function() {
+            // Tombol ini hanya ada di langkah carton, jadi pallet sudah pasti aktif
             if (modeAktif() === 'kamera') {
-                $('.panel-manual').addClass('d-none');
+                $('#panelManual').addClass('d-none');
                 $('#panelKamera').removeClass('d-none');
-                startCamera();
+                if (palletAktif && !tourActive) startCamera();
             } else {
                 $('#panelKamera').addClass('d-none');
-                $('.panel-manual').removeClass('d-none');
+                $('#panelManual').removeClass('d-none');
                 stopCamera();
                 fokusInput();
             }
@@ -1957,12 +2678,6 @@
                 text: 'Penunjuk ini menunjukkan langkah yang sedang aktif: <b>Scan Pallet → Scan Carton → Cek &amp; Simpan</b>. Langkah yang selesai berubah hijau.',
             },
             {
-                target: '.oc-mode',
-                icon: 'fa-barcode',
-                title: 'Scanner atau Kamera',
-                text: '<b>Scanner</b> untuk scanner gun / ketik manual. <b>Kamera</b> untuk scan QR pakai kamera HP / tablet (halaman harus dibuka lewat https).',
-            },
-            {
                 target: '#stepPallet',
                 icon: 'fa-pallet',
                 title: '1. Scan No. Pallet',
@@ -1980,14 +2695,16 @@
                 demo: true,
                 icon: 'fa-box',
                 title: '2. Scan No. Carton',
-                text: 'Scan QR carton, isinya langsung muncul dari data opname acuan.<br><i class="fas fa-ban text-danger"></i> Carton yang <b>sudah diopname</b> di sesi ini akan <b>ditolak</b>.',
+                text: 'Scan QR carton, isinya langsung muncul dari data opname acuan. Pilih <b>Scanner</b> (scanner gun / ketik) atau <b>Kamera</b> (kamera HP / tablet, halaman harus dibuka lewat https).<br><i class="fas fa-ban text-danger"></i> Carton yang <b>sudah diopname</b> di sesi ini akan <b>ditolak</b>.',
             },
             {
                 target: ['#cardHasil .oc-tbl-wrap', '#cardHasil'],
                 demo: true,
                 icon: 'fa-box-open',
                 title: '3. Cek isi carton',
-                text: 'Hitung fisiknya. Kolom <b>Fisik</b> otomatis sama dengan <b>Sistem</b>, jadi cukup ubah yang beda. Baris yang beda berwarna <span class="text-danger fw-bold">merah</span> dan selisihnya tampil di kolom ±.',
+                text: 'Hitung fisiknya. Kolom <b>Fisik</b> otomatis sama dengan <b>Sistem</b>, jadi cukup ubah yang beda: tekan <b>−</b> / <b>+</b>, ' +
+                    '<b>ketuk angkanya</b> untuk membuka numpad (tablet / HP), atau ketik langsung di PC (<kbd>Tab</kbd> pindah ke size berikutnya).' +
+                    ' Baris yang beda berwarna <span class="text-danger fw-bold">merah</span> dan selisihnya tampil di kolom ±.',
             },
             {
                 target: '#btnSimpan',

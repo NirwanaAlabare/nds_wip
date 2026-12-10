@@ -199,7 +199,20 @@
                     <h4><i class="fas fa-chart-pie"></i> Dashboard Opname per Carton</h4>
                     <div class="d-flex flex-wrap gap-2 mt-2">
                         <span class="ocd-chip"><i class="fas fa-hashtag"></i> {{ $header->no_opname_carton }}</span>
-                        <span class="ocd-chip"><i class="far fa-calendar"></i> {{ date('d-m-Y', strtotime($header->tgl_opname)) }}</span>
+                        @php
+                    $tglAwalTs = strtotime($header->tgl_awal);
+                    $tglAkhirTs = strtotime($header->tgl_akhir);
+                    $jmlHari = intdiv($tglAkhirTs - $tglAwalTs, 86400) + 1;
+                    $hariKe = intdiv(strtotime(date('Y-m-d')) - $tglAwalTs, 86400) + 1;
+                @endphp
+                <span class="ocd-chip" title="Periode opname">
+                    <i class="far fa-calendar"></i>
+                    {{ date('d-m-Y', $tglAwalTs) }}@if ($tglAkhirTs !== $tglAwalTs) &ndash; {{ date('d-m-Y', $tglAkhirTs) }}@endif
+                    &middot; {{ $jmlHari }} hari
+                </span>
+                @if ($hariKe >= 1 && $hariKe <= $jmlHari)
+                    <span class="ocd-chip"><i class="far fa-clock"></i> Hari ke-{{ $hariKe }} dari {{ $jmlHari }}</span>
+                @endif
                         <span class="ocd-chip"><i class="fas fa-link"></i> Acuan {{ $header->ref_no_opname }}</span>
                         <span class="ocd-chip"><i class="fas fa-circle" style="font-size:7px"></i> {{ $header->status }}</span>
                     </div>

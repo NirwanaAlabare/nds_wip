@@ -19,7 +19,10 @@ class FGStokOpnameCartonController extends Controller
             $data = DB::select("
                 SELECT
                     h.no_opname_carton,
-                    DATE_FORMAT(h.tgl_opname, '%d-%b-%Y') AS tgl_opname_fix,
+                    h.tgl_awal,
+                    h.tgl_akhir,
+                    DATE_FORMAT(h.tgl_awal, '%d-%b-%Y') AS tgl_awal_fix,
+                    DATE_FORMAT(h.tgl_akhir, '%d-%b-%Y') AS tgl_akhir_fix,
                     h.ref_no_opname,
                     h.ket,
                     h.status,
@@ -29,11 +32,12 @@ class FGStokOpnameCartonController extends Controller
                 FROM fg_stok_opname_carton_header h
                 LEFT JOIN fg_stok_opname_carton_detail d
                     ON d.no_opname_carton = h.no_opname_carton AND d.cancel = 'N'
-                WHERE h.tgl_opname BETWEEN ? AND ?
+                -- sesi yang rentang tanggalnya bersinggungan dengan filter
+                WHERE h.tgl_awal <= ? AND h.tgl_akhir >= ?
                     AND h.cancel = 'N'
-                GROUP BY h.no_opname_carton, h.tgl_opname, h.ref_no_opname, h.ket, h.status
-                ORDER BY h.tgl_opname DESC, h.no_opname_carton DESC
-            ", [$request->dateFrom, $request->dateTo]);
+                GROUP BY h.no_opname_carton, h.tgl_awal, h.tgl_akhir, h.ref_no_opname, h.ket, h.status
+                ORDER BY h.tgl_awal DESC, h.no_opname_carton DESC
+            ", [$request->dateTo, $request->dateFrom]);
 
             return DataTables::of($data)->toJson();
         }
@@ -43,6 +47,14 @@ class FGStokOpnameCartonController extends Controller
             'subPageGroup' => 'fgstock-opname',
             'subPage' => 'opname-carton-fg-stock',
             'refOpname' => $this->lastOpnameHeader(),
+            // Rentang yang sudah dipakai, ditampilkan di modal New supaya user tidak menebak-nebak
+            'periodeTerpakai' => DB::select("
+                SELECT no_opname_carton, tgl_awal, tgl_akhir, status
+                FROM fg_stok_opname_carton_header
+                WHERE cancel = 'N'
+                ORDER BY tgl_akhir DESC, tgl_awal DESC
+                LIMIT 6
+            "),
             'containerFluid' => true,
         ]);
     }
@@ -64,7 +76,7 @@ class FGStokOpnameCartonController extends Controller
     private function getHeader($noOpnameCarton)
     {
         $header = DB::select("
-            SELECT no_opname_carton, tgl_opname, ref_no_opname, ket, status
+            SELECT no_opname_carton, tgl_awal, tgl_akhir, ref_no_opname, ket, status
             FROM fg_stok_opname_carton_header
             WHERE no_opname_carton = ? AND cancel = 'N'
             LIMIT 1
@@ -76,8 +88,11 @@ class FGStokOpnameCartonController extends Controller
     public function storeHeader(Request $request)
     {
         $request->validate([
-            'tgl_opname' => 'required|date',
+            'tgl_awal' => 'required|date',
+            'tgl_akhir' => 'required|date|after_or_equal:tgl_awal',
             'ket' => 'nullable|string',
+        ], [
+            'tgl_akhir.after_or_equal' => 'Tanggal akhir tidak boleh sebelum tanggal awal.',
         ]);
 
         $ref = $this->lastOpnameHeader();
@@ -88,20 +103,49 @@ class FGStokOpnameCartonController extends Controller
 
         $user = Auth::user()->name;
         $now = Carbon::now();
+        $tglAwal = $request->tgl_awal;
+        $tglAkhir = $request->tgl_akhir;
 
-        $counter = DB::select("
-            SELECT IF(MAX(no_opname_carton) IS NULL, 1, MAX(RIGHT(no_opname_carton, 5)) + 1) nomor
-            FROM fg_stok_opname_carton_header
-            WHERE DATE_FORMAT(created_at, '%Y-%m') = DATE_FORMAT(CURRENT_DATE(), '%Y-%m')
-            AND LEFT(no_opname_carton, 3) = 'OPC'
-        ");
+        // Dikunci supaya dua user yang membuat sesi bersamaan tidak lolos cek bentrok bersama-sama
+        $kunci = DB::selectOne("SELECT GET_LOCK('fg_stok_opname_carton_header', 10) AS ok");
+        if (!$kunci || !$kunci->ok) {
+            return response()->json(['message' => 'Server sedang sibuk, coba lagi.'], 423);
+        }
 
-        $noOpnameCarton = 'OPC' . date('ym') . str_pad($counter[0]->nomor, 5, '0', STR_PAD_LEFT);
+        try {
+            // Satu rentang tanggal hanya boleh punya satu No. Opname (sesi yang dibatalkan tidak dihitung)
+            $bentrok = DB::selectOne("
+                SELECT no_opname_carton, tgl_awal, tgl_akhir
+                FROM fg_stok_opname_carton_header
+                WHERE cancel = 'N' AND tgl_awal <= ? AND tgl_akhir >= ?
+                ORDER BY tgl_awal
+                LIMIT 1
+            ", [$tglAkhir, $tglAwal]);
 
-        DB::insert("
-            INSERT INTO fg_stok_opname_carton_header (no_opname_carton, tgl_opname, ref_no_opname, ket, status, cancel, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 'OPEN', 'N', ?, ?, ?)
-        ", [$noOpnameCarton, $request->tgl_opname, $ref->no_opname, $request->ket, $user, $now, $now]);
+            if ($bentrok) {
+                $fmt = fn($d) => Carbon::parse($d)->format('d-m-Y');
+                return response()->json([
+                    'message' => 'Tanggal ' . $fmt($tglAwal) . ' s/d ' . $fmt($tglAkhir) . ' bentrok dengan ' . $bentrok->no_opname_carton .
+                        ' (' . $fmt($bentrok->tgl_awal) . ' s/d ' . $fmt($bentrok->tgl_akhir) . '). Satu rentang tanggal hanya boleh satu No. Opname.',
+                ], 422);
+            }
+
+            $counter = DB::select("
+                SELECT IF(MAX(no_opname_carton) IS NULL, 1, MAX(RIGHT(no_opname_carton, 5)) + 1) nomor
+                FROM fg_stok_opname_carton_header
+                WHERE DATE_FORMAT(created_at, '%Y-%m') = DATE_FORMAT(CURRENT_DATE(), '%Y-%m')
+                AND LEFT(no_opname_carton, 3) = 'OPC'
+            ");
+
+            $noOpnameCarton = 'OPC' . date('ym') . str_pad($counter[0]->nomor, 5, '0', STR_PAD_LEFT);
+
+            DB::insert("
+                INSERT INTO fg_stok_opname_carton_header (no_opname_carton, tgl_awal, tgl_akhir, ref_no_opname, ket, status, cancel, created_by, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'OPEN', 'N', ?, ?, ?)
+            ", [$noOpnameCarton, $tglAwal, $tglAkhir, $ref->no_opname, $request->ket, $user, $now, $now]);
+        } finally {
+            DB::select("SELECT RELEASE_LOCK('fg_stok_opname_carton_header')");
+        }
 
         return response()->json([
             'message' => 'Opname carton ' . $noOpnameCarton . ' berhasil dibuat.',
@@ -344,7 +388,8 @@ class FGStokOpnameCartonController extends Controller
                 SUM(qty_fisik) AS qty_fisik,
                 SUM(qty_fisik) - SUM(qty_sistem) AS selisih,
                 MAX(created_by) AS created_by,
-                DATE_FORMAT(MAX(created_at), '%d-%m-%Y %H:%i') AS waktu
+                DATE_FORMAT(MAX(created_at), '%d-%m-%Y %H:%i') AS waktu,
+                DATE_FORMAT(MAX(created_at), '%Y-%m-%dT%H:%i:%s') AS waktu_iso
             FROM fg_stok_opname_carton_detail
             WHERE no_opname_carton = ? AND cancel = 'N'
             GROUP BY no_carton, no_pallet, no_pallet_sistem
@@ -352,6 +397,46 @@ class FGStokOpnameCartonController extends Controller
         ", [$request->no_opname_carton]);
 
         return DataTables::of($data)->toJson();
+    }
+
+    // Detail hasil opname satu carton (untuk modal di daftar "Sudah Diopname")
+    public function detailCarton(Request $request)
+    {
+        $request->validate([
+            'no_opname_carton' => 'required|string',
+            'no_carton' => 'required|string',
+        ]);
+
+        $items = DB::select("
+            SELECT
+                d.id_so_det,
+                d.grade,
+                d.no_pallet,
+                d.no_pallet_sistem,
+                d.qty_sistem,
+                d.qty_fisik,
+                d.qty_fisik - d.qty_sistem AS selisih,
+                d.created_by,
+                DATE_FORMAT(d.created_at, '%d-%m-%Y %H:%i') AS waktu,
+                m.buyer,
+                m.ws,
+                m.styleno,
+                m.dest,
+                m.color,
+                m.size,
+                m.product_item
+            FROM fg_stok_opname_carton_detail d
+            LEFT JOIN master_sb_ws m ON m.id_so_det = d.id_so_det
+            LEFT JOIN master_size_new ms ON ms.size = m.size
+            WHERE d.no_opname_carton = ? AND d.no_carton = ? AND d.cancel = 'N'
+            ORDER BY (d.qty_fisik <> d.qty_sistem) DESC, m.ws, m.color, ms.urutan, d.id
+        ", [$request->no_opname_carton, $request->no_carton]);
+
+        if (count($items) === 0) {
+            return response()->json(['message' => 'Carton ' . $request->no_carton . ' tidak ditemukan di sesi ini.'], 404);
+        }
+
+        return response()->json(['no_carton' => $request->no_carton, 'items' => $items]);
     }
 
     public function cancelCarton(Request $request)
@@ -555,7 +640,7 @@ class FGStokOpnameCartonController extends Controller
         $data = DB::select("
             SELECT
                 h.no_opname_carton,
-                h.tgl_opname,
+                CONCAT(DATE_FORMAT(h.tgl_awal, '%d-%m-%Y'), ' s/d ', DATE_FORMAT(h.tgl_akhir, '%d-%m-%Y')) AS periode,
                 h.ref_no_opname,
                 h.status AS status_opname,
                 d.no_pallet,
@@ -576,16 +661,16 @@ class FGStokOpnameCartonController extends Controller
             JOIN fg_stok_opname_carton_detail d ON d.no_opname_carton = h.no_opname_carton AND d.cancel = 'N'
             LEFT JOIN master_sb_ws m ON m.id_so_det = d.id_so_det
             LEFT JOIN master_size_new ms ON ms.size = m.size
-            WHERE h.tgl_opname BETWEEN ? AND ?
+            WHERE h.tgl_awal <= ? AND h.tgl_akhir >= ?
                 AND h.cancel = 'N'
-            ORDER BY h.tgl_opname DESC, h.no_opname_carton DESC, d.no_carton ASC, ms.urutan ASC, d.id ASC
-        ", [$tglAwal, $tglAkhir]);
+            ORDER BY h.tgl_awal DESC, h.no_opname_carton DESC, d.no_carton ASC, ms.urutan ASC, d.id ASC
+        ", [$tglAkhir, $tglAwal]);
 
         // Sheet 1: rekap per carton (satu baris per carton)
         $rekap = DB::select("
             SELECT
                 h.no_opname_carton,
-                h.tgl_opname,
+                CONCAT(DATE_FORMAT(h.tgl_awal, '%d-%m-%Y'), ' s/d ', DATE_FORMAT(h.tgl_akhir, '%d-%m-%Y')) AS periode,
                 h.ref_no_opname,
                 h.status AS status_opname,
                 d.no_carton,
@@ -601,11 +686,11 @@ class FGStokOpnameCartonController extends Controller
                 DATE_FORMAT(MAX(d.created_at), '%Y-%m-%d %H:%i') AS waktu
             FROM fg_stok_opname_carton_header h
             JOIN fg_stok_opname_carton_detail d ON d.no_opname_carton = h.no_opname_carton AND d.cancel = 'N'
-            WHERE h.tgl_opname BETWEEN ? AND ?
+            WHERE h.tgl_awal <= ? AND h.tgl_akhir >= ?
                 AND h.cancel = 'N'
-            GROUP BY h.no_opname_carton, h.tgl_opname, h.ref_no_opname, h.status, d.no_carton, d.no_pallet, d.no_pallet_sistem
-            ORDER BY h.tgl_opname DESC, h.no_opname_carton DESC, d.no_carton ASC
-        ", [$tglAwal, $tglAkhir]);
+            GROUP BY h.no_opname_carton, h.tgl_awal, h.tgl_akhir, h.ref_no_opname, h.status, d.no_carton, d.no_pallet, d.no_pallet_sistem
+            ORDER BY h.tgl_awal DESC, h.no_opname_carton DESC, d.no_carton ASC
+        ", [$tglAkhir, $tglAwal]);
 
         $judul = ['font-style' => 'bold', 'font-size' => 14];
         $kepala = [
@@ -624,7 +709,7 @@ class FGStokOpnameCartonController extends Controller
 
         $sheetRekap->writeRow([
             'No. Opname Carton',
-            'Tgl. Opname',
+            'Periode Opname',
             'Opname Acuan',
             'Status',
             'No. Carton',
@@ -649,7 +734,7 @@ class FGStokOpnameCartonController extends Controller
 
             $sheetRekap->writeRow([
                 $row->no_opname_carton ?? '',
-                $row->tgl_opname ?? '',
+                $row->periode ?? '',
                 $row->ref_no_opname ?? '',
                 $row->status_opname ?? '',
                 $row->no_carton ?? '',
@@ -696,7 +781,7 @@ class FGStokOpnameCartonController extends Controller
 
         $sheet->writeRow([
             'No. Opname Carton',
-            'Tgl. Opname',
+            'Periode Opname',
             'Opname Acuan',
             'Status',
             'No. Pallet (Scan)',
@@ -719,7 +804,7 @@ class FGStokOpnameCartonController extends Controller
         foreach ($data as $row) {
             $sheet->writeRow([
                 $row->no_opname_carton ?? '',
-                $row->tgl_opname ?? '',
+                $row->periode ?? '',
                 $row->ref_no_opname ?? '',
                 $row->status_opname ?? '',
                 $row->no_pallet ?? '',
