@@ -59,6 +59,7 @@ class FGStokOpnameController extends Controller
         $tgl_awal = $request->dateFrom;
         $tgl_akhir = $request->dateTo;
 
+        // Sheet 2: detail item, diurutkan per opname -> pallet -> carton -> size
         $data = DB::select("
             SELECT
                 h.no_opname,
@@ -76,37 +77,126 @@ class FGStokOpnameController extends Controller
                 m.size,
                 m.product_item,
                 d.grade,
-                d.qty
+                d.qty,
+                d.id_so_det,
+                m.id_so_det AS master_id_so_det,
+                d.created_by,
+                DATE_FORMAT(d.created_at, '%Y-%m-%d %H:%i') AS waktu_input
             FROM fg_stok_opname_header h
             JOIN fg_stok_opname_detail d ON d.no_opname = h.no_opname AND d.cancel = 'N'
-            JOIN master_sb_ws m ON m.id_so_det = d.id_so_det
+            -- LEFT JOIN: item yang id_so_det-nya sudah tidak ada di master (mis. SO dicancel) tetap muncul untuk ditelusuri
+            LEFT JOIN master_sb_ws m ON m.id_so_det = d.id_so_det
             LEFT JOIN master_size_new ms ON ms.size = m.size
             WHERE h.tgl_opname BETWEEN ? AND ?
                 AND h.cancel = 'N'
-            ORDER BY h.tgl_opname DESC, h.no_opname DESC, ms.urutan ASC, d.id ASC
+            ORDER BY h.tgl_opname DESC, h.no_opname DESC, d.no_pallet ASC, d.no_carton ASC, ms.urutan ASC, d.id ASC
         ", [$tgl_awal, $tgl_akhir]);
 
-        $fileName = 'laporan-opname-fg-stock';
+        // Sheet 1: ringkasan satu baris per pallet + carton
+        $summary = DB::select("
+            SELECT
+                h.no_opname,
+                h.tgl_opname,
+                h.periode,
+                d.no_pallet,
+                d.no_carton,
+                MAX(d.status) AS status,
+                COUNT(d.id_so_det) AS jml_item,
+                SUM(d.qty) AS total_qty,
+                GROUP_CONCAT(DISTINCT m.buyer ORDER BY m.buyer SEPARATOR ', ') AS buyer,
+                GROUP_CONCAT(DISTINCT m.ws ORDER BY m.ws SEPARATOR ', ') AS ws,
+                GROUP_CONCAT(DISTINCT d.created_by ORDER BY d.created_by SEPARATOR ', ') AS diinput_oleh,
+                SUM(CASE WHEN d.id_so_det IS NULL OR d.id_so_det = '' THEN 1 ELSE 0 END) AS baris_kosong,
+                SUM(CASE WHEN d.id_so_det IS NOT NULL AND d.id_so_det <> '' AND m.id_so_det IS NULL THEN 1 ELSE 0 END) AS item_tanpa_master,
+                DATE_FORMAT(MIN(d.created_at), '%Y-%m-%d %H:%i') AS input_pertama,
+                DATE_FORMAT(MAX(d.created_at), '%Y-%m-%d %H:%i') AS input_terakhir
+            FROM fg_stok_opname_header h
+            JOIN fg_stok_opname_detail d ON d.no_opname = h.no_opname AND d.cancel = 'N'
+            -- LEFT JOIN, sama dengan sheet Detail Item, supaya totalnya tetap sama
+            LEFT JOIN master_sb_ws m ON m.id_so_det = d.id_so_det
+            WHERE h.tgl_opname BETWEEN ? AND ?
+                AND h.cancel = 'N'
+            GROUP BY h.no_opname, h.tgl_opname, h.periode, d.no_pallet, d.no_carton
+            ORDER BY h.tgl_opname DESC, h.no_opname DESC, d.no_pallet ASC, d.no_carton ASC
+        ", [$tgl_awal, $tgl_akhir]);
 
-        $excel = FastExcel::create($fileName);
+        $judul = ['font-style' => 'bold', 'font-size' => 14];
+        $kepala = [
+            'font-style' => 'bold',
+            'border' => 'thin',
+            'halign' => 'center',
+            'fill' => '#F4F6FB',
+        ];
 
-        $sheet = $excel->sheet();
+        $excel = FastExcel::create(['Summary per Carton', 'Detail Item']);
 
-        $sheet->writeRow(
-            ['Laporan Opname FG Stock'],
-            [
-                'font-style' => 'bold',
-                'font-size' => 14,
-            ]
-        );
+        // ---------- Sheet 1: Summary per pallet & carton ----------
+        $sheetSum = $excel->sheet('Summary per Carton');
+        $sheetSum->writeRow(['Summary Opname FG Stock per Pallet & Carton'], $judul);
+        $sheetSum->writeRow(['Periode ' . $tgl_awal . ' s/d ' . $tgl_akhir], ['font-size' => 12]);
+        $sheetSum->writeRow(['']);
 
-        $sheet->writeRow(
-            ['Periode ' . $tgl_awal . ' s/d ' . $tgl_akhir],
-            [
-                'font-size' => 12,
-            ]
-        );
+        $sheetSum->writeRow([
+            'No. Opname',
+            'Tgl. Opname',
+            'Periode',
+            'No. Pallet',
+            'No. Carton',
+            'Status Carton',
+            'Buyer',
+            'WS',
+            'Jml Item',
+            'Total Qty',
+            'Diinput Oleh',
+            'Input Pertama',
+            'Input Terakhir',
+            'Catatan',
+        ], $kepala);
 
+        $grand = ['carton' => 0, 'item' => 0, 'qty' => 0];
+
+        foreach ($summary as $row) {
+            $sheetSum->writeRow([
+                $row->no_opname ?? '',
+                $row->tgl_opname ?? '',
+                $row->periode ?? '',
+                $row->no_pallet ?? '',
+                $row->no_carton ?? '',
+                $row->status ?? '',
+                $row->buyer ?? '',
+                $row->ws ?? '',
+                (int) $row->jml_item,
+                (float) $row->total_qty,
+                $row->diinput_oleh ?? '',
+                $row->input_pertama ?? '',
+                $row->input_terakhir ?? '',
+                implode('; ', array_filter([
+                    (int) $row->item_tanpa_master > 0 ? $row->item_tanpa_master . ' item tidak ada di master SB WS' : '',
+                    (int) $row->baris_kosong > 0 ? 'Ada baris tanpa item (ID SO Det kosong)' : '',
+                ])),
+            ], ['border' => 'thin']);
+
+            $grand['carton']++;
+            $grand['item'] += (int) $row->jml_item;
+            $grand['qty'] += (float) $row->total_qty;
+        }
+
+        $sheetSum->writeRow([
+            'TOTAL', '', '', '', $grand['carton'] . ' carton', '', '', '', $grand['item'], $grand['qty'], '', '', '', '',
+        ], ['font-style' => 'bold', 'border' => 'thin', 'fill' => '#DCE6F5']);
+
+        foreach (range('A', 'N') as $col) {
+            $sheetSum->setColWidth($col, 18);
+        }
+        $sheetSum->setColWidth('N', 32);
+        $sheetSum->setColWidth('G', 28);
+        $sheetSum->setColWidth('H', 28);
+        $sheetSum->setColWidth('K', 24);
+
+        // ---------- Sheet 2: Detail item per pallet & carton ----------
+        $sheet = $excel->sheet('Detail Item');
+        $sheet->writeRow(['Detail Opname FG Stock per Pallet & Carton'], $judul);
+        $sheet->writeRow(['Periode ' . $tgl_awal . ' s/d ' . $tgl_akhir], ['font-size' => 12]);
         $sheet->writeRow(['']);
 
         $sheet->writeRow([
@@ -114,9 +204,9 @@ class FGStokOpnameController extends Controller
             'Tgl. Opname',
             'Periode',
             'Keterangan',
-            'No. Carton',
             'No. Pallet',
-            'Status',
+            'No. Carton',
+            'Status Carton',
             'Buyer',
             'WS',
             'Style',
@@ -126,21 +216,24 @@ class FGStokOpnameController extends Controller
             'Product Item',
             'Grade',
             'Qty',
-        ], [
-            'font-style' => 'bold',
-            'border' => 'thin',
-            'halign' => 'center',
-            'fill' => '#F4F6FB',
-        ]);
+            'Diinput Oleh',
+            'Waktu Input',
+            'ID SO Det',
+            'Catatan',
+        ], $kepala);
 
+        $totalQty = 0;
         foreach ($data as $row) {
+            $row->catatan = ($row->id_so_det ?? '') === '' ? 'Baris tanpa item (ID SO Det kosong)' :
+                ($row->master_id_so_det === null ? 'Tidak ada di master SB WS' : '');
+
             $sheet->writeRow([
                 $row->no_opname ?? '',
                 $row->tgl_opname ?? '',
                 $row->periode ?? '',
                 $row->ket ?? '',
-                $row->no_carton ?? '',
                 $row->no_pallet ?? '',
+                $row->no_carton ?? '',
                 $row->status ?? '',
                 $row->buyer ?? '',
                 $row->ws ?? '',
@@ -151,14 +244,27 @@ class FGStokOpnameController extends Controller
                 $row->product_item ?? '',
                 $row->grade ?? '',
                 (float) ($row->qty ?? 0),
-            ], [
+                $row->created_by ?? '',
+                $row->waktu_input ?? '',
+                $row->id_so_det ?? '',
+                $row->catatan,
+            ], $row->catatan !== '' ? [
+                'border' => 'thin',
+                'fill' => '#FDEAEA',
+            ] : [
                 'border' => 'thin',
             ]);
+            $totalQty += (float) ($row->qty ?? 0);
         }
 
-        foreach (range('A', 'P') as $col) {
+        $sheet->writeRow([
+            'TOTAL', '', '', '', '', '', '', '', '', '', '', '', '', '', count($data) . ' baris', $totalQty, '', '', '', '',
+        ], ['font-style' => 'bold', 'border' => 'thin', 'fill' => '#DCE6F5']);
+
+        foreach (range('A', 'T') as $col) {
             $sheet->setColWidth($col, 18);
         }
+        $sheet->setColWidth('T', 26);
 
         return $excel->download();
     }
