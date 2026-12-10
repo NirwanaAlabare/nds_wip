@@ -687,7 +687,7 @@ class DCInController extends Controller
                 left join part p_com on p_com.id = pd_com.part_id
                 left JOIN master_part mp ON pd.master_part_id = mp.id
                 LEFT JOIN master_secondary s ON pd.master_secondary_id = s.id
-                LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = x.id_qr_stocker
+                LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = ms.id_qr_stocker
             WHERE
                 x.`user` = '" . $user . "' and
                 (y.cancel != 'y' or y.cancel IS NULL)
@@ -754,7 +754,7 @@ class DCInController extends Controller
                 left join part p_com on p_com.id = pd_com.part_id
                 left JOIN master_part mp ON pd.master_part_id = mp.id
                 LEFT JOIN master_secondary s ON pd.master_secondary_id = s.id
-                LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = x.id_qr_stocker
+                LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = ms.id_qr_stocker
             WHERE
                 x.`user` = '" . $user . "' and
                 (y.cancel != 'y' or y.cancel IS NULL)
@@ -821,7 +821,7 @@ class DCInController extends Controller
                 left join part p_com on p_com.id = pd_com.part_id
                 left JOIN master_part mp ON pd.master_part_id = mp.id
                 LEFT JOIN master_secondary s ON pd.master_secondary_id = s.id
-                LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = x.id_qr_stocker
+                LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = ms.id_qr_stocker
             WHERE
                 x.`user` = '" . $user . "' and
                 (y.cancel != 'y' or y.cancel IS NULL)
