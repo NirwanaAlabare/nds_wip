@@ -86,7 +86,7 @@ class ExportLaporanPenerimaanFGStokLokasiScanBPB implements FromView, WithEvents
     {
 
         $event->sheet->styleCells(
-            'A4:J' . $event->getConcernable()->rowCount,
+            'A4:K' . $event->getConcernable()->rowCount,
             [
                 'borders' => [
                     'allBorders' => [

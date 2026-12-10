@@ -56,6 +56,7 @@
                             <th>Grade</th>
                             <th>WS</th>
                             <th>Color</th>
+                            <th>Size</th>
                         </tr>
                     </thead>
                 </table>
@@ -141,6 +142,9 @@
                 },
                 {
                     data: 'color'
+                },
+                {
+                    data: 'size'
                 },
             ],
             columnDefs: [
