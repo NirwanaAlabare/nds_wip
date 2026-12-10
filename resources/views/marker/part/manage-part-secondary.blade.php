@@ -395,7 +395,8 @@
                                     <th>Tujuan</th>
                                     <th>Proses</th>
                                     <th>Status</th>
-                                    <th>From</th>
+                                    <th>From Panel</th>
+                                    <th>From Part</th>
                                     <th>Item</th>
                                     <th>Active</th>
                                 </tr>
@@ -1672,6 +1673,9 @@
                         data: 'com_part_status',
                     },
                     {
+                        data: 'com_from_panel',
+                    },
+                    {
                         data: 'com_from_part',
                     },
                     {
@@ -1712,22 +1716,22 @@
                         }
                     },
                     {
-                        targets: [4],
+                        targets: [4, 6],
                         render: (data, type, row, meta) => {
                             return data ? data.toUpperCase() : '-';
                         }
                     },
                     {
-                        targets: [6],
+                        targets: [7],
                         render: (data, type, row, meta) => {
-                            return data ? data.toUpperCase() : '-';
+                            return `<a href='{{ route('manage-part-secondary') }}/`+row.com_from_part_id+`' target='_blank' class='text-decoration-underline'>`+data+`</a>`;
                         }
                     }
                 ]
             });
         }
 
-         function simpan_data_complement() {
+        function simpan_data_complement() {
             let id = document.getElementById("id").value;
             let cbotuj = document.getElementById('cbotuj') ? document.getElementById('cbotuj').value : '';
             let txtpart = document.getElementById('txtpart') ? document.getElementById('txtpart').value : '';

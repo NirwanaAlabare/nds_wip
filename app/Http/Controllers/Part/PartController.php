@@ -2081,6 +2081,8 @@ class PartController extends Controller
             SELECT
                 pd.id,
                 pd.id com_id,
+                from_part.id com_from_part_id,
+                from_part.panel com_from_panel,
                 CONCAT(mp.nama_part, ' - ', mp.bag) com_nama_part,
                 CONCAT(from_master_part.nama_part, ' - ', from_master_part.bag) as com_from_part,
                 pd.master_part_id com_master_part_id,
@@ -2102,6 +2104,7 @@ class PartController extends Controller
                 left join signalbit_erp.masteritem on masteritem.id_item = bom_jo_item.id_item
                 left join part_detail as from_part_detail on from_part_detail.id = pd.from_part_detail
                 left join master_part as from_master_part on from_master_part.id = from_part_detail.master_part_id
+                left join part as from_part on from_part.id = from_part_detail.part_id
                 left join (
                     select
                         part_detail_id,
