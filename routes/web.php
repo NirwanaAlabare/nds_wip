@@ -810,6 +810,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/get-carton', 'getCarton')->name('get-carton-opname-carton-fg-stock');
         Route::post('/store', 'store')->name('store-opname-carton-fg-stock');
         Route::get('/scanned-list', 'getScannedList')->name('scanned-list-opname-carton-fg-stock');
+        Route::get('/detail-carton', 'detailCarton')->name('detail-carton-opname-carton-fg-stock');
         Route::post('/cancel-carton', 'cancelCarton')->name('cancel-carton-opname-carton-fg-stock');
         Route::post('/finish', 'finish')->name('finish-opname-carton-fg-stock');
         Route::get('/export-excel', 'exportExcel')->name('export-excel-opname-carton-fg-stock');
