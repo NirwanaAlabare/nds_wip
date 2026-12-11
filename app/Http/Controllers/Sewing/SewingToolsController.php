@@ -6,6 +6,7 @@ use \avadim\FastExcelLaravel\Excel as FastExcel;
 use App\Exports\Sewing\CheckOutputDetailListExport;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PPIC_MasterSOController;
+use App\Models\ActivityLogHistory;
 use App\Models\OutputPackingNds;
 use App\Models\PPICMasterSo;
 use App\Models\SignalBit\ActCosting;
@@ -45,6 +46,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use PDF;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use Yajra\DataTables\Facades\DataTables;
@@ -6767,6 +6769,21 @@ class SewingToolsController extends Controller
                     groupByRaw("output_reject_in.id")->
                     get();
 
+                // Batch log agar undo ini bisa di-restore (lihat restoreUndoRejectSubmit)
+                $undoBatch = (string) Str::uuid();
+                $undoDepartment = $request->department ? $request->department : 'qc';
+                $logUndoReject = function ($table, $rowId, $output, array $data, array $extra = []) use ($undoBatch, $undoDepartment) {
+                    logHistory($rowId, array_merge([
+                        "batch" => $undoBatch,
+                        "table" => $table,
+                        "action" => "deleted",
+                        "reject_in_id" => $output->id,
+                        "kode_numbering" => $output->kode_numbering,
+                        "department" => $undoDepartment,
+                        "data" => $data,
+                    ], $extra), "undoRejectSubmit");
+                };
+
                 $result = [];
                 foreach ($kodeNumberingOutput as $output) {
                     $message = "";
@@ -6833,11 +6850,14 @@ class SewingToolsController extends Controller
 
                             // Handle Defect
                             $currentDefect = null;
+                            $defectCreated = false;
+                            $defectPrevStatus = null;
                             if ($restoreData->output_defect_id) {
                                 // Cari defect menggunakan model departemen yang sesuai
                                 $currentDefect = $defectModel::where("id", $restoreData->output_defect_id)->first();
 
                                 if (!$currentDefect) {
+                                    $defectCreated = true;
                                     // Buat Defect Baru
                                     $currentDefect = $defectModel::create([
                                         "master_plan_id" => $restoreData->master_plan_id,
@@ -6856,6 +6876,7 @@ class SewingToolsController extends Controller
                                     ]);
                                 } else {
                                     // Update Defect yang ada
+                                    $defectPrevStatus = $currentDefect->defect_status;
                                     $currentDefect->timestamps = false;
                                     $currentDefect->defect_status = 'rejected';
                                     $currentDefect->save();
@@ -6863,7 +6884,7 @@ class SewingToolsController extends Controller
                             }
 
                             // Create REJECT menggunakan model departemen yang sesuai dan variabel $restoreData
-                            $rejectModel::create([
+                            $createdReject = $rejectModel::create([
                                 "master_plan_id" => $restoreData->master_plan_id,
                                 "so_det_id"      => $restoreData->so_det_id,
                                 'defect_id'      => $currentDefect ? $currentDefect->id : null,
@@ -6885,6 +6906,17 @@ class SewingToolsController extends Controller
                                 "restore_department" => $isPacking ? "packing" : "sewing",
                             ]), "restoreUndoReject");
 
+                            // Log untuk restore undo reject: reject yang dibuat, defect, dan baris undo mentah
+                            $undoRaw = DB::connection('mysql_sb')->table($tableName)->where("id", $restoreData->undo_id)->first();
+                            $logUndoReject($createdReject->getTable(), $createdReject->id, $output, $undoRaw ? (array) $undoRaw : [], [
+                                "action" => "created",
+                                "undo_table" => $tableName,
+                                "defect_table" => $currentDefect ? $currentDefect->getTable() : null,
+                                "defect_id" => $currentDefect ? $currentDefect->id : null,
+                                "defect_created" => $defectCreated,
+                                "defect_prev_status" => $defectPrevStatus,
+                            ]);
+
                             // Hapus data undo yang sudah di-restore agar tidak di-restore dua kali
                             $undoModel->getModel()->newQuery()->where("id", $restoreData->undo_id)->delete();
 
@@ -6900,13 +6932,13 @@ class SewingToolsController extends Controller
                         // Delete Detail Position
                         $rejectInDetailPositions = RejectInDetailPosition::whereIn("reject_in_detail_id", $rejectInDetailIds)->get();
                         foreach ($rejectInDetailPositions as $rejectInDetailPosition) {
-                            logHistory($rejectInDetailPosition->id, $rejectInDetailPosition->toArray());
+                            $logUndoReject($rejectInDetailPosition->getTable(), $rejectInDetailPosition->id, $output, $rejectInDetailPosition->getRawOriginal());
                         }
                         $deleteRejectInDetailPosition = RejectInDetailPosition::whereIn("reject_in_detail_id", $rejectInDetailIds)->delete();
 
                         // Delete Detail
                         foreach ($rejectInDetail as $rejectInDetailItem) {
-                            logHistory($rejectInDetailItem->id, $rejectInDetailItem->toArray());
+                            $logUndoReject($rejectInDetailItem->getTable(), $rejectInDetailItem->id, $output, $rejectInDetailItem->getRawOriginal());
                         }
                         RejectInDetail::where("reject_in_id", $output->id)->delete();
 
@@ -6923,7 +6955,7 @@ class SewingToolsController extends Controller
 
                         // Delete Detail
                         foreach ($rejectOutDetail as $rejectOutDetailItem) {
-                            logHistory($rejectOutDetailItem->id, $rejectOutDetailItem->toArray());
+                            $logUndoReject($rejectOutDetailItem->getTable(), $rejectOutDetailItem->id, $output, $rejectOutDetailItem->getRawOriginal());
                         }
                         $deleteRejectOutDetail = RejectOutDetail::where("reject_in_id", $output->id)->delete();
 
@@ -6931,7 +6963,7 @@ class SewingToolsController extends Controller
                             // Output Gudang Stok
                             $outputGudangStok = OutputGudangStok::whereIn("reject_out_id", $rejectOutDetailIds)->get();
                             foreach ($outputGudangStok as $ogs) {
-                                logHistory($ogs->id, $ogs->toArray());
+                                $logUndoReject($ogs->getTable(), $ogs->id, $output, $ogs->getRawOriginal());
 
                                 $ogs->delete();
                             }
@@ -6941,7 +6973,7 @@ class SewingToolsController extends Controller
                             foreach ($rejectOut as $ro) {
                                 // Check Reject Out Detail before delete the group
                                 if ($ro->rejectOutDetail()->count() < 1) {
-                                    logHistory($ro->id, $ro->toArray());
+                                    $logUndoReject($ro->getTable(), $ro->id, $output, $ro->getRawOriginal());
 
                                     $ro->delete();
                                 }
@@ -6951,8 +6983,9 @@ class SewingToolsController extends Controller
                         $message .= "Reject Out ".$output->kode_numbering." -> DELETED <br>";
                     }
 
-                    // Reject In
-                    logHistory($output->id, $output->toArray());
+                    // Reject In (simpan baris mentah, bukan hasil select beralias di atas)
+                    $rejectInRaw = DB::connection('mysql_sb')->table("output_reject_in")->where("id", $output->id)->first();
+                    $logUndoReject("output_reject_in", $output->id, $output, $rejectInRaw ? (array) $rejectInRaw : $output->toArray());
 
                     $deleteRejectIn = RejectIn::where("id", $output->id)->delete();
 
@@ -6962,6 +6995,145 @@ class SewingToolsController extends Controller
                 return $result;
             }
         }
+    }
+
+    /**
+     * Restore hasil undoRejectSubmit berdasarkan log batch di activity_log_history.
+     * Hanya bisa untuk undo yang dilakukan setelah log batch diterapkan (log lama tidak menyimpan baris mentah).
+     */
+    public function restoreUndoRejectSubmit(Request $request) {
+        if (!$request->kode_numbering) {
+            return ["Harap isi kode numbering. <br>"];
+        }
+
+        $department = $request->department ? $request->department : 'qc';
+        $kodeList = array_values(array_unique(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $request->kode_numbering)))));
+
+        $conn = DB::connection('mysql_sb');
+
+        // Urutan insert mengikuti relasi (parent dulu)
+        $insertOrder = [
+            "output_reject_in",
+            "output_reject_in_detail",
+            "output_reject_in_detail_position",
+            "output_reject_out",
+            "output_reject_out_detail",
+            "output_gudang_stok",
+        ];
+
+        $result = [];
+        foreach ($kodeList as $kode) {
+            // Log reject in terakhir yang di-undo untuk kode ini
+            $rejectInLog = ActivityLogHistory::where("activity", "undoRejectSubmit")
+                ->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(properties, \'$.table\')) = ?', ["output_reject_in"])
+                ->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(properties, \'$.kode_numbering\')) = ?', [$kode])
+                ->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(properties, \'$.department\')) = ?', [$department])
+                ->orderBy("id", "desc")
+                ->first();
+
+            if (!$rejectInLog || empty($rejectInLog->properties["batch"]) || empty($rejectInLog->properties["data"]["id"])) {
+                array_push($result, "Reject In ".$kode." -> SKIPPED (log undo tidak ditemukan) <br>");
+                continue;
+            }
+
+            $batch = $rejectInLog->properties["batch"];
+            $rejectInData = $rejectInLog->properties["data"];
+            $rejectInId = $rejectInData["id"];
+
+            // Check Closing
+            if (checkClosingDate($rejectInData["created_at"] ?? null)) {
+                array_push($result, "Reject In ".$kode." -> SKIPPED (periode sudah ditutup) <br>");
+                continue;
+            }
+
+            // Jangan restore jika reject in untuk kode ini sudah ada lagi
+            $alreadyExists = $conn->table("output_reject_in")
+                ->where(function ($q) use ($kode, $department, $rejectInId) {
+                    $q->where(function ($q) use ($kode, $department) {
+                        $q->where("kode_numbering", $kode)->where("output_type", $department);
+                    })->orWhere("id", $rejectInId);
+                })
+                ->exists();
+
+            if ($alreadyExists) {
+                array_push($result, "Reject In ".$kode." -> SKIPPED (reject in sudah ada) <br>");
+                continue;
+            }
+
+            $batchLogs = ActivityLogHistory::where("activity", "undoRejectSubmit")
+                ->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(properties, \'$.batch\')) = ?', [$batch])
+                ->orderBy("id", "asc")
+                ->get()
+                ->filter(function ($log) use ($rejectInId) {
+                    return ($log->properties["reject_in_id"] ?? null) == $rejectInId;
+                });
+
+            try {
+                $message = $conn->transaction(function () use ($conn, $batchLogs, $insertOrder, $kode) {
+                    $message = "";
+
+                    // 1. Balikkan reject yang dibuat ulang saat undo (kasus reject in 'reworked')
+                    foreach ($batchLogs->filter(fn ($log) => ($log->properties["action"] ?? null) == "created") as $log) {
+                        $props = $log->properties;
+
+                        $conn->table($props["table"])->where("id", $log->subject_id)->delete();
+
+                        if (!empty($props["defect_table"]) && !empty($props["defect_id"])) {
+                            if (!empty($props["defect_created"])) {
+                                $conn->table($props["defect_table"])->where("id", $props["defect_id"])->delete();
+                            } else if (array_key_exists("defect_prev_status", $props) && $props["defect_prev_status"] !== null) {
+                                $conn->table($props["defect_table"])->where("id", $props["defect_id"])->update(["defect_status" => $props["defect_prev_status"]]);
+                            }
+                        }
+
+                        if (!empty($props["undo_table"]) && !empty($props["data"]["id"]) && !$conn->table($props["undo_table"])->where("id", $props["data"]["id"])->exists()) {
+                            $conn->table($props["undo_table"])->insert($props["data"]);
+                        }
+
+                        $message .= "Reject ".$kode." -> UNDO KEMBALI <br>";
+                    }
+
+                    // 2. Insert ulang baris yang dihapus dengan id aslinya
+                    $restoredTables = [];
+                    foreach ($insertOrder as $table) {
+                        foreach ($batchLogs->filter(fn ($log) => ($log->properties["action"] ?? null) == "deleted" && ($log->properties["table"] ?? null) == $table) as $log) {
+                            $data = $log->properties["data"] ?? [];
+
+                            if (empty($data["id"]) || $conn->table($table)->where("id", $data["id"])->exists()) {
+                                continue;
+                            }
+
+                            $conn->table($table)->insert($data);
+                            $restoredTables[$table] = true;
+                        }
+                    }
+
+                    if (isset($restoredTables["output_reject_in"])) {
+                        $message .= "Reject In ".$kode." -> RESTORED <br>";
+                    }
+                    if (isset($restoredTables["output_reject_out_detail"])) {
+                        $message .= "Reject Out ".$kode." -> RESTORED <br>";
+                    }
+
+                    return $message;
+                });
+
+                logHistory($rejectInId, [
+                    "batch" => $batch,
+                    "kode_numbering" => $kode,
+                    "department" => $department,
+                    "log_ids" => $batchLogs->pluck("id")->values()->toArray(),
+                ], "restoreUndoRejectSubmit");
+
+                array_push($result, $message);
+            } catch (\Throwable $e) {
+                Log::channel("undoReject")->error("Restore Undo Reject ".$kode." error: ".$e->getMessage());
+
+                array_push($result, "Reject In ".$kode." -> GAGAL (".$e->getMessage().") <br>");
+            }
+        }
+
+        return $result;
     }
 
     public function undoOutputList(Request $request)

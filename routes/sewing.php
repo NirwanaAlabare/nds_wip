@@ -239,6 +239,7 @@ Route::middleware('auth')->group(function () {
         // Reject IN OUT
         Route::get('/undo-reject', 'undoReject')->name("undo-reject");
         Route::post('/undo-reject-submit', 'undoRejectSubmit')->name("undo-reject-submit");
+        Route::post('/restore-undo-reject-submit', 'restoreUndoRejectSubmit')->name("restore-undo-reject-submit");
         Route::post('/update-reject-in', 'updateRejectIn')->name("update-reject-in");
 
         // Defect IN OUT

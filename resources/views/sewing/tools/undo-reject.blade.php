@@ -69,6 +69,8 @@
         </div>
         <div class="card-footer border-1">
             <button type="button" class="btn btn-sb-secondary btn-block" onclick="undoRejectSubmit()"><i class="fa fa-rotate"></i> UNDO</button>
+            <button type="button" class="btn btn-success btn-block" onclick="restoreUndoRejectSubmit()"><i class="fa fa-circle"></i> RESTORE</button>
+            <div class="form-text">Restore mengembalikan reject in / reject out yang di-undo berdasarkan kode numbering &amp; department di atas.</div>
         </div>
     </div>
 
@@ -295,6 +297,67 @@
                         }
                     });
                 }
+            });
+        }
+
+        function restoreUndoRejectSubmit() {
+            if (!$("#kode_numbering").val()) {
+                Swal.fire({
+                    icon: "warning",
+                    html: "Harap isi kode numbering.",
+                });
+
+                return;
+            }
+
+            Swal.fire({
+                title: 'RESTORE UNDO REJECT',
+                html: 'Yakin akan RESTORE reject yang sudah di-UNDO?',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'RESTORE',
+                cancelButtonText: 'BATAL',
+                confirmButtonColor: "#28a745"
+            }).then((result) => {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                document.getElementById("loading").classList.remove("d-none");
+
+                $.ajax({
+                    url: "{{ route('restore-undo-reject-submit') }}",
+                    type: "post",
+                    data: {
+                        kode_numbering: $("#kode_numbering").val(),
+                        department: $("#department").val()
+                    },
+                    dataType: "json",
+                    success: function (res) {
+                        document.getElementById("loading").classList.add("d-none");
+
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Info',
+                            html: Array.isArray(res) ? res.join("") : (res.message ?? "-"),
+                            showConfirmButton: true,
+                            confirmButtonText: 'Oke',
+                            confirmButtonColor: "#082149",
+                        });
+
+                        listTableReload();
+                    },
+                    error: function (jqXHR) {
+                        document.getElementById("loading").classList.add("d-none");
+
+                        console.error(jqXHR);
+
+                        Swal.fire({
+                            icon: "error",
+                            html: "Terjadi kesalahan.",
+                        });
+                    }
+                });
             });
         }
     </script>
