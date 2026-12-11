@@ -516,11 +516,54 @@ class LoadingOutController extends Controller
 
         DB::table('wip_out_tmp')->where('id_po', $id_po)->delete();
 
+        $this->writeLoadingOutLog([
+            'status' => 'success',
+            'message' => 'Form Loading Out '.$no_form.' dibuat.',
+            'no_form' => $no_form,
+            'tgl_form' => $tgl_trans->format('Y-m-d'),
+            'id_po' => $id_po,
+            'id_supplier' => $cbo_sup,
+            'jns_dok' => $cbo_dok,
+            'jns_pengeluaran' => $cbo_jns,
+            'ket' => $txt_ket,
+            'berat_panel' => $txt_berat_panel,
+            'berat_karung' => $txt_berat_karung,
+            'total' => null,
+            'stockers' => [],
+        ], $id_header);
+
         return response()->json([
             'status' => 'success',
             'message' => 'Form Berhasil dibuat',
             'no_form' => $no_form
         ]);
+    }
+
+    /**
+     * Simpan log Loading Out ke activity_log_history (lewat helper logHistory), tampil di Logs DC.
+     * activity, subject_type (LoadingOut) & route_name terisi otomatis dari route.
+     * Stocker diambil dari wip_out_det yang benar-benar tersimpan (subject_id = wip_out.id).
+     * Kalau log gagal disimpan, transaksi tetap jalan (error hanya dicatat di laravel.log).
+     */
+    private function writeLoadingOutLog(array $properties, $idHeader = null)
+    {
+        try {
+            if ($idHeader) {
+                $stockers = DB::table('wip_out_det')
+                    ->where('id_wip_out', $idHeader)
+                    ->select('id_qr_stocker', 'no_karung', 'qty')
+                    ->get()
+                    ->map(fn ($row) => (array) $row)
+                    ->all();
+
+                $properties['total'] = count($stockers);
+                $properties['stockers'] = $stockers;
+            }
+
+            logHistory($idHeader, $properties);
+        } catch (\Throwable $e) {
+            Log::warning("Log Loading Out gagal disimpan : ".$e->getMessage());
+        }
     }
 
     public function get_info_modal_det_loading_out(Request $request)

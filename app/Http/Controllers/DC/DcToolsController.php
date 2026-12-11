@@ -21,6 +21,13 @@ use DB;
 
 class DcToolsController extends Controller
 {
+    // Penanda log restore Logs DC di activity_log_history (diisi otomatis oleh logHistory dari route restore-logs-dc)
+    const RESTORE_LOG_SUBJECT = 'DcTools';
+    const RESTORE_LOG_ACTIVITY = 'restoreLogsDc';
+
+    // subject_type log yang ditampilkan di Logs DC (diisi otomatis oleh logHistory dari nama controller)
+    const LOGS_DC_SUBJECTS = ['DCIn', 'SecondaryInhouseIn', 'SecondaryInhouseOut', 'SecondaryIn', 'TrolleyStocker', 'LoadingOut'];
+
     public function index() {
         return view('dc.tools.tools', [
             "page" => "dashboard-dc"
@@ -698,5 +705,228 @@ class DcToolsController extends Controller
         DB::table($table)->whereIn('id', $ids)->delete();
 
         return ['status' => 200, 'message' => $count . ' data orphan transaction berhasil dihapus.'];
+    }
+
+    /**
+     * Halaman Logs DC : log DC In, Secondary Inhouse In / Out, Secondary In, Trolley Stocker & Loading Out
+     * dari activity_log_history.
+     */
+    public function logsDc()
+    {
+        return view('dc.tools.logs-dc', [
+            'page' => 'dashboard-dc',
+        ]);
+    }
+
+    /**
+     * DataTable Logs DC. Log ditulis lewat logHistory() (subject_type = nama controller tanpa "Controller"):
+     * - DCIn                : store / destroy
+     * - SecondaryInhouseIn  : storeSecondaryInhouseIn / store / massStore
+     * - SecondaryInhouseOut : store / massStore
+     * - SecondaryIn         : store / massStore / update
+     * - TrolleyStocker      : storeAllocate / storeAllocateThis / destroy / submitSend
+     * - LoadingOut          : save_loading_out
+     * activity = nama method. Filter aktivitas dikirim sebagai "subject_type:activity".
+     */
+    public function getLogsDc(Request $request)
+    {
+        $tanggalAwal  = $request->tanggal_awal ?: date('Y-m-d');
+        $tanggalAkhir = $request->tanggal_akhir ?: date('Y-m-d');
+
+        // Rentang [awal 00:00:00, akhir+1 00:00:00) supaya index created_at bisa dipakai
+        $dari   = date('Y-m-d 00:00:00', strtotime($tanggalAwal));
+        $sampai = date('Y-m-d 00:00:00', strtotime($tanggalAkhir . ' +1 day'));
+
+        $data = DB::table('activity_log_history as l')
+            ->leftJoin('users', 'users.id', '=', 'l.user_id')
+            ->select(
+                'l.id',
+                'l.created_at',
+                'l.subject_type',
+                'l.activity',
+                'l.route_name',
+                'users.username as user_name',
+                DB::raw("JSON_UNQUOTE(JSON_EXTRACT(l.properties, '$.status')) as status"),
+                DB::raw("JSON_UNQUOTE(JSON_EXTRACT(l.properties, '$.message')) as message"),
+                DB::raw("JSON_EXTRACT(l.properties, '$.total') as total"),
+                DB::raw("JSON_EXTRACT(l.properties, '$.rescan_total') as rescan_total"),
+                DB::raw("JSON_LENGTH(l.properties, '$.wip_cutting_check.insufficient') as saldo_kurang"),
+                DB::raw("JSON_EXTRACT(l.properties, '$.wip_cutting_check.checked') as saldo_checked"),
+                // Waktu restore (khusus log destroy yang sudah di-restore lewat restoreLogsDc)
+                DB::raw("(
+                    SELECT MAX(r.created_at) FROM activity_log_history r
+                    WHERE r.subject_type = '".self::RESTORE_LOG_SUBJECT."' AND r.activity = '".self::RESTORE_LOG_ACTIVITY."' AND r.subject_id = l.id
+                ) as restored_at")
+            )
+            ->whereIn('l.subject_type', self::LOGS_DC_SUBJECTS)
+            ->where('l.created_at', '>=', $dari)
+            ->where('l.created_at', '<', $sampai)
+            ->when($request->activity, function ($q, $activity) {
+                if (strpos($activity, ':') !== false) {
+                    [$subjectType, $activity] = explode(':', $activity, 2);
+                    $q->where('l.subject_type', $subjectType);
+                }
+
+                $q->where('l.activity', $activity);
+            })
+            ->when(trim((string) $request->stocker), fn ($q, $stocker) => $q->where('l.properties', 'like', '%"' . $stocker . '"%'));
+
+        return DataTables::of($data)
+            ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->filterColumn('activity', fn ($q, $keyword) => $q->where('l.activity', 'like', '%' . $keyword . '%'))
+            ->filterColumn('message', fn ($q, $keyword) => $q->where('l.properties', 'like', '%' . $keyword . '%'))
+            ->filterColumn('status', fn ($q, $keyword) => $q->where('l.properties', 'like', '%' . $keyword . '%'))
+            ->orderColumn('id', 'l.id $1')
+            ->orderColumn('created_at', 'l.created_at $1')
+            ->orderColumn('activity', 'l.activity $1')
+            ->orderColumn('user_name', 'users.username $1')
+            ->toJson();
+    }
+
+    /**
+     * Detail satu log DC (stocker yang disimpan / dihapus, data lama stocker rescan, hasil cek saldo WIP Cutting).
+     */
+    public function getLogsDcDetail(Request $request)
+    {
+        $log = DB::table('activity_log_history as l')
+            ->leftJoin('users', 'users.id', '=', 'l.user_id')
+            ->select('l.id', 'l.created_at', 'l.subject_type', 'l.activity', 'l.route_name', 'l.properties', 'users.username as user_name')
+            ->whereIn('l.subject_type', self::LOGS_DC_SUBJECTS)
+            ->where('l.id', $request->id)
+            ->first();
+
+        if (!$log) {
+            return response()->json(['message' => 'Log tidak ditemukan.'], 404);
+        }
+
+        $properties = json_decode($log->properties, true) ?: [];
+
+        return response()->json([
+            'id'                => $log->id,
+            'created_at'        => $log->created_at,
+            'subject_type'      => $log->subject_type,
+            'activity'          => $log->activity,
+            'route_name'        => $log->route_name,
+            'user_name'         => $log->user_name,
+            'status'            => $properties['status'] ?? null,
+            'message'           => $properties['message'] ?? null,
+            'total'             => $properties['total'] ?? null,
+            'rescan_total'      => $properties['rescan_total'] ?? null,
+            'stockers'          => $properties['stockers'] ?? [],
+            'rescan_old'        => $properties['rescan_old'] ?? [],
+            'wip_cutting_check' => $properties['wip_cutting_check'] ?? null,
+            // Modul selain DC In ditampilkan generik dari properties
+            'properties'        => $properties,
+        ]);
+    }
+
+    /**
+     * Restore log "Hapus List DC In" (destroy): stocker dimasukkan lagi ke tmp_dc_in_input_new milik user asal,
+     * lengkap dengan tujuan / tempat / lokasi / qty reject / qty replace / ket seperti sebelum dihapus.
+     *
+     * - Hanya untuk log destroy, dan tiap log hanya bisa di-restore sekali.
+     * - Stocker yang sedang ada di list tmp (user mana pun), tidak ditemukan, atau sudah cancel dilewati.
+     * - Restore dicatat di activity_log_history (subject_type DcTools, subject_id = id log yang di-restore).
+     */
+    public function restoreLogsDc(Request $request)
+    {
+        $log = DB::table('activity_log_history as l')
+            ->leftJoin('users', 'users.id', '=', 'l.user_id')
+            ->select('l.id', 'l.activity', 'l.properties', 'l.user_id', 'users.name as user_name')
+            ->where('l.subject_type', 'DCIn')
+            ->where('l.id', $request->id)
+            ->first();
+
+        if (!$log) {
+            return ['status' => 400, 'message' => 'Log tidak ditemukan.'];
+        }
+
+        if ($log->activity != 'destroy') {
+            return ['status' => 400, 'message' => 'Hanya log Hapus List DC In yang bisa di-restore.'];
+        }
+
+        $restored = DB::table('activity_log_history')
+            ->where('subject_type', self::RESTORE_LOG_SUBJECT)
+            ->where('activity', self::RESTORE_LOG_ACTIVITY)
+            ->where('subject_id', $log->id)
+            ->first();
+        if ($restored) {
+            return ['status' => 400, 'message' => 'Log ini sudah di-restore pada '.$restored->created_at.'.'];
+        }
+
+        // tmp_dc_in_input_new.user diisi users.name (lihat DCInController::store / destroy)
+        if (!$log->user_name) {
+            return ['status' => 400, 'message' => 'User asal log tidak ditemukan.'];
+        }
+
+        $properties = json_decode($log->properties, true) ?: [];
+        $stockers = collect($properties['stockers'] ?? [])->filter(fn ($s) => !empty($s['id_qr_stocker']))->values();
+
+        if ($stockers->isEmpty()) {
+            return ['status' => 400, 'message' => 'Log tidak berisi data stocker.'];
+        }
+
+        $ids = $stockers->pluck('id_qr_stocker')->all();
+
+        // Stocker yang sedang ada di list tmp (punya user mana pun)
+        $inTmp = DB::table('tmp_dc_in_input_new')->whereIn('id_qr_stocker', $ids)->pluck('user', 'id_qr_stocker');
+
+        // Stocker yang masih valid
+        $validStockers = DB::table('stocker_input')
+            ->whereIn('id_qr_stocker', $ids)
+            ->whereRaw("(cancel IS NULL OR cancel != 'y')")
+            ->pluck('id_qr_stocker')
+            ->flip();
+
+        $toInsert = [];
+        $skipped = [];
+        foreach ($stockers as $s) {
+            $id = $s['id_qr_stocker'];
+
+            if (isset($inTmp[$id])) {
+                $skipped[] = $id.' - sudah ada di list DC In user '.$inTmp[$id];
+                continue;
+            }
+
+            if (!isset($validStockers[$id])) {
+                $skipped[] = $id.' - stocker tidak ditemukan / cancel';
+                continue;
+            }
+
+            $toInsert[$id] = [
+                'id_qr_stocker' => $id,
+                'tujuan'        => $s['tujuan'] ?? null,
+                'tempat'        => $s['tempat'] ?? null,
+                'lokasi'        => $s['lokasi'] ?? null,
+                'qty_reject'    => $s['qty_reject'] ?? 0,
+                'qty_replace'   => $s['qty_replace'] ?? 0,
+                'ket'           => $s['ket'] ?? null,
+                'user'          => $log->user_name,
+            ];
+        }
+
+        if (count($toInsert) > 0) {
+            DB::transaction(function () use ($toInsert, $log, $skipped) {
+                DB::table('tmp_dc_in_input_new')->insert(array_values($toInsert));
+
+                logHistory($log->id, [
+                    'status'        => 'success',
+                    'message'       => 'Restore list DC In dari log #'.$log->id.'.',
+                    'restored_user' => $log->user_name,
+                    'restored'      => array_keys($toInsert),
+                    'skipped'       => $skipped,
+                ]);
+            });
+        }
+
+        $message = count($toInsert).' stocker dikembalikan ke list DC In user <b>'.e($log->user_name).'</b>.';
+        if (count($skipped) > 0) {
+            $message .= '<br><br>Dilewati :<br>'.implode('<br>', array_map('e', $skipped));
+        }
+
+        return [
+            'status'  => count($toInsert) > 0 ? 200 : 400,
+            'message' => $message,
+        ];
     }
 }

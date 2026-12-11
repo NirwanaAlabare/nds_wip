@@ -498,6 +498,17 @@ class TrolleyStockerController extends Controller
             if ($updateStocker) {
                 $trolley = Trolley::where('id', $trolleyId)->first();
 
+                $this->writeTrolleyStockerLog([
+                    "status" => "success",
+                    "message" => "Stocker dialokasikan ke trolley ".($trolley->nama_trolley ?? $trolleyId).".",
+                    "trolley_id" => $trolleyId,
+                    "trolley" => $trolley->nama_trolley ?? null,
+                    "source_stocker" => $stockerData->id_qr_stocker,
+                    "based_on_stocker" => $earliestTrolleyStocker ? ($earliestTrolleyStocker->stocker->id_qr_stocker ?? null) : null,
+                    "total" => count($idQrStocker),
+                    "stockers" => $idQrStocker,
+                ]);
+
                 return array(
                     'status' => 202,
                     'message' => 'Stocker berhasil dialokasi ke ' . $trolley->nama_trolley . ($earliestTrolleyStocker ? " ( berdasarkan alokasi ".$earliestTrolleyStocker->stocker->id_qr_stocker." )" : ""),
@@ -664,6 +675,17 @@ class TrolleyStockerController extends Controller
             if ($updateStocker) {
                 $trolley = Trolley::where('id', $trolleyId)->first();
 
+                $this->writeTrolleyStockerLog([
+                    "status" => "success",
+                    "message" => "Stocker dialokasikan ke trolley ".($trolley->nama_trolley ?? $trolleyId).".",
+                    "trolley_id" => $trolleyId,
+                    "trolley" => $trolley->nama_trolley ?? null,
+                    "source_stocker" => $stockerData->id_qr_stocker,
+                    "based_on_stocker" => $earliestTrolleyStocker ? ($earliestTrolleyStocker->stocker->id_qr_stocker ?? null) : null,
+                    "total" => count($idQrStocker),
+                    "stockers" => $idQrStocker,
+                ]);
+
                 return array(
                     'status' => 202,
                     'message' => 'Stocker berhasil dialokasi ke ' . $trolley->nama_trolley . ($earliestTrolleyStocker ? " ( berdasarkan alokasi ".$earliestTrolleyStocker->stocker->id_qr_stocker." )" : ""),
@@ -773,6 +795,16 @@ class TrolleyStockerController extends Controller
             ]);
 
             if ($updateStocker) {
+                $this->writeTrolleyStockerLog([
+                    "status" => "success",
+                    "message" => "Stocker dikeluarkan dari trolley.",
+                    "trolley_id" => $getTrolleyStockData->trolley_id,
+                    "trolley" => optional(Trolley::find($getTrolleyStockData->trolley_id))->nama_trolley,
+                    "source_stocker" => $stockerData->id_qr_stocker,
+                    "total" => count($currentStockerQr),
+                    "stockers" => $currentStockerQr,
+                ], $id);
+
                 return array(
                     'status' => 200,
                     'message' => 'Stocker berhasil disingkirkan',
@@ -1317,12 +1349,47 @@ class TrolleyStockerController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
 
+            $this->writeTrolleyStockerLog([
+                "status" => "failed",
+                "message" => "Kirim stocker gagal : ".$e->getMessage(),
+                "destination" => $request->destination,
+                "line" => $lineData['username'] ?? null,
+                "destination_trolley_id" => $request->destination_trolley_id,
+            ]);
+
             return array(
                 'status' => 400,
                 'message' => "Terjadi kesalahan, tidak ada data yang disimpan. <br> ".$e->getMessage(),
                 'redirect' => '',
                 'additional' => ["success" => [], "fail" => [], "exist" => []],
             );
+        }
+
+        if (count($success) > 0 || count($fail) > 0 || count($exist) > 0) {
+            // stocker_id (id) -> id_qr_stocker supaya bisa dicari di Logs DC
+            $toQr = function ($groups) {
+                $ids = collect($groups)->pluck('stocker')->flatten()->filter()->unique()->values();
+                return $ids->isEmpty() ? [] : Stocker::whereIn('id', $ids)->pluck('id_qr_stocker')->values()->all();
+            };
+
+            $isLoading = $request->destination != "trolley";
+            $successQr = $toQr($success);
+
+            $this->writeTrolleyStockerLog([
+                "status" => count($success) > 0 ? "success" : "failed",
+                "message" => $isLoading
+                    ? "Kirim stocker ke line ".($lineData['username'] ?? '-').($request['no_bon'] ? " (BON ".$request['no_bon'].")" : "")."."
+                    : "Pindah stocker ke trolley ".(optional(Trolley::find($request->destination_trolley_id))->nama_trolley ?? $request->destination_trolley_id).".",
+                "destination" => $request->destination,
+                "line" => $isLoading ? ($lineData['username'] ?? null) : null,
+                "tanggal_loading" => $isLoading ? $request['tanggal_loading'] : null,
+                "no_bon" => $isLoading ? $request['no_bon'] : null,
+                "destination_trolley_id" => $isLoading ? null : $request->destination_trolley_id,
+                "total" => count($successQr),
+                "stockers" => $successQr,
+                "fail" => $toQr($fail),
+                "exist" => $toQr($exist),
+            ]);
         }
 
         if (count($success) > 0) {
@@ -1339,6 +1406,20 @@ class TrolleyStockerController extends Controller
                 'redirect' => '',
                 'additional' => ["success" => $success, "fail" => $fail, "exist" => $exist],
             );
+        }
+    }
+
+    /**
+     * Simpan log Trolley Stocker ke activity_log_history (lewat helper logHistory), tampil di Logs DC.
+     * activity, subject_type (TrolleyStocker) & route_name terisi otomatis dari route.
+     * Kalau log gagal disimpan, transaksi tetap jalan (error hanya dicatat di laravel.log).
+     */
+    private function writeTrolleyStockerLog(array $properties, $subjectId = null)
+    {
+        try {
+            logHistory($subjectId, $properties);
+        } catch (\Throwable $e) {
+            \Log::warning("Log Trolley Stocker gagal disimpan : ".$e->getMessage());
         }
     }
 

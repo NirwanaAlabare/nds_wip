@@ -713,12 +713,34 @@ class SecondaryInhouseInController extends Controller
                     }
                 }
 
+                $this->writeSecondaryInhouseInLog([
+                    "status" => "success",
+                    "message" => "Data Secondary Inhouse In disimpan.",
+                    "batch" => (string) $batch,
+                    "total" => $dataStockerInhouseInTemp->count(),
+                    "stored_total" => $storedStocker->count(),
+                    "stockers" => $dataStockerInhouseInTemp->map(fn ($row) => [
+                        "id_qr_stocker" => $row->id_qr_stocker,
+                        "no_form" => $row->no_form,
+                        "urutan" => $row->urutan,
+                        "qty_in" => $row->qty_in,
+                    ])->values()->all(),
+                ]);
+
                 return array(
                     "status" => 200,
                     "message" => $storedStockerStr,
                     "callback" => "datatableReload()"
                 );
             }
+
+            $this->writeSecondaryInhouseInLog([
+                "status" => "failed",
+                "message" => "Data Secondary Inhouse In gagal disimpan.",
+                "batch" => (string) $batch,
+                "total" => $dataStockerInhouseInTemp->count(),
+                "stockers" => $dataStockerInhouseInTemp->pluck("id_qr_stocker")->values()->all(),
+            ]);
         } else {
             return  array(
                 "status" => 400,
@@ -789,6 +811,20 @@ class SecondaryInhouseInController extends Controller
             "update stocker_input set status = 'secondary' where id_qr_stocker = '" . $request->txtno_stocker . "'"
         );
 
+        $this->writeSecondaryInhouseInLog([
+            "status" => "success",
+            "message" => "Data Secondary Inhouse In disimpan.",
+            "total" => 1,
+            "stockers" => [[
+                "id_qr_stocker" => $request['txtno_stocker'],
+                "qty_awal" => $request['txtqtyawal'],
+                "qty_reject" => $request['txtqtyreject'],
+                "qty_replace" => $request['txtqtyreplace'],
+                "qty_in" => $qtyIn,
+                "ket" => $request['txtket'],
+            ]],
+        ], $saveinhouse->id ?? null);
+
         // dd($savemutasi);
         // $message .= "$tglpindah <br>";
 
@@ -839,6 +875,7 @@ class SecondaryInhouseInController extends Controller
                     LEFT JOIN master_part mp ON p.master_part_id = mp.id
                     LEFT JOIN marker_input mi ON a.id_marker = mi.kode
                     LEFT JOIN secondary_inhouse_in_input si ON dc.id_qr_stocker = si.id_qr_stocker
+                    left join part_detail pd on pd.id = s.part_detail_id
                     left join part_detail_secondary pds on pds.part_detail_id = pd.id
                     left join master_secondary mms on mms.id = pds.master_secondary_id
                     left join master_secondary ms on ms.id = pd.master_secondary_id
@@ -850,7 +887,13 @@ class SecondaryInhouseInController extends Controller
                     AND ifnull( si.id_qr_stocker, 'x' ) = 'x'
             ");
 
+            $loggedStockers = [];
             foreach ($cekdata as $d) {
+                $loggedStockers[] = [
+                    "id_qr_stocker" => $d->id_qr_stocker,
+                    "qty_in" => $d->qty_awal,
+                ];
+
                 $saveinhouse = SecondaryInhouseIn::create([
                     'tgl_trans' => $tgltrans,
                     'id_qr_stocker' => $d->id_qr_stocker,
@@ -869,6 +912,17 @@ class SecondaryInhouseInController extends Controller
                     "update stocker_input set status = 'secondary' where id_qr_stocker = '" . $d->id_qr_stocker . "'"
                 );
             }
+
+            $this->writeSecondaryInhouseInLog([
+                "status" => "success",
+                "message" => "Mass store Secondary Inhouse In disimpan.",
+                "source_stocker" => $request['txtno_stocker'],
+                "act_costing_ws" => $thisStocker->act_costing_ws,
+                "color" => $thisStocker->color,
+                "no_cut" => $thisStocker->no_cut,
+                "total" => count($loggedStockers),
+                "stockers" => $loggedStockers,
+            ]);
 
             // dd($savemutasi);
             // $message .= "$tglpindah <br>";
@@ -889,6 +943,20 @@ class SecondaryInhouseInController extends Controller
             'table' => 'datatable-input',
             'additional' => [],
         );
+    }
+
+    /**
+     * Simpan log Secondary Inhouse In ke activity_log_history (lewat helper logHistory).
+     * activity, subject_type (SecondaryInhouseIn) & route_name terisi otomatis dari route.
+     * Kalau log gagal disimpan, transaksi tetap jalan (error hanya dicatat di laravel.log).
+     */
+    private function writeSecondaryInhouseInLog(array $properties, $subjectId = null)
+    {
+        try {
+            logHistory($subjectId, $properties);
+        } catch (\Throwable $e) {
+            \Log::warning("Log Secondary Inhouse In gagal disimpan : ".$e->getMessage());
+        }
     }
 
     public function exportExcel(Request $request)
