@@ -1,6 +1,8 @@
 @extends('layouts.index')
 
 @section('custom-link')
+    <link rel="stylesheet" href="{{ asset('plugins/select2/css/select2.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css') }}">
     <style type="text/css">
         /* ================= Hero & langkah ================= */
         .oc-hero {
@@ -729,6 +731,49 @@
             font-size: 12px;
             font-weight: 700;
             color: #c0392b;
+        }
+
+        /* Item tambahan manual (tidak ada di sistem) */
+        .oc-badge-tambah {
+            background: #e8efff;
+            color: #2a5ec9;
+            font-size: 10px;
+            vertical-align: middle;
+            margin-left: .25rem;
+        }
+
+        .oc-tbl tbody tr.oc-item-tambah td {
+            background: #f5f8ff;
+        }
+
+        .oc-row-baru td {
+            animation: oc-row-baru 1.4s ease;
+        }
+
+        @keyframes oc-row-baru {
+            0%, 30% {
+                background: #d9f2df;
+            }
+        }
+
+        .oc-btn-tambah {
+            border-style: dashed;
+            font-weight: 600;
+        }
+
+        .oc-tambah-preview {
+            padding: .6rem .75rem;
+            border-radius: 10px;
+            font-size: 13px;
+            background: #eef6ff;
+            color: #1e3a8a;
+            border: 1px solid #d6e6ff;
+        }
+
+        .oc-tambah-preview.ada {
+            background: #fff7e6;
+            color: #8a5a00;
+            border-color: #ffe2a8;
         }
 
         /* ================= Sudah diopname ================= */
@@ -1533,6 +1578,13 @@
                             </div>
                         </div>
 
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <small class="text-muted"><i class="fas fa-info-circle"></i> Ada barang di carton yang tidak tercatat di sistem? Tambahkan manual.</small>
+                            <button type="button" class="btn btn-outline-primary btn-sm oc-btn-tambah" id="btnTambahItem" onclick="bukaTambahItem()">
+                                <i class="fas fa-plus"></i> Tambah Item
+                            </button>
+                        </div>
+
                         <div class="oc-tbl-wrap">
                             <table class="oc-tbl" id="tabelIsi">
                                 <thead>
@@ -1632,6 +1684,70 @@
             </div>
         </div>
 
+        {{-- Tambah item manual ke carton yang sedang dicek --}}
+        <div class="modal fade" id="modalTambahItem" tabindex="-1" aria-labelledby="tambahJudul" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down">
+                <div class="modal-content" style="border-radius: 16px; overflow: hidden; border: none;">
+                    <div class="modal-header bg-sb text-light">
+                        <div>
+                            <h3 class="modal-title fs-5 mb-0" id="tambahJudul">
+                                <i class="fas fa-plus-circle"></i> Tambah Item ke Carton <span id="tambahNoCarton" class="fw-bold"></span>
+                            </h3>
+                            <small style="opacity:.8">Untuk barang yang ada di carton tapi tidak tercatat di sistem (qty sistem 0).</small>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row g-2">
+                            <div class="col-12">
+                                <label class="form-label mb-1"><small><b>Buyer / WS / Style</b></small></label>
+                                <select class="form-control form-control-sm" id="tmbBuyerWs" style="width:100%"></select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label mb-1"><small><b>Dest</b></small></label>
+                                <select class="form-control form-control-sm select2bs4-tambah" id="tmbDest" style="width:100%" disabled>
+                                    <option value="" selected disabled>- Pilih Dest -</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label mb-1"><small><b>Color</b></small></label>
+                                <select class="form-control form-control-sm select2bs4-tambah" id="tmbColor" style="width:100%" disabled>
+                                    <option value="" selected disabled>- Pilih Color -</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label mb-1"><small><b>Size</b></small></label>
+                                <select class="form-control form-control-sm select2bs4-tambah" id="tmbSize" style="width:100%" disabled>
+                                    <option value="" selected disabled>- Pilih Size -</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label mb-1"><small><b>Grade</b></small></label>
+                                <select class="form-control form-control-sm select2bs4-tambah" id="tmbGrade" style="width:100%">
+                                    <option value="" selected disabled>- Pilih Grade -</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label class="form-label mb-1 d-block"><small><b>Qty Fisik</b></small></label>
+                                <div class="oc-stepper">
+                                    <button type="button" class="oc-qbtn" onclick="stepTambahQty(-1)" tabindex="-1"><i class="fas fa-minus"></i></button>
+                                    <input type="number" min="1" step="1" inputmode="numeric" class="qty-fisik" id="tmbQty" value="1">
+                                    <button type="button" class="oc-qbtn" onclick="stepTambahQty(1)" tabindex="-1"><i class="fas fa-plus"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="oc-tambah-preview d-none mt-3" id="tmbPreview"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                        <button type="button" class="btn btn-primary" id="btnTambahOk" onclick="simpanTambahItem()" disabled>
+                            <i class="fas fa-plus"></i> Tambahkan ke Carton
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         {{-- Numpad qty fisik (layar sentuh) --}}
         <div class="oc-numpad-backdrop d-none" id="numpad" onclick="if (event.target === this) tutupNumpad()">
             <div class="oc-numpad" role="dialog" aria-modal="true" aria-labelledby="numpadJudul">
@@ -1664,6 +1780,7 @@
 @endsection
 
 @section('custom-script')
+    <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
     <script>
         const NO_OPNAME_CARTON = @json($header->no_opname_carton);
         const IS_OPEN = @json($isOpen);
@@ -1815,7 +1932,6 @@
             updateSteps();
 
             $('#hasilNoCarton').text(res.no_carton);
-            $('#hasilJmlItem').text(res.items.length + ' item');
             $('#infoPalletSistem').text(res.no_pallet_sistem ?? '-');
             $('#infoPalletScan').text(palletAktif);
 
@@ -1823,16 +1939,45 @@
             let buyers = [...new Set(res.items.map(i => i.buyer).filter(Boolean))];
             $('#hasilBuyer').text(buyers.join(', ')).toggleClass('d-none', buyers.length === 0);
 
+            renderIsi();
+            $('#cardHasil').removeClass('d-none');
+
+            if (!tourActive) {
+                $('html, body').animate({ scrollTop: $('#cardHasil').offset().top - 80 }, 250);
+            }
+
+            // Fokus tetap di input carton: Enter (kosong) = Simpan, scan carton lain = konfirmasi dulu
+            fokusInput();
+        }
+
+        // Simpan angka yang sudah diubah di tabel ke data, supaya tidak hilang saat tabel digambar ulang
+        function simpanAngkaTabel() {
+            if (!cartonAktif) return;
+            cartonAktif.items.forEach(function(item, idx) {
+                let nilai = nilaiFisik(idx);
+                if (nilai !== null && !isNaN(nilai)) item.qty_fisik = nilai;
+            });
+        }
+
+        function renderIsi() {
+            let items = cartonAktif.items;
+            let jmlTambah = items.filter(i => i.tambahan).length;
+            $('#hasilJmlItem').text(items.length + ' item' + (jmlTambah ? ' (' + jmlTambah + ' tambahan)' : ''));
+
             let body = $('#tabelIsi tbody').empty();
 
-            res.items.forEach(function(item, idx) {
+            items.forEach(function(item, idx) {
                 // Default qty fisik = qty sistem, user cukup mengubah yang beda
-                let qtyFisik = item.qty_sistem;
+                let qtyFisik = item.qty_fisik ?? item.qty_sistem;
 
-                body.append(`<tr class="oc-item" data-idx="${idx}">
+                body.append(`<tr class="oc-item ${item.tambahan ? 'oc-item-tambah' : ''}" data-idx="${idx}">
                     <td class="text-muted d-none d-xl-table-cell">${idx + 1}</td>
                     <td>
-                        <div class="fw-bold text-nowrap">${escapeHtml(item.ws)}</div>
+                        <div class="fw-bold text-nowrap">${escapeHtml(item.ws)}
+                            ${item.tambahan ? `<span class="badge oc-badge-tambah">Tambahan</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-danger oc-hapus-tambah" data-idx="${idx}"
+                                    title="Hapus item tambahan"><i class="fas fa-times-circle"></i></button>` : ''}
+                        </div>
                         <div class="oc-sub d-md-none" title="${escapeHtml(item.color)} · ${escapeHtml(item.styleno)}">${escapeHtml(item.color)} &middot; ${escapeHtml(item.styleno)}</div>
                         <div class="oc-sub d-none d-md-block d-xl-none" title="${escapeHtml(item.styleno)}">${escapeHtml(item.styleno)}</div>
                     </td>
@@ -1845,7 +1990,7 @@
                     <td class="text-center d-none d-md-table-cell">${escapeHtml(item.grade)}</td>
                     <td class="d-none d-xl-table-cell oc-clip">${escapeHtml(item.dest)}</td>
                     <td class="d-none d-xl-table-cell oc-clip">${escapeHtml(item.product_item)}</td>
-                    <td class="text-end fw-bold">${angka(item.qty_sistem)}</td>
+                    <td class="text-end fw-bold">${item.tambahan ? '<span class="text-muted fw-normal">0</span>' : angka(item.qty_sistem)}</td>
                     <td class="text-center">
                         <div class="oc-stepper">
                             <button type="button" class="oc-qbtn" data-step="-1" data-idx="${idx}" tabindex="-1"
@@ -1863,20 +2008,12 @@
             });
 
             hitungTotal();
-            $('#cardHasil').removeClass('d-none');
-
-            if (!tourActive) {
-                $('html, body').animate({ scrollTop: $('#cardHasil').offset().top - 80 }, 250);
-            }
-
-            // Fokus tetap di input carton: Enter (kosong) = Simpan, scan carton lain = konfirmasi dulu
-            fokusInput();
         }
 
-        $(document).on('input', '.qty-fisik', hitungTotal);
+        $(document).on('input', '.qty-fisik[data-idx]', hitungTotal);
 
         // PC: ketik angka langsung, Tab pindah ke size berikutnya, Enter = Simpan
-        $(document).on('keydown', '.qty-fisik', function(e) {
+        $(document).on('keydown', '.qty-fisik[data-idx]', function(e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 simpanCarton();
@@ -1896,12 +2033,12 @@
         // melapor sebagai "mouse". preventDefault di touchend menahan input ter-fokus, jadi keyboard layar tidak muncul.
         var sentuhAwal = null;
 
-        $(document).on('touchstart', '.qty-fisik', function(e) {
+        $(document).on('touchstart', '.qty-fisik[data-idx]', function(e) {
             let t = e.originalEvent.touches[0];
             sentuhAwal = { x: t.clientX, y: t.clientY };
         });
 
-        $(document).on('touchend', '.qty-fisik', function(e) {
+        $(document).on('touchend', '.qty-fisik[data-idx]', function(e) {
             let t = e.originalEvent.changedTouches[0];
             // Jari bergeser = sedang scroll tabel, bukan mengetuk angka
             if (!sentuhAwal || Math.abs(t.clientX - sentuhAwal.x) > 10 || Math.abs(t.clientY - sentuhAwal.y) > 10) return;
@@ -1911,7 +2048,7 @@
             bukaNumpad(Number(this.dataset.idx));
         });
 
-        $(document).on('click', '.qty-fisik[readonly]', function() {
+        $(document).on('click', '.qty-fisik[data-idx][readonly]', function() {
             this.blur();
             bukaNumpad(Number(this.dataset.idx));
         });
@@ -2061,10 +2198,19 @@
                     Swal.fire({ icon: 'warning', title: 'Qty fisik semua item harus diisi (minimal 0).' });
                     return;
                 }
+                if (cartonAktif.items[idx].tambahan && fisik <= 0) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Qty item tambahan minimal 1.',
+                        text: 'Kalau ternyata tidak ada, hapus item tambahannya (tombol ✕ merah).',
+                    });
+                    return;
+                }
                 items.push({
                     id_so_det: cartonAktif.items[idx].id_so_det,
                     grade: cartonAktif.items[idx].grade,
                     qty_fisik: fisik,
+                    tambahan: cartonAktif.items[idx].tambahan ? 1 : 0,
                 });
             }
 
@@ -2307,6 +2453,246 @@
             });
         }
 
+        // ---------------- Tambah item manual (sama seperti Stock Opname biasa) ----------------
+        var tmbPilihan = null; // buyer / ws / style terpilih
+        var tmbSizeMap = {};   // size -> id_so_det
+        var tmbGradeDimuat = false;
+
+        const OPSI_KOSONG = (teks) => `<option value="" selected disabled>- Pilih ${teks} -</option>`;
+
+        if (IS_OPEN) {
+            // dropdownParent ke modal: kalau tidak, kolom cari select2 kerebut fokus oleh modal bootstrap
+            $('#modalTambahItem .select2bs4-tambah').select2({
+                theme: 'bootstrap4',
+                containerCssClass: 'form-control-sm',
+                dropdownParent: $('#modalTambahItem'),
+                width: '100%',
+            });
+
+            $('#tmbBuyerWs').select2({
+                theme: 'bootstrap4',
+                containerCssClass: 'form-control-sm',
+                dropdownParent: $('#modalTambahItem'),
+                width: '100%',
+                placeholder: '- Ketik min. 2 huruf Product Item / Buyer / WS / Style -',
+                allowClear: true,
+                minimumInputLength: 2,
+                ajax: {
+                    url: '{{ route('get-buyer-ws-opname-fg-stock') }}',
+                    dataType: 'json',
+                    delay: 300,
+                    data: (params) => ({ q: params.term }),
+                    processResults: (data) => ({
+                        results: data.map((row) => ({
+                            id: row.buyer + '||' + row.ws + '||' + row.styleno,
+                            text: row.product_item + ' - ' + row.buyer + ' - ' + row.ws + ' - ' + row.styleno,
+                            buyer: row.buyer,
+                            ws: row.ws,
+                            styleno: row.styleno,
+                            product_item: row.product_item,
+                        })),
+                    }),
+                },
+                language: {
+                    inputTooShort: () => 'Ketik minimal 2 huruf...',
+                    searching: () => 'Mencari...',
+                    noResults: () => 'Tidak ditemukan',
+                },
+            });
+
+            $('#tmbBuyerWs').on('select2:select', function(e) {
+                tmbPilihan = e.params.data;
+                muatDest();
+            }).on('select2:clear', function() {
+                tmbPilihan = null;
+                resetSelect('#tmbDest', 'Dest');
+                resetSelect('#tmbColor', 'Color');
+                resetSelect('#tmbSize', 'Size');
+                cekTambahItem();
+            });
+
+            $('#tmbDest').on('change', muatColor);
+            $('#tmbColor').on('change', muatSize);
+            $('#tmbSize, #tmbGrade').on('change', cekTambahItem);
+            $('#tmbQty').on('input', cekTambahItem).on('keydown', function(e) {
+                if (['e', 'E', '-', '+', '.', ','].includes(e.key)) e.preventDefault();
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    simpanTambahItem();
+                }
+            });
+
+            // Fokus otomatis ke Buyer/WS saat modal terbuka (PC)
+            $('#modalTambahItem').on('shown.bs.modal', function() {
+                if (!LAYAR_SENTUH) $('#tmbBuyerWs').select2('open');
+            }).on('hidden.bs.modal', fokusInput);
+        }
+
+        function resetSelect(sel, label) {
+            $(sel).empty().append(OPSI_KOSONG(label)).prop('disabled', true).trigger('change.select2');
+        }
+
+        function isiSelect(sel, label, rows, nilai, teks) {
+            let $cbo = $(sel).empty().append(OPSI_KOSONG(label));
+            rows.forEach((row) => $cbo.append(new Option(teks(row), nilai(row))));
+            $cbo.prop('disabled', false);
+            // Kalau pilihannya cuma satu, langsung dipilihkan
+            if (rows.length === 1) $cbo.val(nilai(rows[0]));
+            $cbo.trigger('change');
+        }
+
+        function muatDest() {
+            resetSelect('#tmbDest', 'Dest');
+            resetSelect('#tmbColor', 'Color');
+            resetSelect('#tmbSize', 'Size');
+            cekTambahItem();
+            if (!tmbPilihan) return;
+
+            $.get('{{ route('get-dest-opname-fg-stock') }}', {
+                buyer: tmbPilihan.buyer, ws: tmbPilihan.ws, styleno: tmbPilihan.styleno,
+            }, function(data) {
+                isiSelect('#tmbDest', 'Dest', data, (r) => r.dest ? r.dest : '__EMPTY__', (r) => r.dest ? r.dest : '(Tanpa Dest)');
+            });
+        }
+
+        function muatColor() {
+            resetSelect('#tmbColor', 'Color');
+            resetSelect('#tmbSize', 'Size');
+            cekTambahItem();
+            let dest = $('#tmbDest').val();
+            if (!tmbPilihan || !dest) return;
+
+            $.get('{{ route('get-color-opname-fg-stock') }}', {
+                buyer: tmbPilihan.buyer, ws: tmbPilihan.ws, styleno: tmbPilihan.styleno,
+                dest: dest === '__EMPTY__' ? '' : dest,
+            }, function(data) {
+                isiSelect('#tmbColor', 'Color', data, (r) => r.color, (r) => r.color);
+            });
+        }
+
+        function muatSize() {
+            resetSelect('#tmbSize', 'Size');
+            cekTambahItem();
+            let dest = $('#tmbDest').val();
+            let color = $('#tmbColor').val();
+            if (!tmbPilihan || !color) return;
+
+            $.get('{{ route('get-size-opname-fg-stock') }}', {
+                ws: tmbPilihan.ws, styleno: tmbPilihan.styleno,
+                dest: dest === '__EMPTY__' ? '' : dest, color: color,
+            }, function(data) {
+                tmbSizeMap = {};
+                data.forEach((r) => tmbSizeMap[r.size] = r.id_so_det);
+                // Size tidak dipilihkan otomatis walau cuma satu, supaya operator sadar memilih
+                let $cbo = $('#tmbSize').empty().append(OPSI_KOSONG('Size'));
+                data.forEach((r) => $cbo.append(new Option(r.size, r.size)));
+                $cbo.prop('disabled', false).trigger('change');
+            });
+        }
+
+        function bukaTambahItem() {
+            if (!cartonAktif || tourActive) return;
+            simpanAngkaTabel();
+
+            $('#tambahNoCarton').text(cartonAktif.no_carton);
+            tmbPilihan = null;
+            $('#tmbBuyerWs').val(null).trigger('change.select2');
+            resetSelect('#tmbDest', 'Dest');
+            resetSelect('#tmbColor', 'Color');
+            resetSelect('#tmbSize', 'Size');
+            $('#tmbQty').val(1);
+
+            if (!tmbGradeDimuat) {
+                $.get('{{ route('get-grade-opname-fg-stock') }}', function(data) {
+                    tmbGradeDimuat = true;
+                    let $cbo = $('#tmbGrade').empty().append(OPSI_KOSONG('Grade'));
+                    data.forEach((r) => $cbo.append(new Option(r.grade, r.grade)));
+                    // Grade paling umum dipakai di carton ini jadi pilihan awal
+                    let gradeUmum = cartonAktif?.items[0]?.grade;
+                    if (gradeUmum && data.some((r) => r.grade === gradeUmum)) $cbo.val(gradeUmum);
+                    $cbo.trigger('change');
+                });
+            } else if (cartonAktif.items[0]?.grade) {
+                $('#tmbGrade').val(cartonAktif.items[0].grade).trigger('change');
+            }
+
+            cekTambahItem();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTambahItem')).show();
+        }
+
+        function stepTambahQty(step) {
+            $('#tmbQty').val(Math.max(1, (Number($('#tmbQty').val()) || 0) + step));
+            cekTambahItem();
+        }
+
+        // Tombol Tambahkan aktif kalau semua terisi; tampilkan juga ringkasan item yang akan masuk
+        function cekTambahItem() {
+            let size = $('#tmbSize').val();
+            let grade = $('#tmbGrade').val();
+            let qty = Number($('#tmbQty').val());
+            let lengkap = !!(tmbPilihan && size && grade && qty >= 1);
+
+            $('#btnTambahOk').prop('disabled', !lengkap);
+
+            if (!lengkap) {
+                $('#tmbPreview').addClass('d-none');
+                return lengkap;
+            }
+
+            let idSoDet = tmbSizeMap[size];
+            let sudahAda = cartonAktif?.items.some((i) => String(i.id_so_det) === String(idSoDet) && i.grade === grade);
+
+            $('#tmbPreview').removeClass('d-none').toggleClass('ada', !!sudahAda).html(sudahAda ?
+                `<i class="fas fa-exclamation-triangle"></i> Item ini <b>sudah ada</b> di carton. Ubah saja qty fisiknya di tabel.` :
+                `<i class="fas fa-plus-circle"></i> <b>${escapeHtml(tmbPilihan.ws)}</b> &middot; ${escapeHtml($('#tmbColor').val())} &middot;
+                    Size <b>${escapeHtml(size)}</b> &middot; Grade ${escapeHtml(grade)} &rarr; <b>${angka(qty)} pcs</b>`);
+            $('#btnTambahOk').prop('disabled', !!sudahAda);
+            return !sudahAda;
+        }
+
+        function simpanTambahItem() {
+            if (!cekTambahItem()) return;
+
+            let dest = $('#tmbDest').val();
+            let size = $('#tmbSize').val();
+
+            simpanAngkaTabel();
+            cartonAktif.items.push({
+                id_so_det: tmbSizeMap[size],
+                grade: $('#tmbGrade').val(),
+                buyer: tmbPilihan.buyer,
+                ws: tmbPilihan.ws,
+                styleno: tmbPilihan.styleno,
+                product_item: tmbPilihan.product_item,
+                dest: dest === '__EMPTY__' ? '' : dest,
+                color: $('#tmbColor').val(),
+                size: size,
+                qty_sistem: 0,
+                qty_fisik: Number($('#tmbQty').val()),
+                tambahan: true,
+            });
+
+            renderIsi();
+            bootstrap.Modal.getInstance(document.getElementById('modalTambahItem')).hide();
+
+            // Sorot baris baru di bawah tabel
+            let $baru = $('#tabelIsi tbody tr').last();
+            $('#cardHasil .oc-tbl-wrap').animate({ scrollTop: $('#tabelIsi').height() }, 200);
+            $baru.addClass('oc-row-baru');
+            iziToast.success({ title: 'Item ditambahkan. Jangan lupa Simpan carton.', position: 'topCenter', timeout: 1600 });
+        }
+
+        $(document).on('click', '.oc-hapus-tambah', function() {
+            let idx = Number(this.dataset.idx);
+            let item = cartonAktif?.items[idx];
+            if (!item?.tambahan) return;
+
+            simpanAngkaTabel();
+            cartonAktif.items.splice(idx, 1);
+            renderIsi();
+            fokusInput();
+        });
+
         // ---------------- Daftar carton tersimpan + ringkasan ----------------
         function setStat(id, nilai) {
             let $el = $('#' + id);
@@ -2377,7 +2763,7 @@
                     let s = Number(i.selisih);
                     return `<tr class="${s !== 0 ? 'row-selisih' : ''}">
                         <td>
-                            <div class="fw-bold text-nowrap">${escapeHtml(i.ws)}</div>
+                            <div class="fw-bold text-nowrap">${escapeHtml(i.ws)}${Number(i.qty_sistem) === 0 ? '<span class="badge oc-badge-tambah">Tambahan</span>' : ''}</div>
                             <div class="oc-sub">${escapeHtml(i.color)} &middot; ${escapeHtml(i.styleno)}</div>
                         </td>
                         <td class="text-center"><span class="oc-size">${escapeHtml(i.size)}</span></td>

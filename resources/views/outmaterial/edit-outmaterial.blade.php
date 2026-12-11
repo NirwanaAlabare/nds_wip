@@ -14,6 +14,27 @@
         margin-right: 350px;
         margin-top: 10px;
     }
+
+    /* ---- Modal Edit Barcode ---- */
+    .petunjuk-det-bppb { font-size: 0.8rem; color: #1e3a5f; background: #eef3f9; border: 1px solid #d6e2f0;
+                         border-radius: 6px; padding: 6px 10px; }
+    .ringkas-det-bppb { font-size: 0.85rem; }
+    .ringkas-det-bppb .item { display: inline-block; margin-left: 14px; }
+    .ringkas-det-bppb .item b { font-size: 0.95rem; }
+    .tabel-det-bppb { max-height: 58vh; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 6px; }
+    #tableshow { font-size: 0.85rem; }
+    #tableshow thead th { position: sticky; top: 0; z-index: 2; background: #f1f4f8; font-size: 0.75rem; vertical-align: middle; }
+    #tableshow td { vertical-align: middle; padding: 6px 10px; }
+    #tableshow .kol-cancel { width: 64px; cursor: pointer; }
+    #tableshow .kol-cancel input { width: 18px; height: 18px; cursor: pointer; vertical-align: middle; }
+    #tableshow td.qty-out-cell.editable { background: #fffdf2; cursor: text; min-width: 90px; font-weight: 600; }
+    #tableshow td.qty-out-cell.editable:focus { outline: 2px solid #1e3a5f; background: #fff; }
+    #tableshow td.qty-out-cell.qty-ubah { background: #fff3cd; }
+    #tableshow td.qty-out-cell.qty-salah { background: #f8d7da; }
+    #tableshow tr.row-cancel td { background: #fdecea !important; color: #a94442; }
+    #tableshow tr.row-cancel td:not(.kol-cancel) { text-decoration: line-through; }
+    #tableshow tr.row-locked td { color: #888; }
+    #tableshow td.drag-highlight { background: #cfe2ff !important; }
 </style>
 @endsection
 
@@ -521,10 +542,10 @@
 <div class="modal fade" id="modal-det-bppb">
     <form method="post" onsubmit="submitForm(this, event)">
      @method('POST')
-     <div class="modal-dialog modal-lg modal-dialog-scrollable">
+     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-sb text-light">
-                <h4 class="modal-title">Info Lokasi</h4>
+                <h4 class="modal-title">Edit Barcode</h4>
                 <button type="button" class="close" data-bs-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -579,15 +600,31 @@
                         </div>
 
                         <div class="col-md-12">
+                            <div class="petunjuk-det-bppb mb-2">
+                                <i class="fa fa-info-circle"></i>
+                                Tick <b>Cancel</b> to remove a barcode from this BPPB, or click a <b>Qty Out</b> cell to change its quantity.
+                                Nothing is saved until you click <b>Update</b>.
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center mb-2" style="gap: 8px;">
+                                <input type="text" id="cari_det_bppb" class="form-control form-control-sm" style="max-width: 320px;"
+                                       placeholder="Search barcode / roll / roll buyer / lot / location..." autocomplete="off">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn_reset_det_bppb" title="Undo all changes in this list">
+                                    <i class="fa fa-undo"></i> Reset
+                                </button>
+                                <div class="ringkas-det-bppb" id="ringkas_det_bppb" style="margin-left: auto;"></div>
+                            </div>
                             <div id="loading_detail_lok" class="text-center text-muted mb-2" style="display:none;">
-                                <i class="fa fa-spinner fa-spin"></i> Memuat data...
+                                <i class="fa fa-spinner fa-spin"></i> Loading...
                             </div>
                             <div class="row">
                                 <div class="col-md-12" id="detail_showlok">
                                 </div>
                             </div>
 
-                            <div class="mt-2 text-right">
+                            <div class="mt-3 d-flex justify-content-between">
+                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                                    <i class="fa fa-times"></i> Close
+                                </button>
                                 <button type="button" class="btn btn-success btn-sm" onclick="saveEditedBppbDet()">
                                     <i class="fa fa-save"></i> Update
                                 </button>
@@ -1395,6 +1432,8 @@ function sum_qty_barcode(val){
         let id_item = $id_item;
 
         $('#detail_showlok').empty();
+        $('#ringkas_det_bppb').empty();
+        $('#cari_det_bppb').val('');
         $('#loading_detail_lok').show();
 
         return $.ajax({
@@ -1411,12 +1450,7 @@ function sum_qty_barcode(val){
             success: function (res) {
                 if (res) {
                     document.getElementById('detail_showlok').innerHTML = res;
-                    $('#tableshow').dataTable({
-                        "bFilter": false,
-                        "paging": false,
-                        "info": false,
-                        "ordering": false
-                    });
+                    updateQtyTotal();
                 }
             },
             complete: function () {
@@ -1425,168 +1459,321 @@ function sum_qty_barcode(val){
         });
     }
 
+    // ─── Modal Edit Barcode ─────────────────────────────────────────────
+    // Cancel barcode = centang kolom Cancel (tidak perlu mengosongkan qty lagi).
+    // Qty Out tetap bisa diubah langsung di selnya. Tidak ada yang tersimpan
+    // sebelum tombol Update diklik.
+
+    // Angka dari teks sel; null kalau kosong / bukan angka.
+    function angkaDet(teks) {
+        teks = String(teks).trim();
+        if (teks === '' || isNaN(teks)) return null;
+        return parseFloat(teks);
+    }
+
+    function fmtQty(n) {
+        return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // Tandai / batalkan tanda cancel satu baris. Baris yang sudah diterima Cutting dikunci.
+    function tandaiCancel($tr, cancel) {
+        if ($tr.attr('data-locked') == '1') return;
+        const $q = $tr.find('td.qty-out-cell');
+        $tr.toggleClass('row-cancel', cancel);
+        $tr.find('.cek-cancel').prop('checked', cancel);
+        if (cancel) {
+            // Qty dikembalikan ke qty asal supaya yang dicoret jelas qty yang mana.
+            $q.text($tr.attr('data-qty')).removeClass('qty-ubah qty-salah');
+        }
+        $q.attr('contenteditable', cancel ? 'false' : 'true').toggleClass('editable', !cancel);
+    }
+
+    // Baris yang tidak tersaring Search (tidak bergantung modal sudah tampil atau belum).
+    function barisTampil() {
+        return $('#tableshow tbody tr').filter(function () { return this.style.display !== 'none'; });
+    }
+
+    // Checkbox Cancel di judul kolom mengikuti baris yang sedang tampil.
+    function sinkronCekSemua() {
+        const $bisa = barisTampil().filter(function () { return $(this).attr('data-locked') != '1'; });
+        const jml = $bisa.length;
+        const cancel = $bisa.filter('.row-cancel').length;
+        const $cek = $('#cek_cancel_semua');
+        $cek.prop('checked', jml > 0 && cancel === jml);
+        $cek.prop('indeterminate', cancel > 0 && cancel < jml);
+    }
+
+    function qtyAwalDet() {
+        let total = 0;
+        $('#tableshow tbody tr').each(function () { total += parseFloat($(this).attr('data-qty')) || 0; });
+        return total;
+    }
+
+    // Hitung ulang total Qty Out (barcode yang dicancel tidak dihitung) + ringkasan.
+    function updateQtyTotal() {
+        let total = 0, roll = 0, batal = 0, ubah = 0;
+        $('#tableshow tbody tr').each(function () {
+            const $tr = $(this);
+            roll++;
+            if ($tr.hasClass('row-cancel')) { batal++; return; }
+            const $q = $tr.find('td.qty-out-cell');
+            const val = angkaDet($q.text());
+            const berubah = val !== null && Math.abs(val - (parseFloat($tr.attr('data-qty')) || 0)) > 0.001;
+            $q.toggleClass('qty-ubah', berubah);
+            if (berubah) ubah++;
+            total += val || 0;
+        });
+        $('#mdl_qty_out').val(fmtQty(total));
+        $('#mdl_qty_out_h').val(total.toFixed(2));
+
+        if (!roll) { $('#ringkas_det_bppb').empty(); return; }
+        const awal = qtyAwalDet();
+        const beda = Math.abs(total - awal) > 0.001;
+        // Saat Search aktif, barcode yang tersembunyi tetap ikut dihitung (status Cancel-nya tidak hilang).
+        const tampil = barisTampil().length;
+        $('#ringkas_det_bppb').html(
+            '<span class="item">Rolls: <b>' + roll + '</b>' + (tampil < roll ? ' <small class="text-muted">(showing ' + tampil + ')</small>' : '') + '</span>' +
+            '<span class="item">To cancel: <b' + (batal ? ' class="text-danger"' : '') + '>' + batal + '</b></span>' +
+            '<span class="item">Qty changed: <b' + (ubah ? ' style="color:#b26a00"' : '') + '>' + ubah + '</b></span>' +
+            '<span class="item">Qty Out: <b>' + fmtQty(awal) + '</b>' +
+                (beda ? ' &rarr; <b class="text-primary">' + fmtQty(total) + '</b>' : '') + '</span>'
+        );
+        sinkronCekSemua();
+    }
 
     $(document).ready(function(){
         let isDragging = false;
-    let isNumbering = false; // mode numbering (ALT + klik kanan)
-    let startCell = null;
-    let startText = '';
-    let startRowIndex = null;
-    let startColIndex = null;
-    let lastRowIndex = null;
-    let lastColIndex = null;
+        let isNumbering = false; // mode numbering (ALT + klik kanan)
+        let startCell = null;
+        let startText = '';
+        let startRowIndex = null;
+        let startColIndex = null;
+        let lastRowIndex = null;
+        let lastColIndex = null;
 
-    // === FUNGSI UPDATE TOTAL QTY ===
-    function updateQtyTotal() {
-        let total = 0;
-        $('#tableshow tbody tr').each(function(){
-            let val = parseFloat($(this).find('td.qty-out-cell').text()) || 0; // kolom Qty Out
-            total += val;
+        // === CANCEL BARCODE ===
+        // Klik di mana saja dalam sel Cancel ikut mencentang.
+        $(document).on('click', '#tableshow .kol-cancel', function (e) {
+            if ($(e.target).is('input')) return;
+            $(this).find('input').trigger('click');
         });
-        $('#mdl_qty_out').val(total.toFixed(2));
-        $('#mdl_qty_out_h').val(total.toFixed(2));
 
-    }
+        $(document).on('change', '#tableshow .cek-cancel', function () {
+            tandaiCancel($(this).closest('tr'), this.checked);
+            updateQtyTotal();
+        });
 
-    function getCellPosition(cell){
-        const row = $(cell).closest('tr').index();
-        const col = $(cell).index();
-        return { row, col };
-    }
+        // Centang semua = semua barcode yang sedang tampil (bisa dipersempit lewat Search).
+        $(document).on('change', '#cek_cancel_semua', function () {
+            const on = this.checked;
+            barisTampil().each(function () { tandaiCancel($(this), on); });
+            updateQtyTotal();
+        });
 
-    // === MULAI DRAG (ALT + klik kiri = copy text | ALT + klik kanan = numbering) ===
-    $(document).on('mousedown', '#tableshow td.editable', function(e){
-        if(e.altKey && (e.which === 1 || e.which === 3)){
-            e.preventDefault();
+        // === SEARCH ===
+        $(document).on('input', '#cari_det_bppb', function () {
+            const q = this.value.toLowerCase().trim();
+            $('#tableshow tbody tr').each(function () {
+                $(this).toggle(q === '' || $(this).text().toLowerCase().indexOf(q) >= 0);
+            });
+            updateQtyTotal();
+        });
+        $(document).on('keydown', '#cari_det_bppb', function (e) {
+            if (e.key === 'Enter') e.preventDefault();
+        });
 
-            isDragging = true;
-            isNumbering = (e.which === 3);
-            startCell = this;
-            startText = $(this).text();
+        // === RESET ===
+        $(document).on('click', '#btn_reset_det_bppb', function () {
+            $('#tableshow tbody tr').each(function () {
+                const $tr = $(this);
+                tandaiCancel($tr, false);
+                $tr.find('td.qty-out-cell').text($tr.attr('data-qty')).removeClass('qty-ubah qty-salah');
+            });
+            updateQtyTotal();
+        });
 
-            const pos = getCellPosition(this);
-            startRowIndex = pos.row;
-            startColIndex = pos.col;
-            lastRowIndex = startRowIndex;
-            lastColIndex = startColIndex;
+        // === EDIT QTY ===
+        // Saat sel diklik, isinya langsung terpilih supaya tinggal ketik angka baru.
+        $(document).on('focus', '#tableshow td.qty-out-cell.editable', function () {
+            const el = this;
+            setTimeout(function () {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }, 0);
+        });
 
-            $('#tableshow td.editable').removeClass('drag-highlight');
-            $(this).addClass('drag-highlight');
+        // Enter = pindah ke qty barcode berikutnya, bukan baris baru di dalam sel.
+        $(document).on('keydown', '#tableshow td.qty-out-cell', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const $next = $(this).closest('tr').nextAll('tr').filter(function () { return this.style.display !== 'none'; }).find('td.qty-out-cell.editable').first();
+                if ($next.length) { $next.focus(); } else { $(this).blur(); }
+            }
+        });
+
+        $(document).on('input', '#tableshow td.qty-out-cell', function () {
+            const teks = $(this).text().trim();
+            $(this).toggleClass('qty-salah', teks !== '' && angkaDet(teks) === null);
+            updateQtyTotal();
+        });
+
+        $(document).on('blur', '#tableshow td.qty-out-cell', function () {
+            const $td = $(this);
+            const $tr = $td.closest('tr');
+            if ($tr.hasClass('row-cancel') || $tr.attr('data-locked') == '1') return;
+            const teks = $td.text().trim();
+            const val = angkaDet(teks);
+            if (teks === '' || val === 0) {
+                // Cara lama tetap jalan: qty dikosongkan / 0 = barcode dicancel.
+                tandaiCancel($tr, true);
+            } else if (val === null || val < 0) {
+                $td.text($tr.attr('data-qty'));
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Invalid quantity',
+                    text: 'Qty Out must be a number. The previous value has been restored.',
+                    timer: 2500,
+                    showConfirmButton: false
+                });
+            }
+            $td.removeClass('qty-salah');
+            updateQtyTotal();
+        });
+
+        function getCellPosition(cell){
+            const row = $(cell).closest('tr').index();
+            const col = $(cell).index();
+            return { row, col };
         }
-    });
 
-    // === HIGHLIGHT AREA ===
-    $(document).on('mouseenter', '#tableshow td.editable', function(){
-        if(isDragging && startCell){
-            const pos = getCellPosition(this);
-            lastRowIndex = pos.row;
-            lastColIndex = pos.col;
+        // === MULAI DRAG (ALT + klik kiri = copy text | ALT + klik kanan = numbering) ===
+        $(document).on('mousedown', '#tableshow td.editable', function(e){
+            if(e.altKey && (e.which === 1 || e.which === 3)){
+                e.preventDefault();
 
-            const minRow = Math.min(startRowIndex, lastRowIndex);
-            const maxRow = Math.max(startRowIndex, lastRowIndex);
-            const minCol = Math.min(startColIndex, lastColIndex);
-            const maxCol = Math.max(startColIndex, lastColIndex);
+                isDragging = true;
+                isNumbering = (e.which === 3);
+                startCell = this;
+                startText = $(this).text();
 
-            $('#tableshow td.editable').removeClass('drag-highlight');
-            for(let r = minRow; r <= maxRow; r++){
-                for(let c = minCol; c <= maxCol; c++){
-                    $('#tableshow tr').eq(r).find('td').eq(c).addClass('drag-highlight');
+                const pos = getCellPosition(this);
+                startRowIndex = pos.row;
+                startColIndex = pos.col;
+                lastRowIndex = startRowIndex;
+                lastColIndex = startColIndex;
+
+                $('#tableshow td.editable').removeClass('drag-highlight');
+                $(this).addClass('drag-highlight');
+            }
+        });
+
+        // === HIGHLIGHT AREA ===
+        $(document).on('mouseenter', '#tableshow td.editable', function(){
+            if(isDragging && startCell){
+                const pos = getCellPosition(this);
+                lastRowIndex = pos.row;
+                lastColIndex = pos.col;
+
+                const minRow = Math.min(startRowIndex, lastRowIndex);
+                const maxRow = Math.max(startRowIndex, lastRowIndex);
+                const minCol = Math.min(startColIndex, lastColIndex);
+                const maxCol = Math.max(startColIndex, lastColIndex);
+
+                $('#tableshow td.editable').removeClass('drag-highlight');
+                // Index baris dihitung dalam tbody, jadi yang dicari juga baris tbody
+                // (bukan semua tr - baris judul membuat sorotannya bergeser satu baris).
+                const $rows = $('#tableshow tbody tr');
+                for(let r = minRow; r <= maxRow; r++){
+                    const $tr = $rows.eq(r);
+                    if (!$tr.length || $tr[0].style.display === 'none') continue;
+                    for(let c = minCol; c <= maxCol; c++){
+                        $tr.find('td').eq(c).filter('.editable').addClass('drag-highlight');
+                    }
                 }
             }
-        }
-    });
+        });
 
-    // === AUTO SCROLL SAAT DRAG ===
-    $(document).on('mousemove', function(e){
-        if(!isDragging) return;
-        const $container = $('.modal-body .table-responsive');
-        const offset = $container.offset();
-        const scrollTop = $container.scrollTop();
-        const height = $container.height();
-        const scrollSpeed = 25;
+        // === AUTO SCROLL SAAT DRAG ===
+        $(document).on('mousemove', function(e){
+            if(!isDragging) return;
+            const $container = $('#modal-det-bppb .tabel-det-bppb');
+            if (!$container.length) return;
+            const offset = $container.offset();
+            const scrollTop = $container.scrollTop();
+            const height = $container.height();
+            const scrollSpeed = 25;
 
-        if(e.pageY < offset.top + 30){
-            $container.scrollTop(scrollTop - scrollSpeed);
-        } else if(e.pageY > offset.top + height - 30){
-            $container.scrollTop(scrollTop + scrollSpeed);
-        }
-    });
+            if(e.pageY < offset.top + 30){
+                $container.scrollTop(scrollTop - scrollSpeed);
+            } else if(e.pageY > offset.top + height - 30){
+                $container.scrollTop(scrollTop + scrollSpeed);
+            }
+        });
 
-    // === LEPAS DRAG ===
-    $(document).on('mouseup', function(){
-        if(isDragging && startCell){
-            const selectedCells = $('#tableshow td.drag-highlight');
+        // === LEPAS DRAG ===
+        $(document).on('mouseup', function(){
+            if(isDragging && startCell){
+                const selectedCells = $('#tableshow td.drag-highlight.editable');
 
-            if(isNumbering){
-                // 🔢 MODE NUMBERING
-                let num = 1;
-                selectedCells.each(function(){
-                    $(this).text(num++);
-                });
-            } else {
-                // 📝 MODE COPY TEXT
-                selectedCells.each(function(){
-                    $(this).text(startText);
-                });
+                if(isNumbering){
+                    // 🔢 MODE NUMBERING
+                    let num = 1;
+                    selectedCells.each(function(){
+                        $(this).text(num++);
+                    });
+                } else {
+                    // 📝 MODE COPY TEXT
+                    selectedCells.each(function(){
+                        $(this).text(startText);
+                    });
+                }
+
+                $('#tableshow td').removeClass('drag-highlight');
+
+                // Update total setelah drag selesai
+                updateQtyTotal();
             }
 
-            $('#tableshow td.editable').removeClass('drag-highlight');
-
-            const table = $('#tableshow').DataTable();
-            table.rows().invalidate().draw(false);
-
-            // Update total setelah drag selesai
-            updateQtyTotal();
-        }
-
-        isDragging = false;
-        isNumbering = false;
-        startCell = null;
-    });
-
-
-    // Fungsi hitung total qty aktual
-    function updateQtyTotal() {
-        let total = 0;
-        $('#tableshow tbody tr').each(function(){
-            let val = parseFloat($(this).find('td.qty-out-cell').text()) || 0;
-            total += val;
+            isDragging = false;
+            isNumbering = false;
+            startCell = null;
         });
-        
-        $('#mdl_qty_out').val(total.toFixed(2));
-        $('#mdl_qty_out_h').val(total.toFixed(2));
-
-    }
-
-
-    // Saat user mengubah qty di kolom qty aktual
-    $(document).on('keyup blur', '#tableshow td.qty-out-cell', function() {
-        let value = $(this).text().trim();
-
-        if (value === '' || isNaN(value)) {
-        $(this).css('background-color', '#f8d7da'); // merah muda
-        $(this).text(''); // biarkan kosong
-        updateQtyTotal(); // tetap hitung ulang total
-    } else {
-        $(this).css('background-color', '');
-        updateQtyTotal();
-    }
-});
-
-
-    // Jalankan pertama kali saat tabel dimuat
-    updateQtyTotal();
-});
+    });
 
 
 function saveEditedBppbDet() {
     const rows = [];
+    const batal = [];
+    let ubah = 0;
+    let salah = null;
+
     $("#tableshow tbody tr").each(function() {
-        const id_roll = $(this).data('id_roll');
+        const $tr = $(this);
+        const cancel = $tr.hasClass('row-cancel');
+        const teks = $tr.find('td.qty-out-cell').text().trim();
+        const qtyAsal = parseFloat($tr.attr('data-qty')) || 0;
+
+        if (cancel) {
+            batal.push($tr.attr('data-id_roll'));
+        } else {
+            if (angkaDet(teks) === null) {
+                if (!salah) salah = $tr.attr('data-id_roll');
+                return;
+            }
+            if (Math.abs(parseFloat(teks) - qtyAsal) <= 0.001) {
+                return; // tidak berubah, tidak perlu dikirim
+            }
+            ubah++;
+        }
+
         rows.push({
-            id_roll: id_roll,
-            id_bppbdet: $(this).find('td.id-det-cell').text().trim(),
-            qty_out: $(this).find('td.qty-out-cell').text().trim(),
+            id_roll: $tr.attr('data-id_roll'),
+            id_bppbdet: $tr.attr('data-id'),
+            qty_out: cancel ? qtyAsal : teks,
+            cancel: cancel ? 1 : 0,
             no_bppb: $('#mdl_no_bppb').val(),
             id_item: $('#mdl_id_item').val(),
             id_jo: $('#mdl_id_jo').val(),
@@ -1594,17 +1781,42 @@ function saveEditedBppbDet() {
         });
     });
 
-    let qtyOrig = parseFloat($('#mdl_qty_out_orig').val()) || 0;
-    let qtyNew = parseFloat($('#mdl_qty_out_h').val()) || 0;
-    let qtyBerubah = Math.abs(qtyNew - qtyOrig) > 0.001;
+    if (salah) {
+        Swal.fire('Invalid quantity', 'Qty Out for barcode ' + salah + ' is not a valid number.', 'warning');
+        return;
+    }
+    if (!rows.length) {
+        Swal.fire('No changes', 'Nothing to save yet. Tick Cancel on a barcode or change its Qty Out first.', 'info');
+        return;
+    }
+
+    const qtyAwal = qtyAwalDet();
+    const qtyBaru = parseFloat($('#mdl_qty_out_h').val()) || 0;
+    const semua = batal.length === $("#tableshow tbody tr").length;
+
+    let html = '<div style="text-align: left;">';
+    if (batal.length) {
+        const daftar = batal.slice(0, 15).join(', ') + (batal.length > 15 ? ' and ' + (batal.length - 15) + ' more' : '');
+        html += '<p class="mb-2"><b class="text-danger">' + batal.length + ' barcode(s) will be cancelled</b>'
+             + (semua ? ' <small>(all barcodes of this item)</small>' : '') + ':<br><small>' + daftar + '</small></p>';
+    }
+    if (ubah) {
+        html += '<p class="mb-2"><b>' + ubah + ' barcode(s)</b> will have their Qty Out changed.</p>';
+    }
+    html += '<p class="mb-1">Qty Out: <b>' + fmtQty(qtyAwal) + '</b> &rarr; <b>' + fmtQty(qtyBaru) + '</b></p>';
+    if (Math.abs(qtyBaru - qtyAwal) > 0.001) {
+        html += '<small class="text-danger">Qty Request will be updated to follow the new Qty Out.</small>';
+    }
+    html += '</div>';
 
     Swal.fire({
-        title: 'Konfirmasi',
-        html: 'Simpan semua perubahan data?' + (qtyBerubah ? '<br><small class="text-danger">Qty berubah dari ' + qtyOrig + ' menjadi ' + qtyNew + ', Qty Request akan ikut terubah.</small>' : ''),
-        icon: 'question',
+        title: 'Save changes?',
+        html: html,
+        icon: batal.length ? 'warning' : 'question',
         showCancelButton: true,
-        confirmButtonText: 'Ya, Simpan',
-        cancelButtonText: 'Batal',
+        confirmButtonText: 'Yes, save',
+        cancelButtonText: 'Back',
+        confirmButtonColor: batal.length ? '#d33' : '#28a745',
     }).then((result) => {
         if (result.isConfirmed) {
             $.ajax({
@@ -1616,23 +1828,25 @@ function saveEditedBppbDet() {
                 data: { data: rows },
                 success: function(res) {
                     if (res.success) {
+                        let info = [];
+                        if (res.cancelled) info.push(res.cancelled + ' barcode(s) cancelled');
+                        if (res.updated) info.push(res.updated + ' barcode(s) updated');
                         Swal.fire({
-                            title: 'Berhasil',
-                            html: 'Data berhasil disimpan!' + (res.qty_req_changed ? '<br><small class="text-danger">Qty Request ikut terupdate.</small>' : ''),
+                            title: 'Saved',
+                            html: (info.length ? info.join('<br>') : 'Data saved.')
+                                + (res.qty_req_changed ? '<br><small class="text-danger">Qty Request has been updated.</small>' : ''),
                             icon: 'success',
                             confirmButtonText: 'OK'
-                        }).then((result) => {
-                            if (result.isConfirmed) {
-                                location.reload();
-                            }
+                        }).then(() => {
+                            location.reload();
                         });
                     } else {
-                        Swal.fire('Gagal', 'Terjadi kesalahan saat menyimpan.', 'error');
+                        Swal.fire('Failed', res.message || 'An error occurred while saving.', 'error');
                     }
                 },
                 error: function(xhr) {
-                    let msg = xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Tidak dapat terhubung ke server!';
-                    Swal.fire('Gagal', msg, 'error');
+                    let msg = xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Cannot connect to the server.';
+                    Swal.fire('Failed', msg, 'error');
                 }
             });
         }

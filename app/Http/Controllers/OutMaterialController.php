@@ -1398,38 +1398,60 @@ public function pdfoutmaterial(Request $request, $id)
 
     public function showdetailBppb(Request $request)
     {
-        $det_bppb = DB::connection('mysql_sb')->select(" select id, id_roll, no_roll, no_roll_buyer, no_lot, satuan, qty_out, no_rak from whs_bppb_det where no_bppb = '".$request->no_bppb."' and id_item = '".$request->id_item."' and id_jo = '".$request->id_jo."'");
-    // dd($det_bppb);
+        $det_bppb = DB::connection('mysql_sb')->select("
+            select id, id_roll, no_roll, no_roll_buyer, no_lot, satuan, qty_out, no_rak, status
+            from whs_bppb_det
+            where no_bppb = ? and id_item = ? and id_jo = ?
+            order by id
+        ", [$request->no_bppb, $request->id_item, $request->id_jo]);
+
+        // Barcode yang sudah diterima di Cutting tidak bisa diedit / dicancel -
+        // ditandai sejak awal supaya user tidak baru tahu saat klik Update.
+        $diterima = [];
+        $ids = array_map(fn($d) => $d->id, $det_bppb);
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach (DB::connection('mysql')->table('penerimaan_cutting')->whereIn('whs_bppb_det_id', $chunk)->pluck('whs_bppb_det_id') as $id) {
+                $diterima[$id] = true;
+            }
+        }
 
         $html = '
-        <div class="table-responsive" style="max-height: 250px">
-        <table id="tableshow" class="table table-head-fixed table-bordered table-striped table w-100 text-nowrap">
+        <div class="table-responsive tabel-det-bppb">
+        <table id="tableshow" class="table table-head-fixed table-bordered table-hover w-100 text-nowrap mb-0">
         <thead>
         <tr>
-        <th class="text-center" style="font-size: 0.7rem;">No Barcode</th>
-        <th class="text-center" style="font-size: 0.7rem;">No Roll</th>
-        <th class="text-center" style="font-size: 0.7rem;">No Roll Buyer</th>
-        <th class="text-center" style="font-size: 0.7rem;">No Lot</th>
-        <th class="text-center" style="font-size: 0.7rem;">Lokasi</th>
-        <th class="text-center" style="font-size: 0.7rem;">Satuan</th>
-        <th class="text-center" style="font-size: 0.7rem;">Qty Out</th>
-        <th class="text-center" style="font-size: 0.7rem;">id</th>
+        <th class="text-center kol-cancel" title="Tick to cancel all listed barcodes">
+            <input type="checkbox" id="cek_cancel_semua"><div class="small">Cancel</div>
+        </th>
+        <th class="text-center">No Barcode</th>
+        <th class="text-center">No Roll</th>
+        <th class="text-center">No Roll Buyer</th>
+        <th class="text-center">No Lot</th>
+        <th class="text-center">Lokasi</th>
+        <th class="text-center">Satuan</th>
+        <th class="text-center">Qty Out</th>
         </tr>
         </thead>
         <tbody>
         ';
 
         foreach ($det_bppb as $det) {
+            // Status N = barcode sudah dicancel/retur (qty_out 0) - tidak boleh disentuh lagi.
+            $batal = strtoupper((string) $det->status) === 'N';
+            $kunci = $batal || isset($diterima[$det->id]);
+            $label = $batal
+                ? ' <span class="badge badge-danger bg-danger" title="Already cancelled / returned (status N), cannot be edited">Cancelled</span>'
+                : (isset($diterima[$det->id]) ? ' <span class="badge badge-secondary bg-secondary" title="Already received in Cutting, cannot be edited or cancelled">Received</span>' : '');
             $html .= '
-            <tr data-id_roll="'.$det->id_roll.'">
-            <td class="text-center">'.$det->id_roll.'</td>
-            <td class="text-center">'.$det->no_roll.'</td>
+            <tr data-id_roll="'.e($det->id_roll).'" data-id="'.e($det->id).'" data-qty="'.e($det->qty_out).'" data-locked="'.($kunci ? 1 : 0).'"'.($kunci ? ' class="row-locked"' : '').'>
+            <td class="text-center kol-cancel"><input type="checkbox" class="cek-cancel"'.($kunci ? ' disabled' : '').'></td>
+            <td class="text-center">'.e($det->id_roll).$label.'</td>
+            <td class="text-center">'.e($det->no_roll).'</td>
             <td class="text-center">'.e($det->no_roll_buyer).'</td>
-            <td class="text-center">'.$det->no_lot.'</td>
-            <td class="text-center">'.$det->no_rak.'</td>
-            <td class="text-center">'.$det->satuan.'</td>
-            <td class="text-left editable qty-out-cell" contenteditable="true">'.$det->qty_out.'</td>
-            <td class="text-center id-det-cell">'.$det->id.'</td>
+            <td class="text-center">'.e($det->no_lot).'</td>
+            <td class="text-center">'.e($det->no_rak).'</td>
+            <td class="text-center">'.e($det->satuan).'</td>
+            <td style="text-align: right;" class="'.($kunci ? '' : 'editable ').'qty-out-cell" contenteditable="'.($kunci ? 'false' : 'true').'">'.e($det->qty_out).'</td>
             </tr>
             ';
         }
@@ -1625,11 +1647,13 @@ public function pdfoutmaterial(Request $request, $id)
             return false;
         }
 
+        // Pakai IN (bukan JOIN) supaya nomor BPPB yang tercatat dobel di whs_bppb_h
+        // tidak membuat qty-nya terhitung dua kali.
         $newQtyOut = DB::connection('mysql_sb')->select("
             select COALESCE(SUM(b.qty),0) total
             from bppb b
-            inner join whs_bppb_h h on h.no_bppb = b.bppbno_int
-            where h.no_req = ? and b.id_item = ?
+            where b.bppbno_int in (select h.no_bppb from whs_bppb_h h where h.no_req = ?)
+              and b.id_item = ?
         ", [$no_req, $id_item])[0]->total;
 
         $changed = abs((float) $reqRow->qty_out - (float) $newQtyOut) > 0.001;
@@ -1647,8 +1671,16 @@ public function pdfoutmaterial(Request $request, $id)
     {
         $rows = $request->data;
         $qtyReqChanged = false;
-        $processedGroups = [];
         $changedIds = [];
+        $cancelIds = [];
+        $groups = [];
+
+        if (empty($rows) || !is_array($rows)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data barcode tidak lengkap, silakan muat ulang halaman dan coba lagi.',
+            ], 400);
+        }
 
         // Qty yang diedit tidak boleh melebihi qty barcode yang masih tersedia.
         // Qty lama roll ini ditambahkan dulu ke sal_akhir karena qty tsb sedang
@@ -1656,29 +1688,60 @@ public function pdfoutmaterial(Request $request, $id)
         foreach ($rows as $row) {
             $idRoll = $row['id_roll'] ?? null;
 
-            if (!$idRoll || !isset($row['id_bppbdet']) || !isset($row['qty_out'])) {
+            if (!$idRoll || empty($row['id_bppbdet']) || !isset($row['qty_out'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Data barcode tidak lengkap, silakan muat ulang halaman dan coba lagi.',
                 ], 400);
             }
 
-            $oldQtyOut = DB::connection('mysql_sb')->table('whs_bppb_det')->where('id', $row['id_bppbdet'])->value('qty_out');
+            // Barcode dicancel lewat checkbox Cancel. Qty kosong / 0 juga dianggap
+            // cancel (cara lama) supaya tidak tersisa baris ber-qty 0.
+            $cancel = filter_var($row['cancel'] ?? false, FILTER_VALIDATE_BOOLEAN)
+                || trim((string) $row['qty_out']) === '' || (float) $row['qty_out'] <= 0;
 
-            // Hanya baris yang qty-nya benar-benar berubah yang divalidasi & diupdate.
+            $old = DB::connection('mysql_sb')->table('whs_bppb_det')->where('id', $row['id_bppbdet'])->first(['qty_out', 'status', 'no_bppb', 'id_item', 'id_jo']);
+
+            if (!$old) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Barcode " . $idRoll . " sudah tidak ada di BPPB ini (mungkin sudah dicancel user lain). Silakan muat ulang halaman.",
+                ], 400);
+            }
+            if (strtoupper((string) $old->status) === 'N') {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Barcode " . $idRoll . " sudah dicancel/retur (status N), tidak bisa diedit.",
+                ], 400);
+            }
+
+            // Grup diambil dari data di database, bukan kiriman browser.
+            $row['no_bppb'] = $old->no_bppb;
+            $row['id_item'] = $old->id_item;
+            $row['id_jo'] = $old->id_jo;
+            $oldQtyOut = $old->qty_out;
+
+            // Hanya baris yang benar-benar berubah yang divalidasi & diupdate.
             // Baris yang tidak diubah (mis. barcode lain yang kebetulan sudah diterima
             // di Cutting) tidak boleh ikut memblokir update baris yang sedang diedit.
-            if (abs((float) $row['qty_out'] - (float) $oldQtyOut) < 0.001) {
+            if (!$cancel && abs((float) $row['qty_out'] - (float) $oldQtyOut) < 0.001) {
                 continue;
             }
 
-            // Barcode yang sudah diterima di Cutting (database laravel_nds) tidak boleh diedit lagi
+            // Barcode yang sudah diterima di Cutting (database laravel_nds) tidak boleh diedit / dicancel lagi
             $sudahDiterima = DB::connection('mysql')->table('penerimaan_cutting')->where('whs_bppb_det_id', $row['id_bppbdet'])->exists();
             if ($sudahDiterima) {
                 return response()->json([
                     'success' => false,
-                    'message' => "Barcode " . $idRoll . " sudah diterima di Cutting, tidak bisa diedit.",
+                    'message' => "Barcode " . $idRoll . " sudah diterima di Cutting, tidak bisa " . ($cancel ? 'dicancel.' : 'diedit.'),
                 ], 400);
+            }
+
+            $groups[$row['no_bppb'] . '|' . $row['id_item'] . '|' . $row['id_jo']] = [$row['no_bppb'], $row['id_item'], $row['id_jo']];
+
+            if ($cancel) {
+                $cancelIds[] = $row['id_bppbdet'];
+                continue;
             }
 
             $salAkhir = $this->getAvailableQtyByBarcode([$idRoll])[$idRoll] ?? 0;
@@ -1692,7 +1755,11 @@ public function pdfoutmaterial(Request $request, $id)
                 ], 400);
             }
 
-            $changedIds[] = $row['id_bppbdet'];
+            $changedIds[$row['id_bppbdet']] = $row['qty_out'];
+        }
+
+        if (empty($changedIds) && empty($cancelIds)) {
+            return response()->json(['success' => true, 'qty_req_changed' => false, 'unchanged' => true]);
         }
 
         DB::connection('mysql_sb')->beginTransaction();
@@ -1700,17 +1767,40 @@ public function pdfoutmaterial(Request $request, $id)
         try {
             DB::connection('mysql_sb')->enableQueryLog();
 
-            foreach ($rows as $row) {
-                // Lewati baris yang tidak berubah agar data barcode lain (termasuk
-                // yang sudah diterima Cutting) tidak ikut tersentuh.
-                if (!in_array($row['id_bppbdet'], $changedIds)) {
-                    continue;
+            foreach ($changedIds as $idDet => $qtyOut) {
+                DB::connection('mysql_sb')
+                ->table('whs_bppb_det')
+                ->where('id', $idDet)
+                ->update([
+                    'qty_out' => $qtyOut,
+                ]);
+            }
+
+            // Barcode yang dicancel dipindah ke whs_bppb_det_cancel, sama seperti
+            // tombol Cancel per item - stoknya kembali dan tidak tersisa baris qty 0.
+            foreach (array_chunk($cancelIds, 500) as $chunk) {
+                $in = implode(',', array_fill(0, count($chunk), '?'));
+                DB::connection('mysql_sb')->statement("INSERT INTO whs_bppb_det_cancel SELECT * FROM whs_bppb_det WHERE id IN ($in)", $chunk);
+                DB::connection('mysql_sb')->table('whs_bppb_det')->whereIn('id', $chunk)->delete();
+            }
+
+            // Qty header (bppb) dihitung ulang dari detail yang tersisa.
+            foreach ($groups as [$no_bppb, $id_item, $id_jo]) {
+                // Baris bppb harus ada - kalau tidak, detail berubah tapi header & request tidak.
+                $adaBppb = DB::connection('mysql_sb')->table('bppb')
+                    ->where('bppbno_int', $no_bppb)
+                    ->where('id_item', $id_item)
+                    ->where('id_jo', $id_jo)
+                    ->exists();
+                if (!$adaBppb) {
+                    throw new \RuntimeException("data bppb untuk " . $no_bppb . " item " . $id_item . " tidak ditemukan, hubungi IT.");
                 }
 
-                $no_bppb = $row['no_bppb'];
-                $id_item = $row['id_item'];
-                $id_jo = $row['id_jo'];
-                $qty_out_h = $row['qty_out_h'];
+                $qty_out_h = DB::connection('mysql_sb')->table('whs_bppb_det')
+                    ->where('no_bppb', $no_bppb)
+                    ->where('id_item', $id_item)
+                    ->where('id_jo', $id_jo)
+                    ->sum('qty_out');
 
                 DB::connection('mysql_sb')
                 ->table('bppb')
@@ -1719,26 +1809,13 @@ public function pdfoutmaterial(Request $request, $id)
                 ->where('id_jo', $id_jo)
                 ->update([
                     'qty_old' => DB::raw('qty'),
-                    'qty' => $qty_out_h,
+                    'qty' => round((float) $qty_out_h, 2),
                 ]);
-
-                DB::connection('mysql_sb')
-                ->table('whs_bppb_det')
-                ->where('id', $row['id_bppbdet'])
-                ->update([
-                    'qty_out' => $row['qty_out'],
-                ]);
-
-                $groupKey = $no_bppb . '-' . $id_item . '-' . $id_jo;
-                if (in_array($groupKey, $processedGroups)) {
-                    continue;
-                }
-                $processedGroups[] = $groupKey;
 
                 $qtyReqChanged = $this->syncBppbReqQty($no_bppb, $id_item) || $qtyReqChanged;
             }
 
-            $this->logRawQueryActivity('Edit BPPB', $rows[0]['no_bppb'] ?? null, DB::connection('mysql_sb')->getQueryLog());
+            $this->logRawQueryActivity(empty($cancelIds) ? 'Edit BPPB' : 'Edit BPPB (Cancel Barcode)', $rows[0]['no_bppb'] ?? null, DB::connection('mysql_sb')->getQueryLog());
             DB::connection('mysql_sb')->flushQueryLog();
 
             DB::connection('mysql_sb')->commit();
@@ -1749,7 +1826,12 @@ public function pdfoutmaterial(Request $request, $id)
             return response()->json(['success' => false, 'message' => 'Gagal menyimpan: ' . $e->getMessage()], 500);
         }
 
-        return response()->json(['success' => true, 'qty_req_changed' => $qtyReqChanged]);
+        return response()->json([
+            'success' => true,
+            'qty_req_changed' => $qtyReqChanged,
+            'cancelled' => count($cancelIds),
+            'updated' => count($changedIds),
+        ]);
     }
 
     public function DeleteDataBarcodeBppb(Request $request)

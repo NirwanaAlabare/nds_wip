@@ -60,8 +60,12 @@
         min-height: 0;
     }
 
-    /* Form yang membungkus .modal-content tidak ikut jadi kotak layout, supaya tinggi tetap terkunci */
-    .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) > form {
+    /*
+        Form yang membungkus .modal-content tidak ikut jadi kotak layout, supaya tinggi tetap terkunci.
+        Form yang dirinya sendiri .modal-content (<form class="modal-content">) dikecualikan,
+        kalau tidak latar/border-nya hilang dan header-body-footer berjejer ke samping.
+    */
+    .modal-dialog:not(.modal-dialog-unscrollable):not([class*="modal-fullscreen"]) > form:not(.modal-content) {
         display: contents;
     }
 
