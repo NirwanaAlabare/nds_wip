@@ -246,7 +246,7 @@
                         className: 'text-center align-middle',
                         render: function (data, type, row) {
                             if (data !== null && data !== '') {
-                                return parseFloat(data).toFixed(6);
+                                return parseFloat(data).toFixed(8);
                             }
                             return '0';
                         }

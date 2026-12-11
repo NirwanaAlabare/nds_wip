@@ -900,7 +900,7 @@
         function cleard() {
             let html = $.ajax({
                 type: "delete",
-                url: '{{ route('destroy') }}',
+                url: '{{ route('destroy-dc-in') }}',
                 async: false
             }).responseText;
         }

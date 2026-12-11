@@ -907,6 +907,21 @@ class SecondaryInhouseOutController extends Controller
             "update stocker_input set status = 'secondary' ".($request->txturutan ? ", urutan = '" . ($request->txturutan + 1) . "'" : "")." where id_qr_stocker = '" . $request->txtno_stocker . "'"
         );
 
+        $this->writeSecondaryInhouseOutLog([
+            "status" => "success",
+            "message" => "Data Secondary Inhouse Out disimpan.",
+            "total" => 1,
+            "stockers" => [[
+                "id_qr_stocker" => $request['txtno_stocker'],
+                "urutan" => $request['txturutan'],
+                "qty_awal" => $request['txtqtyawal'],
+                "qty_reject" => $request['txtqtyreject'],
+                "qty_replace" => $request['txtqtyreplace'],
+                "qty_in" => $qtyIn,
+                "ket" => $request['txtket'],
+            ]],
+        ], $saveinhouse->id ?? null);
+
         // dd($savemutasi);
         // $message .= "$tglpindah <br>";
 
@@ -944,9 +959,9 @@ class SecondaryInhouseOutController extends Controller
                     mp.nama_part,
                     UPPER(COALESCE(pcust.set_part_status, pd.part_status, '-')) part_status,
                     CONCAT(s.range_awal, ' - ', s.range_akhir) as stocker_range,
-                    COALESCE(f.no_cut, fp.no_cut, '-') AS no_cut,
-                    (CASE WHEN fp.id > 0 THEN 'PIECE' WHEN fr.id > 0 THEN 'REJECT' ELSE 'NORMAL' END) AS tipe,
-                    ifnull( si.id_qr_stocker, 'x' )
+                    (CASE WHEN c.id > 0 THEN 'PIECE' WHEN b.id > 0 THEN 'REJECT' ELSE 'NORMAL' END) AS tipe,
+                    ifnull( si.id_qr_stocker, 'x' ),
+                    si_in.qty_in as qty_awal
                 FROM
                     dc_in_input dc
                     LEFT JOIN stocker_input s ON dc.id_qr_stocker = s.id_qr_stocker
@@ -958,7 +973,8 @@ class SecondaryInhouseOutController extends Controller
                     LEFT JOIN part p ON p.id = pd.part_id
                     LEFT JOIN master_part mp ON pd.master_part_id = mp.id
                     LEFT JOIN marker_input mi ON a.id_marker = mi.kode
-                    LEFT JOIN secondary_inhouse_input si ON dc.id_qr_stocker = si.id_qr_stocker
+                    LEFT JOIN secondary_inhouse_in_input si_in ON si_in.id_qr_stocker = dc.id_qr_stocker
+                    LEFT JOIN secondary_inhouse_input si ON si.id_qr_stocker = dc.id_qr_stocker
                     left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition('CURRENT_DATE()', 'a')."
                 WHERE
                     s.act_costing_ws = '".$thisStocker->act_costing_ws."' AND
@@ -966,9 +982,16 @@ class SecondaryInhouseOutController extends Controller
                     COALESCE(a.no_cut, c.no_cut, '-') = '".$thisStocker->no_cut."'
                     AND dc.tujuan = 'SECONDARY DALAM'
                     AND ifnull( si.id_qr_stocker, 'x' ) = 'x'
+                    AND si_in.qty_in > 0
             ");
 
+            $loggedStockers = [];
             foreach ($cekdata as $d) {
+                $loggedStockers[] = [
+                    "id_qr_stocker" => $d->id_qr_stocker,
+                    "qty_in" => $d->qty_awal,
+                ];
+
                 $saveinhouse = SecondaryInhouse::create([
                     'tgl_trans' => $tgltrans,
                     'id_qr_stocker' => $d->id_qr_stocker,
@@ -982,11 +1005,21 @@ class SecondaryInhouseOutController extends Controller
                     'updated_at' => $timestamp,
                 ]);
 
-
                 DB::update(
                     "update stocker_input set status = 'secondary' where id_qr_stocker = '" . $d->id_qr_stocker . "'"
                 );
             }
+
+            $this->writeSecondaryInhouseOutLog([
+                "status" => "success",
+                "message" => "Mass store Secondary Inhouse Out disimpan.",
+                "source_stocker" => $request['txtno_stocker'],
+                "act_costing_ws" => $thisStocker->act_costing_ws,
+                "color" => $thisStocker->color,
+                "no_cut" => $thisStocker->no_cut,
+                "total" => count($loggedStockers),
+                "stockers" => $loggedStockers,
+            ]);
 
             // dd($savemutasi);
             // $message .= "$tglpindah <br>";
@@ -1007,6 +1040,20 @@ class SecondaryInhouseOutController extends Controller
             'table' => 'datatable-input',
             'additional' => [],
         );
+    }
+
+    /**
+     * Simpan log Secondary Inhouse Out ke activity_log_history (lewat helper logHistory), tampil di Logs DC.
+     * activity, subject_type (SecondaryInhouseOut) & route_name terisi otomatis dari route.
+     * Kalau log gagal disimpan, transaksi tetap jalan (error hanya dicatat di laravel.log).
+     */
+    private function writeSecondaryInhouseOutLog(array $properties, $subjectId = null)
+    {
+        try {
+            logHistory($subjectId, $properties);
+        } catch (\Throwable $e) {
+            \Log::warning("Log Secondary Inhouse Out gagal disimpan : ".$e->getMessage());
+        }
     }
 
     public function exportExcel(Request $request)

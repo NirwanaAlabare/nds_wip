@@ -1565,6 +1565,25 @@ class SecondaryInController extends Controller
         DB::update(
             "update stocker_input set status = '".($request['cbotrolley'] ? "trolley" : "non secondary")."' ".($request->txturutan ? ", urutan = '".(intval($request->txturutan) + 1)."' " : "")." where id_qr_stocker = '" . $request->txtno_stocker . "'"
         );
+
+        $this->writeSecondaryInLog([
+            "status" => "success",
+            "message" => "Data Secondary In disimpan.",
+            "total" => 1,
+            "stockers" => [[
+                "id_qr_stocker" => $request['txtno_stocker'],
+                "urutan" => $request['txturutan'],
+                "qty_awal" => $request['txtqtyawal'],
+                "qty_reject" => $request['txtqtyreject'],
+                "qty_replace" => $request['txtqtyreplace'],
+                "qty_in" => $qtyIn,
+                "ket" => $request['txtket'],
+                "rak" => $request['cborak'],
+                "trolley" => $request['cbotrolley'],
+                "last_step" => (!$lastStep || $lastStep <= $request->txturutan),
+            ]],
+            "alokasi" => strip_tags($additionalMessage) ?: null,
+        ], $savein->id ?? null);
         // dd($savemutasi);
         // $message .= "$tglpindah <br>";
 
@@ -1590,6 +1609,9 @@ class SecondaryInController extends Controller
             leftJoin("form_cut_reject", "form_cut_reject.id", "=", "stocker_input.form_reject_id")->
             where("id_qr_stocker", $request['txtno_stocker'])->
             first();
+
+        // $thisStocker ditimpa di dalam loop (trolley), simpan stocker asal untuk log
+        $sourceStocker = $thisStocker;
 
         if ($thisStocker) {
             // Check Stocker Family Specification
@@ -1653,7 +1675,15 @@ class SecondaryInController extends Controller
                     a.no_cut = '".$thisStocker->no_cut."'
             ");
 
+            $loggedStockers = [];
             foreach ($cekdata as $d) {
+                $loggedStockers[] = [
+                    "id_qr_stocker" => $d->id_qr_stocker,
+                    "qty_in" => $d->qty_awal,
+                    "tempat_tujuan" => $d->tempat_tujuan,
+                    "lokasi_tujuan" => $d->lokasi_tujuan,
+                ];
+
                 // When stocker's destination is rack
                 if ($d->tempat_tujuan == 'RAK') {
                     $rak = DB::table('rack_detail')
@@ -1729,6 +1759,17 @@ class SecondaryInController extends Controller
                     "update stocker_input set status = 'non secondary' where id_qr_stocker = '" . $d->id_qr_stocker . "'"
                 );
             }
+
+            $this->writeSecondaryInLog([
+                "status" => "success",
+                "message" => "Mass store Secondary In disimpan.",
+                "source_stocker" => $request['txtno_stocker'],
+                "act_costing_ws" => $sourceStocker->act_costing_ws,
+                "color" => $sourceStocker->color,
+                "no_cut" => $sourceStocker->no_cut,
+                "total" => count($loggedStockers),
+                "stockers" => $loggedStockers,
+            ]);
 
             return array(
                 'status' => 300,
@@ -1912,12 +1953,41 @@ class SecondaryInController extends Controller
             //     ]);
         });
 
+        $this->writeSecondaryInLog([
+            "status" => "success",
+            "message" => "Update reject / replace Secondary In disimpan.",
+            "total" => 1,
+            "stockers" => [[
+                "id_qr_stocker" => $request['edit_no_stocker'],
+                "qty_awal" => $qtySecondaryIn,
+                "reject_baru" => $qtyRejectNew,
+                "replace_baru" => $qtyReplaceNew,
+                "qty_reject_total" => $qtyRejectTotal,
+                "qty_replace_total" => $qtyReplaceTotal,
+                "qty_in" => $qtyInTotal,
+            ]],
+        ], $dataSecondaryIn->id);
+
         return array(
             "status" => 300,
             "message" => "Data Berhasil Disimpan",
             "table" => "datatable-input",
             "additional" => [],
         );
+    }
+
+    /**
+     * Simpan log Secondary In ke activity_log_history (lewat helper logHistory), tampil di Logs DC.
+     * activity, subject_type (SecondaryIn) & route_name terisi otomatis dari route.
+     * Kalau log gagal disimpan, transaksi tetap jalan (error hanya dicatat di laravel.log).
+     */
+    private function writeSecondaryInLog(array $properties, $subjectId = null)
+    {
+        try {
+            logHistory($subjectId, $properties);
+        } catch (\Throwable $e) {
+            \Log::warning("Log Secondary In gagal disimpan : ".$e->getMessage());
+        }
     }
 
     public function exportExcel(Request $request)

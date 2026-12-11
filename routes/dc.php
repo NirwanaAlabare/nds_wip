@@ -43,7 +43,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/show_data_header', 'show_data_header')->name('show_data_header');
         Route::get('/create', 'create')->name('create-dc-in');
         Route::post('/store', 'store')->name('store-dc-in');
-        Route::delete('/destroy', 'destroy')->name('destroy');
+        Route::delete('/destroy', 'destroy')->name('destroy-dc-in');
 
         Route::get('/filter_dc_in', 'filter_dc_in')->name('filter-dc-in');
         Route::get('/filter_detail_dc_in', 'filter_detail_dc_in')->name('filter-detail-dc-in');
@@ -287,6 +287,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/check-orphan-transaction', 'checkOrphanTransaction')->name('check-orphan-transaction');
         Route::post('/check-orphan-transaction-list', 'checkOrphanTransactionList')->name('check-orphan-transaction-list');
         Route::delete('/delete-orphan-transaction', 'deleteOrphanTransaction')->name('delete-orphan-transaction');
+
+        // Logs DC
+        Route::get('/logs-dc', 'logsDc')->name('logs-dc');
+        Route::get('/get-logs-dc', 'getLogsDc')->name('get-logs-dc');
+        Route::get('/get-logs-dc-detail', 'getLogsDcDetail')->name('get-logs-dc-detail');
+        Route::post('/restore-logs-dc', 'restoreLogsDc')->name('restore-logs-dc');
     });
 
     // DC report
