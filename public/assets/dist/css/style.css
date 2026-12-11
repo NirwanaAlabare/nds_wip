@@ -1163,7 +1163,7 @@ table.sticky-table .fixed-column {
     body div.dt-container select,
     body div.dt-container input {
         font-size: 13px;
-        min-height: 30px;
+        /* min-height: 30px; */
         padding-top: 3px;
         padding-bottom: 3px;
     }
