@@ -160,6 +160,7 @@
                             <th class="text-center align-middle">Status Order</th>
                             <th class="text-center align-middle">Tgl Shipment</th>
                             <th class="text-center align-middle">PO</th>
+                            <th class="text-center align-middle">Buyer</th>
                             <th class="text-center align-middle">WS</th>
                             <th class="text-center align-middle">Style</th>
                             <th class="text-center align-middle">Color</th>
@@ -324,6 +325,9 @@
                     },
                     {
                         data: 'po'
+                    },
+                    {
+                        data: 'buyer'
                     },
                     {
                         data: 'ws'

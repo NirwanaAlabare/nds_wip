@@ -1158,23 +1158,37 @@ class PackingCentralSwitchingController extends Controller
             $sqlKeluarPacking = "
             /* ================= PACKING SCAN FG IN (BPB, sama dengan report mutasi) ================= */
                 SELECT
-                    NULL, NULL, msw.ws, msw.styleno, msw.color, msw.size, msw.dest, NULL,
-                    -SUM(IF(b.bpbdate < '{$tgl_awal} 00:00:00', b.qty, 0)),
+                    pms.id,
+                    IF(pms.id IS NULL, b.po_fg, NULL),
+                    msw.ws, msw.styleno, msw.color, msw.size, msw.dest, NULL,
+                    -SUM(b.qty_awal),
                     0, 0, 0, 0,
-                    SUM(IF(b.bpbdate >= '{$tgl_awal} 00:00:00', b.qty, 0)),
+                    SUM(b.qty_periode),
                     0, 0, 0, 0
-                FROM
-                    signalbit_erp.bpb b
+                FROM (
+                    SELECT
+                        id_so_det, po_fg,
+                        SUM(IF(bpbdate <  '{$tgl_awal} 00:00:00', qty, 0)) AS qty_awal,
+                        SUM(IF(bpbdate >= '{$tgl_awal} 00:00:00', qty, 0)) AS qty_periode
+                    FROM signalbit_erp.bpb
+                    WHERE
+                        id_so_det IS NOT NULL
+                        AND bpbno_int LIKE '%FG%'
+                        AND bpbdate >= '{$mulai} 00:00:00'
+                        AND bpbdate <= '{$tgl_akhir} 23:59:59'
+                        AND id_supplier IN (357, 435)
+                        AND id_item != 0
+                    GROUP BY id_so_det, po_fg
+                ) b
                     INNER JOIN master_sb_ws msw ON msw.id_so_det = b.id_so_det
-                WHERE
-                    b.id_so_det IS NOT NULL
-                    AND b.bpbno_int LIKE '%FG%'
-                    AND b.bpbdate >= '{$mulai} 00:00:00'
-                    AND b.bpbdate <= '{$tgl_akhir} 23:59:59'
-                    AND b.id_supplier IN (357, 435)
-                    AND b.id_item != 0
+                    LEFT JOIN (
+                        SELECT CAST(id_so_det AS UNSIGNED) AS id_so_det, po, MIN(id) AS id
+                        FROM ppic_master_so
+                        WHERE id_so_det IS NOT NULL AND id_so_det != ''
+                        GROUP BY CAST(id_so_det AS UNSIGNED), po
+                    ) pms ON pms.id_so_det = b.id_so_det AND pms.po = b.po_fg
                 GROUP BY
-                    msw.ws, msw.styleno, msw.color, msw.size, msw.dest
+                    pms.id, IF(pms.id IS NULL, b.po_fg, NULL), msw.ws, msw.styleno, msw.color, msw.size, msw.dest
             ";
         } else {
             $sqlKeluarPacking = "
@@ -1487,6 +1501,7 @@ class PackingCentralSwitchingController extends Controller
             result AS (
                 SELECT
                     mutasi.*,
+                    (SELECT MAX(bw.buyer) FROM master_sb_ws bw WHERE bw.ws = mutasi.ws) AS buyer,
                     IF(saldo_akhir > 0, 'Tersedia', 'Kosong') AS status,
                     IF(ac.close_order = 'Y', 'Close Order', 'Open Order') AS status_order
                 FROM mutasi
@@ -1578,10 +1593,11 @@ class PackingCentralSwitchingController extends Controller
 
         $sheet->setColFormat('B', '@date');
 
-        $header = [
+        $header = array_merge([
             'Status Order',
             'Tgl Shipment',
             'PO',
+        ], ['Buyer'], [
             'WS',
             'Style',
             'Color',
@@ -1599,7 +1615,7 @@ class PackingCentralSwitchingController extends Controller
             'Adjustment',
             $isWip ? 'Saldo Akhir WIP' : 'Saldo Akhir Central',
             'Status',
-        ];
+        ]);
 
         $sheet->writeRow(
             $header,
@@ -1611,10 +1627,11 @@ class PackingCentralSwitchingController extends Controller
 
         foreach ($data as $row) {
 
-            $rows = [
+            $rows = array_merge([
                 $row->status_order,
                 $row->tgl_shipment ?? '',
                 $row->po ?? '',
+            ], [$row->buyer ?? ''], [
                 $row->ws ?? '',
                 $row->styleno ?? '',
                 $row->color ?? '',
@@ -1632,7 +1649,7 @@ class PackingCentralSwitchingController extends Controller
                 (float) $row->adjustment,
                 (float) $row->saldo_akhir,
                 $row->status,
-            ];
+            ]);
 
             $sheet->writeRow(
                 $rows,
