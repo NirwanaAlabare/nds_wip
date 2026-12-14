@@ -453,4 +453,8 @@
             }
         });
     }
+
+    function reloadDetailMarkerFormTable() {
+        $("#showMarkerModal").modal("hide");
+    }
 </script>

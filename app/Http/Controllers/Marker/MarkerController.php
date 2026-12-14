@@ -473,6 +473,8 @@ class MarkerController extends Controller
      */
     public function show(Request $request)
     {
+        $user = Auth::user();
+
         $data_marker = DB::select("
         SELECT a.*,
         a.kode kode_marker,
@@ -495,6 +497,7 @@ class MarkerController extends Controller
 
         $data_marker_tracking = DB::select("
         select
+        a.id,
         a.id form_cut_id,
         no_form,
         a.tipe_form_cut tipe_form,
@@ -520,6 +523,13 @@ class MarkerController extends Controller
 
             // Ratio List
             $html_table = "";
+            if (count($data_marker_det) < 1) {
+                $html_table = "
+                    <tr>
+                        <td colspan='2' class='text-nowrap text-center' style='font-weight: 600;'>Data tidak ditemukan</td>
+                    </tr>
+                ";
+            }
             foreach ($data_marker_det as $item) :
                 $html_table .= "
                     <tr>
@@ -531,6 +541,13 @@ class MarkerController extends Controller
 
             // Form List
             $html_tracking = "";
+            if (count($data_marker_tracking) < 1) {
+                $html_tracking = "
+                    <tr>
+                        <td colspan='9' class='text-nowrap text-center' style='font-weight: 600;'>Data tidak ditemukan</td>
+                    </tr>
+                ";
+            }
             foreach ($data_marker_tracking as $track) :
                 $bgColor = null;
                 $textColor = null;
@@ -541,35 +558,37 @@ class MarkerController extends Controller
                     $bgColor = '#c5e0fa';
                 }
 
+                $cancelBtn = ($user->roles->whereIn("nama_role", ["superadmin"])->count()) ? "
+                    <button class='btn btn-danger btn-sm' data='".json_encode($track)."' data-url='".route('destroy-spreading')."/".$track->form_cut_id."' onclick='deleteData(this, \"delete\", \"Hapus <b>form gelar</b> yang dipilih?\")' data-bs-toggle='tooltip' data-bs-placement='top' data-bs-title='Hapus Form'>
+                        <i class='fa fa-ban'></i>
+                    </button>
+                " : "";
+
                 $actButton = '';
 
                 switch ($track->status) {
                     case "SPREADING":
                         if ($track->tipe_form_cut == 'MANUAL') {
-                            $actButton = "
-                                <div class='d-flex gap-1 justify-content-center'>
-                                    <a class='btn btn-success btn-sm' href='".route('process-manual-form-cut')."/".$track->form_cut_id."' data-bs-toggle='tooltip' target='_blank'>
-                                        <i class='fa fa-plus'></i>
-                                    </a>
-                                </div>
+                            $processBtn = "
+                                <a class='btn btn-success btn-sm' href='".route('process-manual-form-cut')."/".$track->form_cut_id."' data-bs-toggle='tooltip' target='_blank'>
+                                    <i class='fa fa-plus'></i>
+                                </a>
                             ";
                         } else if ($track->tipe_form_cut == 'PILOT') {
-                            $actButton = "
-                                <div class='d-flex gap-1 justify-content-center'>
-                                    <a class='btn btn-success btn-sm' href='".route('process-pilot-form-cut')."/".$track->form_cut_id."' data-bs-toggle='tooltip' target='_blank'>
-                                        <i class='fa fa-plus'></i>
-                                    </a>
-                                </div>
+                            $processBtn = "
+                                <a class='btn btn-success btn-sm' href='".route('process-pilot-form-cut')."/".$track->form_cut_id."' data-bs-toggle='tooltip' target='_blank'>
+                                    <i class='fa fa-plus'></i>
+                                </a>
                             ";
                         } else {
-                            $actButton = "
-                                <div class='d-flex gap-1 justify-content-center'>
-                                    <a class='btn btn-success btn-sm' href='".route('process-manual-form-cut')."/".$track->form_cut_id."' data-bs-toggle='tooltip' target='_blank'>
-                                        <i class='fa fa-plus'></i>
-                                    </a>
-                                </div>
+                            $processBtn = "
+                                <a class='btn btn-success btn-sm' href='".route('process-manual-form-cut')."/".$track->form_cut_id."' data-bs-toggle='tooltip' target='_blank'>
+                                    <i class='fa fa-plus'></i>
+                                </a>
                             ";
                         }
+
+                        $actButton = "<div class='d-flex gap-1 justify-content-center'>".$processBtn.$cancelBtn."</div>";
 
                         break;
                     case "PENGERJAAN PILOT MARKER":
