@@ -184,7 +184,7 @@ class AssetMesinSewaPengeluaranController extends Controller
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             LEFT JOIN signalbit_erp.mastersupplier ms ON bpb.id_supplier = ms.id_supplier
             LEFT JOIN signalbit_erp.masteritem mi ON a.id_item = mi.id_item
-            WHERE a.status <> 'CUTT OFF' AND a.tgl_akhir_kontrak >= CURDATE()
+            WHERE a.status <> 'CUT OFF' AND a.tgl_akhir_kontrak >= CURDATE()
             ORDER BY a.serial_number ASC
         ");
 
@@ -231,11 +231,13 @@ class AssetMesinSewaPengeluaranController extends Controller
 
             DB::table('asset_pengeluaran_mesin_sewa')->insert($rows);
 
-            // Unit yang sudah dikeluarkan tidak lagi ACTIVE, supaya tidak muncul lagi di dropdown pemilihan
+            // Unit yang sudah dikeluarkan tidak lagi ACTIVE, supaya tidak muncul lagi di dropdown pemilihan.
+            // Nilainya harus persis 'CUT OFF' sesuai enum kolom status; dulu tertulis 'CUTT OFF' sehingga
+            // MySQL menyimpannya sebagai string kosong.
             DB::table('asset_penerimaan_mesin_sewa')
                 ->whereIn('id', $request->id_unit)
                 ->update([
-                    'status' => 'CUTT OFF',
+                    'status' => 'CUT OFF',
                     'updated_at' => $timestamp,
                 ]);
         });
