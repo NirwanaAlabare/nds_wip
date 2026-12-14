@@ -315,31 +315,47 @@
     function cancel(id_c) {
         Swal.fire({
             icon: 'error',
-            title: 'Hapus Data',
+            title: 'Batalkan Marker?',
             showConfirmButton: true,
             confirmButtonText: "Hapus",
             confirmButtonColor: "red",
             showCancelButton: true
         }).then((result) => {
             if (result.isConfirmed) {
+                showLoading();
+
                 let html = $.ajax({
                     type: "POST",
                     url: '{{ route('update_status') }}',
                     data: {
                         id_c: id_c
                     },
-                    async: false
-                }).responseText;
+                    dataType: 'json',
+                    success: function(response) {
+                        hideLoading();
 
-                swal.fire({
-                    position: 'mid-end',
-                    icon: 'info',
-                    title: 'Data Sudah Di Ubah',
-                    showConfirmButton: false,
-                    timer: 5000
+                        swal.fire({
+                            position: 'mid-end',
+                            icon: response.status == 200 ? 'success' : 'error',
+                            title: response.status == 200 ? 'Berhasil' : 'Gagal',
+                            html: response.message,
+                            showConfirmButton: true,
+                            timer: 5000
+                        });
+
+                        datatable.ajax.reload();
+                    },
+                    error: function(jqXHR) {
+                        hideLoading();
+
+                        console.error(jqXHR);
+
+                        iziToast.error({
+                            title: 'Error',
+                            message: 'Terjadi kesalahan',
+                        });
+                    }
                 });
-
-                datatable.ajax.reload();
             }
         });
     };
@@ -386,44 +402,55 @@
 
     function fixMarkerBalanceQty() {
         Swal.fire({
-            title: 'Please Wait...',
-            html: 'Fixing Data...',
-            didOpen: () => {
-                Swal.showLoading()
-            },
-            allowOutsideClick: false,
-        });
-
-        $.ajax({
-            url: '{{ route('fix-marker-balance-qty') }}',
-            method: 'POST',
-            dataType: 'json',
-            success: async function(res) {
-                console.log(res);
-
-                await swal.close();
-
+            icon: 'info',
+            title: 'Perbaiki sisa kuantitas marker?',
+            showConfirmButton: true,
+            confirmButtonText: "Perbaiki",
+            confirmButtonColor: "#2c9efc",
+            showCancelButton: true
+        }).then((result) => {
+            if (result.isConfirmed) {
                 Swal.fire({
-                    icon: 'success',
-                    title: res.message,
-                    showCancelButton: false,
-                    showConfirmButton: true,
-                    confirmButtonText: 'Oke',
-                }).then(() => {
-                    if (isNotNull(res.redirect)) {
-                        if (res.redirect != 'reload') {
-                            location.href = res.redirect;
-                        } else {
-                            location.reload();
-                        }
-                    } else {
-                        location.reload();
-                    }
+                    title: 'Please Wait...',
+                    html: 'Fixing Data...',
+                    didOpen: () => {
+                        Swal.showLoading()
+                    },
+                    allowOutsideClick: false,
                 });
-            },
-            error: function(jqXHR) {
-                console.log(jqXHR);
-            },
+
+                $.ajax({
+                    url: '{{ route('fix-marker-balance-qty') }}',
+                    method: 'POST',
+                    dataType: 'json',
+                    success: async function(res) {
+                        console.log(res);
+
+                        await swal.close();
+
+                        Swal.fire({
+                            icon: 'success',
+                            title: res.message,
+                            showCancelButton: false,
+                            showConfirmButton: true,
+                            confirmButtonText: 'Oke',
+                        }).then(() => {
+                            if (isNotNull(res.redirect)) {
+                                if (res.redirect != 'reload') {
+                                    location.href = res.redirect;
+                                } else {
+                                    location.reload();
+                                }
+                            } else {
+                                location.reload();
+                            }
+                        });
+                    },
+                    error: function(jqXHR) {
+                        console.log(jqXHR);
+                    },
+                });
+            }
         });
     }
 </script>

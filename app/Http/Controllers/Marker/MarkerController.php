@@ -1116,11 +1116,31 @@ class MarkerController extends Controller
                     update([
                         'urutan_marker' => DB::raw('(urutan_marker - 1)')
                     ]);
+
+                // Check Form
+                $checkForm = FormCutInput::where("marker_id", $thisMarker->id)->first();
+                if ($checkForm) {
+                    return array(
+                        'status' => 400,
+                        'message' => 'Marker sudah memiliki form',
+                        'redirect' => '',
+                        'table' => 'datatable',
+                        'additional' => [],
+                    );
+                }
             }
         }
 
         $thisMarker->cancel = $thisMarker->cancel === 'Y' ? 'N' : 'Y';
         $thisMarker->save();
+
+        return array(
+            'status' => 200,
+            'message' => 'Marker berhasil dibatalkan',
+            'redirect' => '',
+            'table' => 'datatable',
+            'additional' => [],
+        );
     }
 
     public function update_marker(Request $request)
