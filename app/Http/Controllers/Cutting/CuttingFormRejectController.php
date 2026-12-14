@@ -766,7 +766,7 @@ class CuttingFormRejectController extends Controller
 
         DB::beginTransaction();
         try {
-            FormCutReject::create([
+            FormCutRejectBarcode::create([
                 'form_id'               => $id,
                 'tgl_trans'             => $today,
                 'barcode'               => $barcode,
