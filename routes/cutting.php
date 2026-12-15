@@ -15,6 +15,7 @@ use App\Http\Controllers\Cutting\KoreksiSelisihRollController;
 use App\Http\Controllers\Cutting\GantiRejectController;
 use App\Http\Controllers\Cutting\MasterPipingController;
 use App\Http\Controllers\Cutting\PenerimaanCuttingController;
+use App\Http\Controllers\Cutting\CuttingReturnController;
 use App\Http\Controllers\Cutting\PipingController;
 use App\Http\Controllers\Cutting\PipingLoadingController;
 use App\Http\Controllers\Cutting\PipingProcessController;
@@ -71,6 +72,19 @@ Route::middleware('auth')->group(function () {
         Route::get('/scan-barcode/{id?}', 'scanBarcode')->name('scan-barcode-penerimaan-cutting');
         Route::post('/store-scan', 'storeScan')->name('store-scan-penerimaan-cutting');
         Route::get('/summary', 'summary')->name('summary-penerimaan-cutting');
+    });
+
+    // Retur Fabric Cutting ke Warehouse
+    Route::controller(CuttingReturnController::class)->prefix("cutting-return")->middleware("role:cutting")->group(function () {
+        Route::get('/', 'index')->name('cutting-return');
+        Route::get('/summary', 'summary')->name('summary-cutting-return');
+        Route::get('/rolls', 'rolls')->name('rolls-cutting-return');
+        Route::get('/export-rolls', 'exportRolls')->name('export-rolls-cutting-return');
+        Route::get('/scan/{id?}', 'scan')->name('scan-cutting-return');
+        Route::get('/history', 'history')->name('history-cutting-return');
+        Route::get('/export-history', 'exportHistory')->name('export-history-cutting-return');
+        Route::post('/store', 'store')->name('store-cutting-return');
+        Route::delete('/destroy/{id?}', 'destroy')->name('destroy-cutting-return');
     });
 
     // CUTTING :

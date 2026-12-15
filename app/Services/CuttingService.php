@@ -1110,6 +1110,70 @@ class CuttingService
         )";
     }
 
+    /**
+     * Retur Cutting ke Warehouse (signalbit.retur_inmaterial_barcode_cutting) untuk 1 roll.
+     * Retur ini dihitung per waktu kirim (created_at), bukan per tgl RI, supaya :
+     * - retur yang masih PENDING (belum ada RI) sudah mengurangi qty roll,
+     * - retur yang dikirim di hari yang sama dengan pemakaian terakhir tetap terhitung.
+     * Qty : sudah diterima = qty terima di RI (sisanya kembali ke cutting), belum = qty kirim. Yard -> meter.
+     * Hasil : collection [created_at, qty, received, no_ri].
+     */
+    public function returCuttingRoll($idRoll) {
+        if (empty($idRoll) || !$this->adaTabelReturCutting()) {
+            return collect([]);
+        }
+
+        return collect(DB::connection("mysql_sb")->select("
+            SELECT
+                rc.created_at,
+                rc.received,
+                rc.no_ri,
+                ROUND(CASE
+                    WHEN rc.received = 1 AND rc.no_ri IS NOT NULL THEN COALESCE(terima.qty, 0)
+                    WHEN UPPER(rc.unit) IN ('YARD', 'YRD') THEN rc.qty * 0.9144
+                    ELSE rc.qty
+                END, 2) qty
+            FROM retur_inmaterial_barcode_cutting rc
+            LEFT JOIN (
+                SELECT no_dok, no_barcode, SUM(CASE WHEN satuan IN ('YARD', 'YRD') THEN qty_aktual * 0.9144 ELSE qty_aktual END) qty
+                FROM whs_lokasi_inmaterial
+                WHERE no_barcode = ?
+                GROUP BY no_dok, no_barcode
+            ) terima ON terima.no_dok = rc.no_ri AND terima.no_barcode = rc.id_roll
+            WHERE rc.id_roll = ?
+        ", [$idRoll, $idRoll]));
+    }
+
+    /**
+     * Jumlah retur cutting dari returCuttingRoll() dengan created_at > $setelah dan <= $sampai.
+     * $hanyaPending = true : hanya yang belum diterima Warehouse.
+     */
+    public function qtyReturCutting($returCutting, $setelah = null, $sampai = null, $hanyaPending = false) {
+        return round((float) collect($returCutting)->
+            filter(fn ($r) => !$setelah || strtotime($r->created_at) > strtotime($setelah))->
+            filter(fn ($r) => !$sampai || strtotime($r->created_at) <= strtotime($sampai))->
+            filter(fn ($r) => !$hanyaPending || $r->received != 1)->
+            sum("qty"), 2);
+    }
+
+    /**
+     * No RI dari Retur Cutting. RI ini sudah dihitung lewat qtyReturCutting(),
+     * jadi dikeluarkan dari hitungan retur GK/RI biasa supaya tidak dobel.
+     */
+    public function noRiReturCutting($returCutting) {
+        return collect($returCutting)->pluck("no_ri")->filter()->unique()->values()->all();
+    }
+
+    protected function adaTabelReturCutting() {
+        static $ada = null;
+
+        if ($ada === null) {
+            $ada = \Illuminate\Support\Facades\Schema::connection("mysql_sb")->hasTable("retur_inmaterial_barcode_cutting");
+        }
+
+        return $ada;
+    }
+
     // Fix Roll Qty (Excep)
     public function fixRollQty($idRoll, $qty = null) {
         $rollId = $idRoll;
@@ -1453,13 +1517,15 @@ class CuttingService
                         ]);
 
                         $currentRoll = $roll->where("id_roll", $rollId)->first();
+                        $returCutting = $this->returCuttingRoll($rollId);
                         if (($qty && $scannedItem->qty != $rollQty) || empty($currentRoll)) {
                             $scannedItem->qty = $rollQty;
 
-                            // Roll belum pernah dipakai : qty dari BPPB ditambah semua adjustment & koreksi selisih.
+                            // Roll belum pernah dipakai : qty dari BPPB ditambah semua adjustment & koreksi selisih,
+                            // dikurangi Retur Cutting yang masih PENDING (yang sudah diterima sudah terpotong lewat RI di qty BPPB).
                             // Qty yang diisi manual dibiarkan apa adanya.
                             if (!$qty && empty($currentRoll) && $rollQty !== null) {
-                                $scannedItem->qty = round($rollQty + $this->qtyAdjustmentRoll($rollId) + $this->qtyKoreksiRoll($rollId), 2);
+                                $scannedItem->qty = round($rollQty + $this->qtyAdjustmentRoll($rollId) + $this->qtyKoreksiRoll($rollId) - $this->qtyReturCutting($returCutting, null, null, true), 2);
                             }
                         } else {
                             if ($currentRoll) {
@@ -1496,8 +1562,10 @@ class CuttingService
                                     where("whs_lokasi_inmaterial.no_dok", "LIKE", "GK/RI%")->
                                     where("supplier", "LIKE", "Production - Cutting")->
                                     where("whs_lokasi_inmaterial.no_barcode", $rollId)->
+                                    whereNotIn("whs_lokasi_inmaterial.no_dok", $this->noRiReturCutting($returCutting))->
                                     where("whs_inmaterial_fabric.tgl_dok", ">", date("Y-m-d", strtotime($currentRoll->created_at)))->get();
-                                $newRetur = $newReturQuery->sum("qty_aktual_konv");
+                                // Retur Cutting (pending & sudah diterima) dihitung per waktu kirim, RI-nya tidak dihitung lagi di atas
+                                $newRetur = $newReturQuery->sum("qty_aktual_konv") + $this->qtyReturCutting($returCutting, $currentRoll->created_at);
 
                                 if ($newPenerimaan > 0) {
                                     $scannedItem->qty += $newPenerimaan;
@@ -1833,6 +1901,8 @@ class CuttingService
             $currentPenerimaan = [];
             $currentQty = null;
             $createdBefore = null;
+            $returCutting = $this->returCuttingRoll($idRoll);
+            $noRiReturCutting = $this->noRiReturCutting($returCutting);
             foreach ($pemakaian as $index => $detail) {
                 // Ambil batas bawah dari iterasi sebelumnya, lalu langsung update di awal
                 // supaya tidak terlewat ketika iterasi kena `continue`
@@ -1868,6 +1938,7 @@ class CuttingService
                         where("whs_lokasi_inmaterial.no_dok", "LIKE", "GK/RI%")->
                         where("supplier", "LIKE", "Production - Cutting")->
                         where("whs_lokasi_inmaterial.no_barcode", $detail->id_roll)->
+                        whereNotIn("whs_lokasi_inmaterial.no_dok", $noRiReturCutting)->
                         when($prevCreatedAt, fn ($q) => $q->where("whs_inmaterial_fabric.tgl_dok", ">", date("Y-m-d", strtotime($prevCreatedAt))))->
                         when($currentCreatedAt, fn ($q) => $q->where("whs_inmaterial_fabric.tgl_dok", "<=", date("Y-m-d", strtotime($currentCreatedAt))))->
                         get();
@@ -1897,6 +1968,9 @@ class CuttingService
                 if (!$pakaiQtyForm) {
                     $qtyAdjustment = $this->qtyAdjustmentRoll($detail->id_roll, $prevCreatedAt, $currentCreatedAt)
                         + $this->qtyKoreksiRoll($detail->id_roll, $prevCreatedAt, $currentCreatedAt);
+
+                    // Retur Cutting ke Warehouse (pending & sudah diterima) per waktu kirim
+                    $qtyRetur += $this->qtyReturCutting($returCutting, $prevCreatedAt, $currentCreatedAt);
                 }
 
                 if ($detail->type == "form_cut_input_detail") {

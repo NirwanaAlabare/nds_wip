@@ -15,6 +15,12 @@
                 </a>
             </li>
             <li>
+                <a href="{{ route('cutting-return') }}"
+                    class="appeared dropdown-item {{ $routeName == 'cutting-return' ? 'active' : '' }}">
+                    Retur Fabric ke Warehouse <i class="fa-solid fa-reply"></i>
+                </a>
+            </li>
+            <li>
                 <a href="{{ route('form-cut-input') }}"
                     class="appeared dropdown-item {{ $routeName == 'form-cut-input' ? 'active' : '' }}">
                     Form Cutting <i class="fas fa-cut fa-sm"></i>

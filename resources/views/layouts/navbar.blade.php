@@ -224,6 +224,11 @@
                                 </a>
                             </li>
                             <li>
+                                <a href="{{ route('terima-retur-cutting') }}" class="dropdown-item">
+                                    Penerimaan Retur Cutting
+                                </a>
+                            </li>
+                            <li>
                                 <a href="{{ route('mutasi-lokasi') }}" class="dropdown-item">
                                     Mutasi Lokasi
                                 </a>

@@ -1430,8 +1430,9 @@ class GeneralController extends Controller
                         $scannedItemUpdate->qty = $scannedItem->qty;
                     } else {
                         $scannedItemUpdate->qty_in = $newItemQty;
-                        // Roll belum dipakai : qty dari BPPB + adjustment fabric barcode + koreksi selisih, supaya tidak hilang setiap kali di-scan
-                        $scannedItemUpdate->qty = ($scannedItem->qty_pakai > 0 ? floatval(($newItemQty - $scannedItem->qty_in) + $scannedItem->qty) : round($newItemQty + $cuttingService->qtyAdjustmentRoll($id) + $cuttingService->qtyKoreksiRoll($id), 2));
+                        // Roll belum dipakai : qty dari BPPB + adjustment fabric barcode + koreksi selisih - Retur Cutting yang masih PENDING,
+                        // supaya tidak hilang setiap kali di-scan
+                        $scannedItemUpdate->qty = ($scannedItem->qty_pakai > 0 ? floatval(($newItemQty - $scannedItem->qty_in) + $scannedItem->qty) : round($newItemQty + $cuttingService->qtyAdjustmentRoll($id) + $cuttingService->qtyKoreksiRoll($id) - $cuttingService->qtyReturCutting($cuttingService->returCuttingRoll($id), null, null, true), 2));
                     }
                     $scannedItemUpdate->so_det_list = $newItem[0]->so_det_list;
                     $scannedItemUpdate->size_list = $newItem[0]->size_list;

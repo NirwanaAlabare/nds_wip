@@ -7,6 +7,7 @@ use App\Models\Stocker\StockerDetail;
 use App\Models\Cutting\FormCutInput;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Cutting\FormCutInputDetailLap;
+use App\Models\Cutting\PenerimaanCutting;
 use App\Models\Marker\Marker;
 use App\Models\MasterLokasi;
 use App\Models\UnitLokasi;
@@ -1833,9 +1834,9 @@ private function queryBarcodeDetailRi(array $id_barcode_array, $tipe = null)
     $placeholders = implode(',', array_fill(0, count($id_barcode_array), '?'));
     $tipe = $tipe ? $tipe : "standard";
 
-    $qtyColumn = "COALESCE((CASE WHEN scanned_item.unit = 'METER' AND wbd.satuan IN ('YARD', 'YRD') THEN ROUND((scanned_item.qty * 1.09361), 2) ELSE scanned_item.qty END), wbd.qty_out) AS qty";
+    $qtyColumn = "COALESCE((CASE WHEN scanned_item.unit = 'METER' AND wbd.satuan IN ('YARD', 'YRD') THEN ROUND((scanned_item.qty * 1.09361), 2) ELSE scanned_item.qty END), (CASE WHEN penerimaan_cutting.unit_konv = 'METER' AND wbd.satuan IN ('YARD', 'YRD') THEN ROUND((penerimaan_cutting.qty_konv * 1.09361), 2) ELSE penerimaan_cutting.qty_konv END), 0)";
     if ($tipe != "standard") {
-        $qtyColumn = "wbd.qty_out AS qty";
+        $qtyColumn = "wbd.qty_out";
     }
 
     $sql = "SELECT
@@ -1843,7 +1844,7 @@ private function queryBarcodeDetailRi(array $id_barcode_array, $tipe = null)
             wbd.no_bppb,
             wbd.id_item,
             wbd.id_jo,
-            $qtyColumn,
+            $qtyColumn AS qty,
             wbd.satuan AS unit,
             '' id_bppb,
             '' id_so_det,
@@ -1859,7 +1860,8 @@ private function queryBarcodeDetailRi(array $id_barcode_array, $tipe = null)
         LEFT JOIN act_costing ac ON ac.id = so.id_cost
         LEFT JOIN (select no_barcode, no_po from whs_barcode_in) p on p.no_barcode = wbd.id_roll
         LEFT JOIN laravel_nds.scanned_item on scanned_item.id_roll = wbd.id_roll
-        WHERE wbd.no_bppb not like '%MT%' and wbd.id_roll IN ($placeholders)
+        LEFT JOIN laravel_nds.penerimaan_cutting on penerimaan_cutting.whs_bppb_det_id = wbd.id
+        WHERE wbd.no_bppb not like '%MT%' and wbd.id_roll IN ($placeholders) AND $qtyColumn > 0
         GROUP BY
             wbd.id_roll,
             wbd.no_bppb,
@@ -1995,7 +1997,7 @@ public function saveBarcodeRiTemp(Request $request)
     $tipe = $request->tipe;
 
     if (!is_array($id_barcode_array) || count($id_barcode_array) == 0) {
-        return response()->json(['saved' => 0, 'not_found' => [], 'duplicate' => [], 'need_selection' => []]);
+        return response()->json(['saved' => 0, 'not_found' => [], 'duplicate' => [], 'need_selection' => [], 'need_penerimaan_cutting' => []]);
     }
 
     if (!is_array($selections)) {
@@ -2021,13 +2023,23 @@ public function saveBarcodeRiTemp(Request $request)
     $to_insert = collect();
     $duplicate = [];
     $need_selection = [];
+    $need_penerimaan = [];
 
     foreach ($det_item->groupBy('id_roll') as $id_roll => $matches) {
+        // check existing roll
         if (in_array($id_roll, $existing_rolls)) {
             $duplicate[] = $id_roll;
             continue;
         }
 
+        // check penerimaan
+        $currentPenerimaanCutting = PenerimaanCutting::where("id_roll", $id_roll)->count();
+        if ($currentPenerimaanCutting < 1) {
+            $need_penerimaan[] = $id_roll;
+            continue;
+        }
+
+        // check selection
         if ($matches->count() > 1) {
             // user selects one or more GK/OUTs; reference data from the first selection,
             // qty is summed across all selected entries — one row per barcode in temp
@@ -2075,6 +2087,7 @@ public function saveBarcodeRiTemp(Request $request)
                 'not_found'        => $not_found,
                 'duplicate'        => array_values(array_unique($duplicate)),
                 'need_selection'   => $need_selection,
+                'need_penerimaan'  => $need_penerimaan,
                 'supplier_conflict'=> $supplier_conflict,
             ]);
         }
@@ -2086,13 +2099,14 @@ public function saveBarcodeRiTemp(Request $request)
         ->whereNotNull('id_supplier')->first(['id_supplier', 'nama_supplier']);
 
     return response()->json([
-        'saved'         => $saved,
-        'not_found'     => $not_found,
-        'duplicate'     => array_values(array_unique($duplicate)),
-        'need_selection'=> $need_selection,
-        'id_supplier'   => $sup->id_supplier   ?? null,
-        'nama_supplier' => $sup->nama_supplier ?? null,
-        'no_invoice'    => $this->getTempNoInvoice($username),
+        'saved'          => $saved,
+        'not_found'      => $not_found,
+        'duplicate'      => array_values(array_unique($duplicate)),
+        'need_selection' => $need_selection,
+        'need_penerimaan'=> $need_penerimaan,
+        'id_supplier'    => $sup->id_supplier   ?? null,
+        'nama_supplier'  => $sup->nama_supplier ?? null,
+        'no_invoice'     => $this->getTempNoInvoice($username),
     ]);
 }
 
@@ -2544,6 +2558,11 @@ public function editRiBarcode($id)
         'tujuan_existing' => $tujuan_existing,
         'page'        => 'dashboard-warehouse',
     ]);
+}
+
+public function approveReturInMaterial(Request $request)
+{
+
 }
 
 public function updateRiBarcode(Request $request)
