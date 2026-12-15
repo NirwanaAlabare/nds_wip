@@ -354,10 +354,19 @@ class PackingLineController extends Controller
 
     // Saldo awal dari saldo_wip_packing_line (posisi akhir hari tgl ini), transaksi dihitung mulai besoknya.
     // Transaksi sebelum hari ini masuk ke saldo awal, kolom terima/keluar/switching/adjustment hanya hari ini.
-    public const WIP_TGL_SALDO = '2026-11-01';
+    public const WIP_TGL_SALDO = '2026-12-01';
 
     // sementara untuk pengecekan: hanya saldo snapshot, transaksi/switching/adjustment setelahnya belum ditambahkan
     private const WIP_HANYA_SALDO = false;
+
+    // sementara: data WIP dibatasi sampai tanggal ini (null = sampai hari ini)
+    private const WIP_TGL_BATAS = null;
+
+    private function wipToday()
+    {
+        $today = date('Y-m-d');
+        return self::WIP_TGL_BATAS !== null && $today > self::WIP_TGL_BATAS ? self::WIP_TGL_BATAS : $today;
+    }
 
     private function wipPackingLineRows($today, $withTempDate = false)
     {
@@ -680,7 +689,7 @@ class PackingLineController extends Controller
     // dipanggil setelah transfer garment disimpan supaya qty WIP langsung terbarui
     public function wipLupakanCache()
     {
-        Cache::forget($this->wipCacheKey(date('Y-m-d')));
+        Cache::forget($this->wipCacheKey($this->wipToday()));
     }
 
     private function wipPackingLineData($today)
@@ -692,7 +701,7 @@ class PackingLineController extends Controller
 
     public function wipPackingLineTanpaLineData()
     {
-        return array_values(array_filter($this->wipPackingLineData(date('Y-m-d')), function ($row) {
+        return array_values(array_filter($this->wipPackingLineData($this->wipToday()), function ($row) {
             return $row->line === self::WIP_TANPA_LINE && $row->po === self::WIP_TANPA_PO;
         }));
     }
@@ -702,7 +711,7 @@ class PackingLineController extends Controller
         $line = $this->wipNormalize($line);
         $po   = $this->wipNormalize(preg_replace('/\s+/', ' ', (string) $po));
 
-        return array_values(array_filter($this->wipPackingLineData(date('Y-m-d')), function ($row) use ($line, $po) {
+        return array_values(array_filter($this->wipPackingLineData($this->wipToday()), function ($row) use ($line, $po) {
             return $this->wipNormalize($row->line) === $line && $this->wipNormalize($row->po) === $po;
         }));
     }
@@ -710,7 +719,7 @@ class PackingLineController extends Controller
     // Pilihan line / PO tujuan Packing Central: baris yang punya PO dan masih punya saldo (termasuk TANPA LINE ber-PO)
     private function wipPackingLineCentralRows()
     {
-        return array_values(array_filter($this->wipPackingLineData(date('Y-m-d')), function ($row) {
+        return array_values(array_filter($this->wipPackingLineData($this->wipToday()), function ($row) {
             return $row->po !== self::WIP_TANPA_PO
                 && $this->wipNormalize($row->po) !== 'TEMPORARY PACKING'
                 && (int) $row->saldo_akhir > 0;
@@ -740,7 +749,7 @@ class PackingLineController extends Controller
     {
         $line = $line ? $this->wipNormalize($line) : null;
 
-        return array_values(array_filter($this->wipPackingLineData(date('Y-m-d')), function ($row) use ($line) {
+        return array_values(array_filter($this->wipPackingLineData($this->wipToday()), function ($row) use ($line) {
             return $this->wipNormalize($row->po) === 'TEMPORARY PACKING'
                 && (int) $row->saldo_akhir > 0
                 && ($line === null || $this->wipNormalize($row->line) === $line);
@@ -765,7 +774,7 @@ class PackingLineController extends Controller
     {
         $po    = $this->wipNormalize(preg_replace('/\s+/', ' ', (string) $request->po));
         $line  = $this->wipNormalize($request->line);
-        $today = date('Y-m-d');
+        $today = $this->wipToday();
 
         try {
             $data = [];
@@ -803,7 +812,7 @@ class PackingLineController extends Controller
 
     public function wip_packing_line_data(Request $request)
     {
-        $today = date('Y-m-d');
+        $today = $this->wipToday();
 
         // tombol Refresh: ambil data baru, jangan pakai cache
         if ($request->boolean('refresh')) {
@@ -850,7 +859,7 @@ class PackingLineController extends Controller
 
     public function wip_packing_line_export()
     {
-        $today = date('Y-m-d');
+        $today = $this->wipToday();
 
         $data = $this->wipPackingLineSusun($this->wipPackingLineRows($today, true), $today);
         $statusOrder = $this->wipStatusOrder(array_column($data, 'ws'));
