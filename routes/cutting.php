@@ -11,6 +11,7 @@ use App\Http\Controllers\Cutting\CuttingFormRejectController;
 use App\Http\Controllers\Cutting\CuttingFormScrapController;
 use App\Http\Controllers\Cutting\CuttingPlanController;
 use App\Http\Controllers\Cutting\CuttingToolsController;
+use App\Http\Controllers\Cutting\KoreksiSelisihRollController;
 use App\Http\Controllers\Cutting\GantiRejectController;
 use App\Http\Controllers\Cutting\MasterPipingController;
 use App\Http\Controllers\Cutting\PenerimaanCuttingController;
@@ -603,5 +604,14 @@ Route::middleware('auth')->group(function () {
             // Logs method
             Route::get('/get-logs-method', 'getLogsMethod')->name('get-logs-method');
             Route::get('/export-logs-method', 'exportLogsMethod')->name('export-logs-method');
+        });
+
+        // Koreksi selisih roll (scanned_item) vs Report Mutasi Fabric Barcode
+        Route::controller(KoreksiSelisihRollController::class)->prefix("cutting/koreksi-selisih-roll")->middleware('role:superadmin')->group(function () {
+            Route::get('/', 'index')->name('koreksi-selisih-roll');
+            Route::get('/list', 'list')->name('koreksi-selisih-roll-list');
+            Route::post('/cari', 'cari')->name('koreksi-selisih-roll-cari');
+            Route::post('/proses', 'proses')->name('koreksi-selisih-roll-proses');
+            Route::post('/batal', 'batal')->name('koreksi-selisih-roll-batal');
         });
 });

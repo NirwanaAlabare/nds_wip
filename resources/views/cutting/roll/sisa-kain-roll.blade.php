@@ -71,6 +71,13 @@
                     </div>
                 </div>
                 <div class="col-md-3">
+                    <label class="form-label fw-bold"><small><b>Saldo Mutasi</b></small></label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control fw-bold" id="saldo_mutasi" name="saldo_mutasi" readonly>
+                        <span class="input-group-text" id="saldo_mutasi_unit"></span>
+                    </div>
+                </div>
+                <div class="col-md-12">
                     <button type="button" class="btn btn-primary btn-sm btn-block" onclick="printSisaKain()"><i class="fa fa-print"></i> Print Sticker</button>
                 </div>
                 <div class="col-md-12">
@@ -366,6 +373,14 @@
                                 return "<span class='text-danger fw-bold'>"+data+"</span>";
                             }
 
+                            if (row.tipe == "ADJUSTMENT") {
+                                return "<span class='text-primary fw-bold'>"+data+"</span>";
+                            }
+
+                            if (row.tipe == "KOREKSI SELISIH") {
+                                return "<span class='text-info fw-bold'>"+data+"</span>";
+                            }
+
                             return data;
                         }
                     },
@@ -378,6 +393,14 @@
 
                             if (row.tipe == "RETUR CUTTING") {
                                 return "<span class='badge bg-danger'>retur</span>";
+                            }
+
+                            if (row.tipe == "ADJUSTMENT") {
+                                return "<span class='badge bg-primary'>adjustment</span>";
+                            }
+
+                            if (row.tipe == "KOREKSI SELISIH") {
+                                return "<span class='badge bg-info'>koreksi selisih</span>";
                             }
 
                             switch (data) {
@@ -422,6 +445,10 @@
                         $(row).find('td').addClass('text-success');
                     } else if (data.tipe == "RETUR CUTTING") {
                         $(row).find('td').addClass('text-danger');
+                    } else if (data.tipe == "ADJUSTMENT") {
+                        $(row).find('td').addClass('text-primary');
+                    } else if (data.tipe == "KOREKSI SELISIH") {
+                        $(row).find('td').addClass('text-info');
                     }
                 }
             })

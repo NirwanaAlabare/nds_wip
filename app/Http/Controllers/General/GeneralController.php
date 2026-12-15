@@ -1256,6 +1256,18 @@ class GeneralController extends Controller
         //     $newItemAdditional .= " and masteritem.color = '".$request->color."'";
         // }
 
+        // Dinonaktifkan dulu : qty roll saat scan ikut rantai (fixRollQty + adjustment), tidak ditimpa saldo Report Mutasi.
+        // Report mutasi baru menghitung form yang sudah selesai, jadi roll yang masih di form berjalan bisa terpakai dobel.
+        // Cek dulu ke Report Mutasi Fabric Barcode, kalau tidak ketemu baru pakai cara biasa di bawah
+        // (form piece kirim unit / act_costing_id, filter itu tidak ada di report mutasi jadi langsung cara biasa)
+        // if (!$request->unit && !$request->act_costing_id) {
+        //     $itemDariMutasi = $this->getScannedItemDariMutasi($id);
+        //
+        //     if ($itemDariMutasi !== null) {
+        //         return $itemDariMutasi;
+        //     }
+        // }
+
         // Current Item QUERY
         $newItem = DB::connection("mysql_sb")->select("
             SELECT
@@ -1317,8 +1329,6 @@ class GeneralController extends Controller
                 id_roll
             LIMIT 1
         ");
-
-        // dd($newItem);
 
         // When current item
         if ($newItem) {
@@ -1411,8 +1421,18 @@ class GeneralController extends Controller
 
                     // Update local stock qty & specs
                     $scannedItemUpdate->qty_stok = $newItemQtyStok;
-                    $scannedItemUpdate->qty_in = $newItemQty;
-                    $scannedItemUpdate->qty = ($scannedItem->qty_pakai > 0 ? floatval(($newItemQty - $scannedItem->qty_in) + $scannedItem->qty) : $newItemQty);
+
+                    $rollPcs = in_array(strtoupper($scannedItemUpdate->unit ?? ''), ["PCS", "PCE"]);
+                    if ($scannedItem->qty_pakai > 0 && !$rollPcs) {
+                        // Roll sudah dipakai : qty & qty_in sudah dihitung fixRollQty di awal (sisa terakhir + penerimaan - retur + adjustment + koreksi).
+                        // Jangan ditambah selisih (qty BPPB - qty_in) lagi : qty BPPB di sini menjumlah semua BPPB tapi retur bisa tidak terpotong
+                        // (qty_ri hanya dihitung kalau ada penerimaan dari supplier lain), jadi penerimaan ulang setelah retur terhitung dobel.
+                        $scannedItemUpdate->qty = $scannedItem->qty;
+                    } else {
+                        $scannedItemUpdate->qty_in = $newItemQty;
+                        // Roll belum dipakai : qty dari BPPB + adjustment fabric barcode + koreksi selisih, supaya tidak hilang setiap kali di-scan
+                        $scannedItemUpdate->qty = ($scannedItem->qty_pakai > 0 ? floatval(($newItemQty - $scannedItem->qty_in) + $scannedItem->qty) : round($newItemQty + $cuttingService->qtyAdjustmentRoll($id) + $cuttingService->qtyKoreksiRoll($id), 2));
+                    }
                     $scannedItemUpdate->so_det_list = $newItem[0]->so_det_list;
                     $scannedItemUpdate->size_list = $newItem[0]->size_list;
                     $scannedItemUpdate->save();
@@ -1426,47 +1446,8 @@ class GeneralController extends Controller
                     }
                 }
 
-                // Return the message when it was because of roll exhausted on other form
-                $formCutInputDetail = FormCutInputDetail::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
-                if ($formCutInputDetail) {
-                    return "Roll sudah habis di form '".$formCutInputDetail->no_form_cut_input."'";
-                } else {
-                    // Piece
-                    $formCutPieceDetail = FormCutPieceDetail::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
-
-                    if ($formCutPieceDetail) {
-                        return "Roll sudah habis di form '".($formCutPieceDetail->formCutPiece ? $formCutPieceDetail->formCutpiece->no_form : "-")."'";
-                    } else {
-                        // Piping
-                        $formCutPiping = Piping::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
-
-                        if ($formCutPiping) {
-                            return "Roll sudah habis di form '".($formCutPiping ? $formCutPiping->no_form : "-")."'";
-                        } else {
-                            // Reject
-                            $formCutReject = DB::table('form_cut_alokasi_gr_panel_barcode')->where("barcode", $id)->orderBy("updated_at", "desc")->first();
-
-                            if ($formCutReject) {
-
-                                return "Roll sudah habis di form reject ws '".($formCutReject ? $formCutReject->ws : "-")."'";
-                            }
-
-                            // Form Reject (Barcode)
-                            $formCutRejectBarcode = DB::table('form_cut_reject_barcode')->
-                                leftJoin('form_cut_reject', 'form_cut_reject.id', '=', 'form_cut_reject_barcode.form_id')->
-                                where("form_cut_reject_barcode.barcode", $id)->
-                                orderBy("form_cut_reject_barcode.created_at", "desc")->
-                                select("form_cut_reject.no_form")->
-                                first();
-
-                            if ($formCutRejectBarcode) {
-                                return "Roll sudah habis di form reject '".($formCutRejectBarcode->no_form ?? "-")."'";
-                            }
-                        }
-                    }
-
-                    return "Roll sudah habis";
-                }
+                // Roll habis, kasih tahu habis di form mana
+                return $this->pesanRollHabis($id);
             } else {
 
                 // When there ain't no local stock
@@ -1577,46 +1558,7 @@ class GeneralController extends Controller
                     }
                 }
 
-                $formCutInputDetail = FormCutInputDetail::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
-                if ($formCutInputDetail) {
-                    return "Roll sudah habis di form '".$formCutInputDetail->no_form_cut_input."'";
-                } else {
-                    // Piece
-                    $formCutPieceDetail = FormCutPieceDetail::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
-
-                    if ($formCutPieceDetail) {
-                        return "Roll sudah habis di form '".($formCutPieceDetail->formCutPiece ? $formCutPieceDetail->formCutpiece->no_form : "-")."'";
-                    } else {
-                        // Piping
-                        $formCutPiping = Piping::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
-
-                        if ($formCutPiping) {
-                            return "Roll sudah habis di form '".($formCutPiping ? $formCutPiping->no_form : "-")."'";
-                        } else {
-                            // Reject
-                            $formCutReject = DB::table('form_cut_alokasi_gr_panel_barcode')->where("barcode", $id)->orderBy("updated_at", "desc")->first();
-
-                            if ($formCutReject) {
-
-                                return "Roll sudah habis di form reject ws '".($formCutReject ? $formCutReject->ws : "-")."'";
-                            }
-
-                            // Form Reject (Barcode)
-                            $formCutRejectBarcode = DB::table('form_cut_reject_barcode')->
-                                leftJoin('form_cut_reject', 'form_cut_reject.id', '=', 'form_cut_reject_barcode.form_id')->
-                                where("form_cut_reject_barcode.barcode", $id)->
-                                orderBy("form_cut_reject_barcode.created_at", "desc")->
-                                select("form_cut_reject.no_form")->
-                                first();
-
-                            if ($formCutRejectBarcode) {
-                                return "Roll sudah habis di form reject '".($formCutRejectBarcode->no_form ?? "-")."'";
-                            }
-                        }
-                    }
-
-                    return "Roll sudah habis";
-                }
+                return $this->pesanRollHabis($id);
             } else {
                 $itemQtyStok = (($item[0]->unit == "YARD" || $item[0]->unit == "YRD")) ? round($item[0]->qty_stok * 0.9144, 2) : $item[0]->qty_stok;
                 $itemQty = (($item[0]->unit == "YARD" || $item[0]->unit == "YRD")) ? round($item[0]->qty * 0.9144, 2) : $item[0]->qty;
@@ -1648,6 +1590,114 @@ class GeneralController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Ambil saldo roll dari Report Mutasi Fabric Barcode (per hari ini).
+     *
+     * Hasil:
+     * - null                    -> roll tidak ada di report / belum ada di scanned_item, lanjut cara biasa
+     * - "Roll sudah habis ..."  -> saldo di report sudah 0
+     * - json scanned_item       -> qty scanned_item diganti dengan saldo dari report
+     */
+    private function getScannedItemDariMutasi($idRoll)
+    {
+        $today = date('Y-m-d');
+
+        $query = app(\App\Http\Controllers\Cutting\ReportCuttingController::class)->buildMutasiFabricBarcodeQueryNew($today, $today, 'Barcode', $idRoll);
+        $hasilMutasi = DB::select($query);
+
+        // Tidak ada di report mutasi
+        if (count($hasilMutasi) < 1) {
+            return $this->pesanRollHabis($idRoll);
+        }
+
+        // Data detail roll (lot, roll, color, dll) tetap dari scanned_item.
+        // Kalau roll belum pernah di-scan, biarkan cara biasa yang membuat scanned_item.
+        $scannedItem = ScannedItem::where('id_roll', $idRoll)->first();
+        if (!$scannedItem) {
+            return null;
+        }
+
+        // Satu roll bisa terpecah ke beberapa id_item di report (misal item roll diganti setelah dipakai di form),
+        // jadi saldonya dijumlah semua, jangan hanya baris yang id_item-nya sama dengan scanned_item.
+        // Report mutasi memakai METER untuk yard, samakan dengan satuan di scanned_item
+        $satuanScannedItem = strtoupper($scannedItem->unit);
+        $saldo = collect($hasilMutasi)->sum(function ($mutasi) use ($satuanScannedItem) {
+            $saldoBaris = floatval($mutasi->saldo_akhir);
+            $satuanMutasi = strtoupper($mutasi->satuan);
+
+            if ($satuanMutasi == 'METER' && ($satuanScannedItem == 'YARD' || $satuanScannedItem == 'YRD')) {
+                return $saldoBaris / 0.9144;
+            }
+
+            if (($satuanMutasi == 'YARD' || $satuanMutasi == 'YRD') && $satuanScannedItem == 'METER') {
+                return $saldoBaris * 0.9144;
+            }
+
+            return $saldoBaris;
+        });
+
+        $saldo = round($saldo, 2);
+
+        if ($saldo <= 0) {
+            return $this->pesanRollHabis($idRoll);
+        }
+
+        // Simpan saldo dari report ke scanned_item
+        $scannedItem->qty = $saldo;
+        $scannedItem->save();
+
+        $scannedItemTerbaru = ScannedItem::selectRaw("scanned_item.*, penerimaan_cutting.tanggal_terima tanggal")->
+            leftJoin("penerimaan_cutting", "penerimaan_cutting.id_roll", "=", "scanned_item.id_roll")->
+            where("scanned_item.id_roll", $idRoll)->
+            first();
+
+        return json_encode($scannedItemTerbaru);
+    }
+
+    /**
+     * Pesan roll habis, sekalian kasih tahu habis di form mana.
+     */
+    private function pesanRollHabis($id)
+    {
+        // Form cutting biasa
+        $formCutInputDetail = FormCutInputDetail::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
+        if ($formCutInputDetail) {
+            return "Roll sudah habis di form '".$formCutInputDetail->no_form_cut_input."'";
+        }
+
+        // Piece
+        $formCutPieceDetail = FormCutPieceDetail::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
+        if ($formCutPieceDetail) {
+            return "Roll sudah habis di form '".($formCutPieceDetail->formCutPiece ? $formCutPieceDetail->formCutpiece->no_form : "-")."'";
+        }
+
+        // Piping
+        $formCutPiping = Piping::where("id_roll", $id)->orderBy("updated_at", "desc")->first();
+        if ($formCutPiping) {
+            return "Roll sudah habis di form '".($formCutPiping->no_form ?? "-")."'";
+        }
+
+        // Reject
+        $formCutReject = DB::table('form_cut_alokasi_gr_panel_barcode')->where("barcode", $id)->orderBy("updated_at", "desc")->first();
+        if ($formCutReject) {
+            return "Roll sudah habis di form reject ws '".($formCutReject->ws ?? "-")."'";
+        }
+
+        // Form Reject (Barcode)
+        $formCutRejectBarcode = DB::table('form_cut_reject_barcode')->
+            leftJoin('form_cut_reject', 'form_cut_reject.id', '=', 'form_cut_reject_barcode.form_id')->
+            where("form_cut_reject_barcode.barcode", $id)->
+            orderBy("form_cut_reject_barcode.created_at", "desc")->
+            select("form_cut_reject.no_form")->
+            first();
+
+        if ($formCutRejectBarcode) {
+            return "Roll sudah habis di form reject '".($formCutRejectBarcode->no_form ?? "-")."'";
+        }
+
+        return "Roll sudah habis";
     }
 
     // public function getScannedItem($id = 0, Request $request, CuttingService $cuttingService)

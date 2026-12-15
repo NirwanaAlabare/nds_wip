@@ -211,6 +211,15 @@
                         </div>
                     </a>
                 </div>
+                <div class="col-md-4">
+                    <a href="{{ route('koreksi-selisih-roll') }}" class="home-item" data-keywords="koreksi selisih beda roll qty scanned item mutasi fabric barcode saldo">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-scale-balanced"></i> Koreksi Selisih Roll</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
 
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">Logs</h5>

@@ -1037,6 +1037,79 @@ class CuttingService
         );
     }
 
+    /**
+     * Total adjustment fabric barcode (menu WIP Adjustment) untuk satu roll, YRD sudah jadi meter.
+     * Dipakai di alur qty roll (fixChainedQty / fixRollQty) seperti penerimaan & retur,
+     * filternya disamakan dengan Report Mutasi Fabric Barcode : status Y dan tgl_saldo sampai hari ini.
+     *
+     * $setelahTanggal / $sampaiTanggal dibandingkan per tanggal saja, karena tgl_saldo tidak punya jam.
+     */
+    public function qtyAdjustmentRoll($idRoll, $setelahTanggal = null, $sampaiTanggal = null) {
+        if (empty($idRoll)) {
+            return 0;
+        }
+
+        $total = DB::table("wip_adjustment_fabric_barcode")->
+            where("id_roll", $idRoll)->
+            where("status", "Y")->
+            where("tgl_saldo", "<=", date("Y-m-d"))->
+            when($setelahTanggal, fn ($q) => $q->where("tgl_saldo", ">", date("Y-m-d", strtotime($setelahTanggal))))->
+            when($sampaiTanggal, fn ($q) => $q->where("tgl_saldo", "<=", date("Y-m-d", strtotime($sampaiTanggal))))->
+            sum(DB::raw("ROUND(CASE WHEN satuan IN ('YRD', 'YARD') THEN COALESCE(qty, 0) * 0.9144 ELSE COALESCE(qty, 0) END, 2)"));
+
+        return round((float) $total, 2);
+    }
+
+    /**
+     * Total koreksi selisih roll vs Report Mutasi Fabric Barcode (Cutting Tools > Koreksi Selisih Roll).
+     * Koreksi ikut alur qty roll seperti penerimaan / retur / adjustment, tapi tidak dihitung di report,
+     * jadi qty scanned_item bisa sama dengan saldo report. Satuan qty_koreksi sudah ikut scanned_item.
+     *
+     * $setelah / $sampai berupa datetime : koreksi yang koreksi_at-nya > $setelah dan <= $sampai.
+     */
+    public function qtyKoreksiRoll($idRoll, $setelah = null, $sampai = null) {
+        if (empty($idRoll) || !$this->adaTabelKoreksiRoll()) {
+            return 0;
+        }
+
+        $total = DB::table("koreksi_selisih_roll")->
+            where("id_roll", $idRoll)->
+            where("status", "aktif")->
+            when($setelah, fn ($q) => $q->where("koreksi_at", ">", $setelah))->
+            when($sampai, fn ($q) => $q->where("koreksi_at", "<=", $sampai))->
+            sum("qty_koreksi");
+
+        return round((float) $total, 2);
+    }
+
+    /**
+     * Tabel koreksi_selisih_roll dibuat langsung di DB. Selama belum ada, koreksi dianggap 0
+     * supaya fixChainedQty / fixRollQty tetap jalan.
+     */
+    protected function adaTabelKoreksiRoll() {
+        static $ada = null;
+
+        if ($ada === null) {
+            $ada = \Illuminate\Support\Facades\Schema::hasTable("koreksi_selisih_roll");
+        }
+
+        return $ada;
+    }
+
+    /**
+     * Kondisi SQL : baris form_cut_input_detail yang form-nya (atau marker-nya) tidak di-cancel.
+     * Disamakan dengan Report Mutasi Fabric Barcode, form / marker cancel tidak ikut alur qty roll.
+     */
+    public function sqlFormCutTidakCancel($kolomFormCutId = "form_cut_input_detail.form_cut_id") {
+        return "NOT EXISTS (
+            SELECT 1
+            FROM form_cut_input fci_cancel
+            LEFT JOIN marker_input mi_cancel ON mi_cancel.kode = fci_cancel.id_marker
+            WHERE fci_cancel.id = ".$kolomFormCutId."
+                AND (COALESCE(fci_cancel.cancel, 'N') != 'N' OR COALESCE(mi_cancel.cancel, 'N') != 'N')
+        )";
+    }
+
     // Fix Roll Qty (Excep)
     public function fixRollQty($idRoll, $qty = null) {
         $rollId = $idRoll;
@@ -1059,6 +1132,7 @@ class CuttingService
                     $q->selectRaw('id_roll, SUM(total_pemakaian_roll) AS total_pakai')
                         ->from('form_cut_input_detail')
                         ->where('id_roll', $idRoll)
+                        ->whereRaw($this->sqlFormCutTidakCancel())
                         ->groupBy('id_roll');
 
                     $q->unionAll(function ($q2) use ($idRoll) {
@@ -1099,6 +1173,7 @@ class CuttingService
                         COALESCE(created_at, updated_at) AS ts
                     ")
                     ->where('id_roll', $idRoll)
+                    ->whereRaw($this->sqlFormCutTidakCancel())
                     ->orderByDesc('ts')
                     ->limit(1);
 
@@ -1244,6 +1319,7 @@ class CuttingService
                         ) AS rn
                     FROM form_cut_input_detail
                     WHERE id_roll IS NOT NULL ".$additionalQuerySub."
+                        AND ".$this->sqlFormCutTidakCancel()."
                 ),
                 latest_piping AS (
                     SELECT
@@ -1291,6 +1367,7 @@ class CuttingService
                                     SUM(total_pemakaian_roll + short_roll) AS total_pakai_qty
                             FROM form_cut_input_detail
                             WHERE id_roll IS NOT NULL  ".$additionalQuerySub."
+                                AND ".$this->sqlFormCutTidakCancel()."
                             GROUP BY id_roll
 
                             UNION ALL
@@ -1378,19 +1455,25 @@ class CuttingService
                         $currentRoll = $roll->where("id_roll", $rollId)->first();
                         if (($qty && $scannedItem->qty != $rollQty) || empty($currentRoll)) {
                             $scannedItem->qty = $rollQty;
+
+                            // Roll belum pernah dipakai : qty dari BPPB ditambah semua adjustment & koreksi selisih.
+                            // Qty yang diisi manual dibiarkan apa adanya.
+                            if (!$qty && empty($currentRoll) && $rollQty !== null) {
+                                $scannedItem->qty = round($rollQty + $this->qtyAdjustmentRoll($rollId) + $this->qtyKoreksiRoll($rollId), 2);
+                            }
                         } else {
                             if ($currentRoll) {
                                 // Set Qty IN
+                                // qty_in harus mencakup SEMUA penerimaan, karena di bawah qty juga ditambah penerimaan baru.
+                                // Kalau qty_in hanya sampai updated_at, getScannedItem akan menambah (qty_in baru - qty_in) lagi -> penerimaan terhitung dobel.
                                 $currentPenerimaan = PenerimaanCutting::where("id_roll", $rollId)->
-                                    where("created_at", "<", $scannedItem->updated_at)->
                                     sum("qty_konv");
                                 $currentReturQuery = DB::connection("mysql_sb")->table("whs_lokasi_inmaterial")->
                                     selectRaw("whs_lokasi_inmaterial.id, ROUND((CASE WHEN whs_lokasi_inmaterial.satuan = 'YARD' OR whs_lokasi_inmaterial.satuan = 'YRD' THEN whs_lokasi_inmaterial.qty_aktual * 0.9144 ELSE whs_lokasi_inmaterial.qty_aktual END), 2) qty_aktual_konv")->
                                     leftJoin("whs_inmaterial_fabric", "whs_inmaterial_fabric.no_dok", "=", "whs_lokasi_inmaterial.no_dok")->
                                     where("whs_lokasi_inmaterial.no_dok", "LIKE", "GK/RI%")->
                                     where("supplier", "LIKE", "Production - Cutting")->
-                                    where("whs_lokasi_inmaterial.no_barcode", $rollId)->
-                                    where("whs_inmaterial_fabric.tgl_dok", "<", date("Y-m-d", strtotime($scannedItem->updated_at)))->get();
+                                    where("whs_lokasi_inmaterial.no_barcode", $rollId)->get();
                                 $currentRetur = $currentReturQuery->sum("qty_aktual_konv");
                                 $currentQtyIn = ($currentPenerimaan ?? 0) - ($currentRetur ?? 0);
                                 if ($scannedItem->qty_in != $currentQtyIn) {
@@ -1422,6 +1505,12 @@ class CuttingService
 
                                 if ($newRetur > 0) {
                                     $scannedItem->qty -= $newRetur;
+                                }
+
+                                // Adjustment & koreksi selisih setelah pemakaian terakhir langsung masuk ke qty roll
+                                $newAdjustment = $this->qtyAdjustmentRoll($rollId, $currentRoll->created_at) + $this->qtyKoreksiRoll($rollId, $currentRoll->created_at);
+                                if ($newAdjustment != 0) {
+                                    $scannedItem->qty = round($scannedItem->qty + $newAdjustment, 2);
                                 }
                             }
                         }
@@ -1687,7 +1776,9 @@ class CuttingService
                 COALESCE(created_at, updated_at) created_at,
                 'form_cut_input_detail' AS type
             ")
-            ->where('id_roll', $idRoll);
+            ->where('id_roll', $idRoll)
+            // Form / marker cancel tidak ikut rantai, sama seperti report mutasi
+            ->whereRaw($this->sqlFormCutTidakCancel());
 
         $piping = Piping::selectRaw("
                 id,
@@ -1797,6 +1888,17 @@ class CuttingService
                     }
                 }
 
+                // Adjustment fabric barcode & koreksi selisih ikut menambah / mengurangi qty roll, sama seperti penerimaan & retur.
+                // Adjustment dibatasi per tanggal (tgl_saldo tanpa jam), koreksi per waktu (koreksi_at).
+                // Kalau baris pertama tidak punya penerimaan, qty awalnya diambil dari form (sudah termasuk adjustment / koreksi
+                // waktu roll di-scan), jadi tidak ditambah lagi supaya tidak dobel.
+                $qtyAdjustment = 0;
+                $pakaiQtyForm = $index == 0 && (!$penerimaan || $penerimaan->count() < 1);
+                if (!$pakaiQtyForm) {
+                    $qtyAdjustment = $this->qtyAdjustmentRoll($detail->id_roll, $prevCreatedAt, $currentCreatedAt)
+                        + $this->qtyKoreksiRoll($detail->id_roll, $prevCreatedAt, $currentCreatedAt);
+                }
+
                 if ($detail->type == "form_cut_input_detail") {
                     // Ganti where()->first() menjadi find()
                     $currentDetail = FormCutInputDetail::find($detail->id);
@@ -1809,7 +1911,7 @@ class CuttingService
                         continue;
                     }
 
-                    $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur;
+                    $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment;
 
                     // Recalculate :
                     $sambunganRoll = $currentDetail->sambungan_roll;
@@ -1865,7 +1967,7 @@ class CuttingService
                     // Ganti find()
                     $currentDetail = Piping::find($detail->id);
                     if ($currentDetail) {
-                        $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur;
+                        $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment;
                         $currentDetail->short_roll = $currentDetail->qty - $currentDetail->piping + $currentDetail->qty_sisa;
 
                         $currentQty = $currentDetail->qty_sisa;
@@ -1884,7 +1986,7 @@ class CuttingService
                     // Ganti find()
                     $currentDetail = FormCutAlokasiGantiRejectPanel::find($detail->id);
                     if ($currentDetail) {
-                        $currentDetail->qty_roll = $currentQty + $qtyPenerimaan - $qtyRetur;
+                        $currentDetail->qty_roll = $currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment;
                         $currentDetail->sisa_kain = $currentDetail->qty_roll - $currentDetail->qty_pakai;
 
                         $currentQty = $currentDetail->sisa_kain;
@@ -1906,7 +2008,7 @@ class CuttingService
                         // Pemakaian form reject = qty pakai + qty reject.
                         // Sisa kain tetap sesuai input (seperti form_cut_input_detail),
                         // short roll = qty_pakai + qty_reject + sisa_kain - qty_roll ikut menyesuaikan.
-                        $currentDetail->qty_roll = round($currentQty + $qtyPenerimaan - $qtyRetur, 2);
+                        $currentDetail->qty_roll = round($currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment, 2);
                         $currentDetail->qty_total = round(($currentDetail->qty_pakai ?? 0) + ($currentDetail->qty_reject ?? 0), 2);
 
                         $currentQty = $currentDetail->sisa_kain;

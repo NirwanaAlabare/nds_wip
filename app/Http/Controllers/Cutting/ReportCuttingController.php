@@ -5148,8 +5148,18 @@ class ReportCuttingController extends Controller
     }
 
     // Backup query mutasi fabric barcode sebelum disamakan dengan proporsional
-    public function buildMutasiFabricBarcodeQueryNew($startDate, $endDate, $type)
+    public function buildMutasiFabricBarcodeQueryNew($startDate, $endDate, $type, $idRoll = null)
     {
+        // Opsional: hitung hanya untuk 1 roll (dipakai modul Retur Fabric Cutting supaya ringan).
+        // Kalau $idRoll kosong, query sama persis seperti sebelumnya (semua roll).
+        $rollFilter = function ($column) use ($idRoll) {
+            if (!$idRoll) {
+                return '';
+            }
+
+            return ' AND ' . $column . ' = ' . DB::connection()->getPdo()->quote($idRoll);
+        };
+
         $balance_date = "2026-09-30";
         $start_date   = $startDate;
         $end_date     = $endDate;
@@ -5259,6 +5269,7 @@ class ReportCuttingController extends Controller
                 where
                     tanggal_terima > COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date')
                     and tanggal_terima < '$start_date'
+                    ".$rollFilter('penerimaan_cutting.id_roll')."
                     and tgl_bppb > '$balance_date'
                 group by
                     penerimaan_cutting.id_roll, whs_bppb_det.id_item, unit_konv
@@ -5276,6 +5287,7 @@ class ReportCuttingController extends Controller
                     left join signalbit_erp.whs_bppb_h on whs_bppb_h.no_bppb = whs_bppb_det.no_bppb
                 where
                     tanggal_terima between '$start_date' and '$end_date' and tgl_bppb > '$balance_date'
+                    ".$rollFilter('penerimaan_cutting.id_roll')."
                 group by
                     penerimaan_cutting.id_roll, whs_bppb_det.id_item, unit_konv
             ),
@@ -5306,6 +5318,7 @@ class ReportCuttingController extends Controller
                                     (a.cancel = 'N' OR a.cancel IS NULL)
                                     AND (mrk.cancel = 'N' OR mrk.cancel IS NULL)
                                     AND a.status = 'SELESAI PENGERJAAN'
+                                    ".$rollFilter('b.id_roll')."
                                     and b.status != 'not complete'
                                     and b.id_item is not null
                                     and a.waktu_selesai > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59')
@@ -5329,6 +5342,7 @@ class ReportCuttingController extends Controller
                     left join scanned_item on scanned_item.id_roll = form_cut_piping.id_roll
                     where
                             scanned_item.id_item is not null
+                            ".$rollFilter('form_cut_piping.id_roll')."
                             and form_cut_piping.updated_at > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59')
                             and form_cut_piping.updated_at < '$start_date 00:00:00'
                     group by form_cut_piping.id_roll, scanned_item.id_item, form_cut_piping.unit
@@ -5347,6 +5361,7 @@ class ReportCuttingController extends Controller
                     LEFT JOIN scanned_item ON scanned_item.id_roll = form_cut_piece_detail.id_roll
                     WHERE
                             form_cut_piece_detail.STATUS = 'complete'
+                            ".$rollFilter('form_cut_piece_detail.id_roll')."
                             and form_cut_piece.waktu_selesai > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59')
                             and form_cut_piece.waktu_selesai < '$start_date 00:00:00'
                     GROUP BY form_cut_piece_detail.id_roll, COALESCE(scanned_item.id_item, form_cut_piece_detail.id_item), form_cut_piece_detail.qty_unit
@@ -5378,6 +5393,7 @@ class ReportCuttingController extends Controller
                                     (a.cancel = 'N' OR a.cancel IS NULL)
                                     AND (mrk.cancel = 'N' OR mrk.cancel IS NULL)
                                     AND a.status = 'SELESAI PENGERJAAN'
+                                    ".$rollFilter('b.id_roll')."
                                     and b.status != 'not complete'
                                     and b.id_item is not null
                                     and a.waktu_selesai >= '$start_date 00:00:00'
@@ -5401,6 +5417,7 @@ class ReportCuttingController extends Controller
                     left join scanned_item on scanned_item.id_roll = form_cut_piping.id_roll
                     where
                             scanned_item.id_item is not null
+                            ".$rollFilter('form_cut_piping.id_roll')."
                             and form_cut_piping.updated_at >= '$start_date 00:00:00'
                             and form_cut_piping.updated_at <= '$end_date 23:59:59'
                     group by form_cut_piping.id_roll, scanned_item.id_item, form_cut_piping.unit
@@ -5419,6 +5436,7 @@ class ReportCuttingController extends Controller
                     LEFT JOIN scanned_item ON scanned_item.id_roll = form_cut_piece_detail.id_roll
                     WHERE
                             form_cut_piece_detail.STATUS = 'complete'
+                            ".$rollFilter('form_cut_piece_detail.id_roll')."
                             and form_cut_piece.waktu_selesai >= '$start_date 00:00:00'
                             and form_cut_piece.waktu_selesai <= '$end_date 23:59:59'
                     GROUP BY form_cut_piece_detail.id_roll, COALESCE(scanned_item.id_item, form_cut_piece_detail.id_item), form_cut_piece_detail.qty_unit
@@ -5435,11 +5453,18 @@ class ReportCuttingController extends Controller
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
-                        END as unit
+                        END as unit,
+                        SUM(
+                            CASE
+                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                            END
+                        ) short_roll
                 from form_cut_alokasi_gr_panel_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59') and
                 tgl_trans < '$start_date 00:00:00'
+                ".$rollFilter('a.barcode')."
                 group by id_roll, id_item, s.unit
             ),
             gr_p as (
@@ -5454,10 +5479,17 @@ class ReportCuttingController extends Controller
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
-                        END as unit
+                        END as unit,
+                        SUM(
+                            CASE
+                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                            END
+                        ) short_roll
                 from form_cut_alokasi_gr_panel_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans between '$start_date 00:00:00' and '$end_date 23:59:59'
+                ".$rollFilter('a.barcode')."
                 group by id_roll, id_item, s.unit
             ),
             gr_g_before as (
@@ -5472,11 +5504,18 @@ class ReportCuttingController extends Controller
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
-                        END as unit
+                        END as unit,
+                        SUM(
+                            CASE
+                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                            END
+                        ) short_roll
                 from form_cut_reject_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59')
                 and tgl_trans < '$start_date 00:00:00'
+                ".$rollFilter('a.barcode')."
                 group by id_roll, id_item, s.unit
             ),
             gr_g as (
@@ -5491,10 +5530,17 @@ class ReportCuttingController extends Controller
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
-                        END as unit
+                        END as unit,
+                        SUM(
+                            CASE
+                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                            END
+                        ) short_roll
                 from form_cut_reject_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans between '$start_date 00:00:00' and '$end_date 23:59:59'
+                ".$rollFilter('a.barcode')."
                 group by id_roll, id_item, s.unit
             ),
             retur_before as (
@@ -5516,6 +5562,7 @@ class ReportCuttingController extends Controller
                     LEFT JOIN signalbit_erp.whs_inmaterial_fabric ON whs_inmaterial_fabric.no_dok = whs_lokasi_inmaterial.no_dok
                     WHERE
                             whs_lokasi_inmaterial.no_dok LIKE 'GK/RI%'
+                            ".$rollFilter('whs_lokasi_inmaterial.no_barcode')."
                             AND whs_inmaterial_fabric.supplier = 'Production - Cutting'
                             and whs_inmaterial_fabric.tgl_dok > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59')
                             and whs_inmaterial_fabric.tgl_dok < '$start_date 00:00:00'
@@ -5540,6 +5587,7 @@ class ReportCuttingController extends Controller
                     LEFT JOIN signalbit_erp.whs_inmaterial_fabric ON whs_inmaterial_fabric.no_dok = whs_lokasi_inmaterial.no_dok
                     WHERE
                             whs_lokasi_inmaterial.no_dok LIKE 'GK/RI%'
+                            ".$rollFilter('whs_lokasi_inmaterial.no_barcode')."
                             AND whs_inmaterial_fabric.supplier = 'Production - Cutting'
                             AND DATE(whs_inmaterial_fabric.tgl_dok) BETWEEN '$start_date' AND '$end_date'
                     group by whs_lokasi_inmaterial.no_barcode, whs_lokasi_inmaterial.id_item, whs_lokasi_inmaterial.satuan
@@ -5560,6 +5608,7 @@ class ReportCuttingController extends Controller
                     tgl_saldo > COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date')
                     AND tgl_saldo <= '$end_date'
                     AND status = 'Y'
+                    ".$rollFilter('id_roll')."
                     -- AND (type = 'REKAP' OR type IS NULL)
                 GROUP BY
                     id_roll, id_item, satuan
@@ -5580,15 +5629,15 @@ class ReportCuttingController extends Controller
                     SUM(saldo_awal + (penerimaan - (pemakaian - short_roll + gr_panel + gr_set) - retur) + adjustment) saldo_akhir,
                     unit as satuan
                 FROM (
-                    select id_roll, id_item, unit, (saldo_awal + (penerimaan - (pemakaian - short_roll + gr_panel + gr_set) - retur) + adjustment) as saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, 0 gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM fabric_rekap
+                    select id_roll, id_item, unit, (saldo_awal + (penerimaan - (pemakaian - short_roll + gr_panel + gr_set) - retur) + adjustment) as saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, 0 gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM fabric_rekap WHERE 1 = 1 ".$rollFilter('fabric_rekap.id_roll')."
                     UNION ALL
                     select id_roll, id_item, unit_roll, 0 saldo_awal, qty_in penerimaan, 0 pemakaian, 0 short_roll, 0 gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM penerimaan_before
                     UNION ALL
                     select id_roll, id_item, unit_roll, 0 saldo_awal, 0 penerimaan, total_pemakaian_roll pemakaian, short_roll short_roll, 0 gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM manajemen_roll_before
                     UNION ALL
-                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, gr_p gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM gr_p_before
+                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, short_roll, gr_p gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM gr_p_before
                     UNION ALL
-                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, 0 gr_panel, gr_g gr_set, 0 retur, 0 adjustment FROM gr_g_before
+                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, short_roll, 0 gr_panel, gr_g gr_set, 0 retur, 0 adjustment FROM gr_g_before
                     UNION ALL
                     select no_barcode, id_item, satuan, 0 saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, 0 gr_panel, 0 gr_set, qty_aktual retur, 0 adjustment FROM retur_before
                     UNION ALL
@@ -5619,9 +5668,9 @@ class ReportCuttingController extends Controller
                     UNION ALL
                     select id_roll, id_item, unit_roll, 0 saldo_awal, 0 penerimaan, total_pemakaian_roll pemakaian, short_roll short_roll, 0 gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM manajemen_roll
                     UNION ALL
-                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, gr_p gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM gr_p
+                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, short_roll, gr_p gr_panel, 0 gr_set, 0 retur, 0 adjustment FROM gr_p
                     UNION ALL
-                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, 0 gr_panel, gr_g gr_set, 0 retur, 0 adjustment FROM gr_g
+                    select id_roll, id_item, unit, 0 saldo_awal, 0 penerimaan, 0 pemakaian, short_roll, 0 gr_panel, gr_g gr_set, 0 retur, 0 adjustment FROM gr_g
                     UNION ALL
                     select no_barcode, id_item, satuan, 0 saldo_awal, 0 penerimaan, 0 pemakaian, 0 short_roll, 0 gr_panel, 0 gr_set, qty_aktual retur, 0 adjustment FROM retur
                     UNION ALL

@@ -1746,6 +1746,57 @@ class RollController extends Controller
             group by
                 whs_lokasi_inmaterial.id
 
+            UNION
+
+            SELECT
+                wip_adjustment_fabric_barcode.id id_form,
+                CONCAT('ADJUSTMENT', CASE WHEN wip_adjustment_fabric_barcode.type IS NOT NULL AND wip_adjustment_fabric_barcode.type != '' THEN CONCAT(' (', wip_adjustment_fabric_barcode.type, ')') ELSE '' END) no_form_cut_input,
+                '-' no_cut,
+                wip_adjustment_fabric_barcode.id_roll,
+                CONCAT(CASE WHEN COALESCE(wip_adjustment_fabric_barcode.qty, 0) < 0 THEN '- ' ELSE '+ ' END, ROUND(ABS(CASE WHEN wip_adjustment_fabric_barcode.satuan IN ('YRD', 'YARD') THEN COALESCE(wip_adjustment_fabric_barcode.qty, 0) * 0.9144 ELSE COALESCE(wip_adjustment_fabric_barcode.qty, 0) END), 2)) qty,
+                (CASE WHEN wip_adjustment_fabric_barcode.satuan IN ('YRD', 'YARD') THEN 'METER' ELSE wip_adjustment_fabric_barcode.satuan END) unit,
+                0 total_pemakaian_roll,
+                0 short_roll,
+                CONCAT(CASE WHEN COALESCE(wip_adjustment_fabric_barcode.qty, 0) < 0 THEN '- ' ELSE '+ ' END, ROUND(ABS(CASE WHEN wip_adjustment_fabric_barcode.satuan IN ('YRD', 'YARD') THEN COALESCE(wip_adjustment_fabric_barcode.qty, 0) * 0.9144 ELSE COALESCE(wip_adjustment_fabric_barcode.qty, 0) END), 2)) sisa_kain,
+                '-' status_form,
+                '-' status,
+                CAST(wip_adjustment_fabric_barcode.tgl_saldo AS DATETIME) updated_at,
+                COALESCE(wip_adjustment_fabric_barcode.created_by_username, '-') edited_by,
+                COALESCE(wip_adjustment_fabric_barcode.created_at, '-') edited_at,
+                'ADJUSTMENT' as tipe
+            FROM
+                `wip_adjustment_fabric_barcode`
+            WHERE
+                `wip_adjustment_fabric_barcode`.`id_roll` = '" . $request->id . "'
+                AND wip_adjustment_fabric_barcode.status = 'Y'
+                AND wip_adjustment_fabric_barcode.tgl_saldo <= CURDATE()
+
+            ".(\Illuminate\Support\Facades\Schema::hasTable("koreksi_selisih_roll") ? "
+            UNION
+
+            SELECT
+                koreksi_selisih_roll.id id_form,
+                'KOREKSI SELISIH' no_form_cut_input,
+                '-' no_cut,
+                koreksi_selisih_roll.id_roll,
+                CONCAT(CASE WHEN koreksi_selisih_roll.qty_koreksi < 0 THEN '- ' ELSE '+ ' END, ROUND(ABS(koreksi_selisih_roll.qty_koreksi), 2)) qty,
+                koreksi_selisih_roll.unit,
+                0 total_pemakaian_roll,
+                0 short_roll,
+                CONCAT(CASE WHEN koreksi_selisih_roll.qty_koreksi < 0 THEN '- ' ELSE '+ ' END, ROUND(ABS(koreksi_selisih_roll.qty_koreksi), 2)) sisa_kain,
+                '-' status_form,
+                '-' status,
+                koreksi_selisih_roll.koreksi_at updated_at,
+                COALESCE(koreksi_selisih_roll.created_by_username, '-') edited_by,
+                COALESCE(koreksi_selisih_roll.created_at, '-') edited_at,
+                'KOREKSI SELISIH' as tipe
+            FROM
+                `koreksi_selisih_roll`
+            WHERE
+                `koreksi_selisih_roll`.`id_roll` = '" . $request->id . "'
+                AND koreksi_selisih_roll.status = 'aktif'
+            " : "")."
+
             ORDER BY
                 updated_at,
                 qty
