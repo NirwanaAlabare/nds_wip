@@ -954,6 +954,26 @@
 
                     <hr>
 
+                    <div class="mb-3">
+                        <label class="form-label">Generate by Tanggal Selesai</label>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <small class="text-muted">Dari</small>
+                                <input type="date" class="form-control form-control-sm" id="date_from_generate_cut_output">
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">Sampai</small>
+                                <input type="date" class="form-control form-control-sm" id="date_to_generate_cut_output">
+                            </div>
+                        </div>
+                        <small class="text-muted">Regenerate output form berstatus SELESAI PENGERJAAN dengan tanggal selesai di rentang ini.</small>
+                        <button type="button" class="btn btn-primary btn-sm btn-block mt-2" onclick="generateFormCutOutputAll(false, true)">
+                            <i class="fas fa-calendar-alt"></i> Generate by Tanggal
+                        </button>
+                    </div>
+
+                    <hr>
+
                     <div class="mb-0">
                         <label class="form-label">Generate Semua Form</label>
                         <div>
@@ -2693,6 +2713,8 @@
 
         function openGenerateFormCutOutput() {
             $('#no_form_generate_cut_output').val(null).trigger('change');
+            $('#date_from_generate_cut_output').val('');
+            $('#date_to_generate_cut_output').val('');
 
             $('#generateFormCutOutputModal').modal('show');
         }
@@ -2803,15 +2825,49 @@
             });
         }
 
-        function generateFormCutOutputAll(force = false) {
+        // byDate = true : hanya form dengan tanggal selesai di rentang input "Dari" - "Sampai"
+        function generateFormCutOutputAll(force = false, byDate = false) {
+            let dateFrom = '';
+            let dateTo = '';
+            let scopeText = '<b>seluruh form berstatus SELESAI PENGERJAAN</b>';
+
+            if (byDate) {
+                dateFrom = $('#date_from_generate_cut_output').val();
+                dateTo = $('#date_to_generate_cut_output').val();
+
+                if (!dateFrom || !dateTo) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Gagal',
+                        text: 'Harap isi tanggal Dari dan Sampai terlebih dahulu.',
+                        showConfirmButton: true,
+                    });
+
+                    return;
+                }
+
+                if (dateFrom > dateTo) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Gagal',
+                        text: 'Tanggal Dari tidak boleh lebih besar dari tanggal Sampai.',
+                        showConfirmButton: true,
+                    });
+
+                    return;
+                }
+
+                scopeText = '<b>form berstatus SELESAI PENGERJAAN dengan tanggal selesai ' + dateFrom + ' s/d ' + dateTo + '</b>';
+            }
+
             Swal.fire({
-                title: 'Generate Semua Form Cut Output?',
+                title: byDate ? 'Generate Form Cut Output by Tanggal?' : 'Generate Semua Form Cut Output?',
                 html: force ?
                     'Data switching output pada form yang dilewati akan hangus. Tetap lanjutkan?' :
-                    'Output <b>seluruh form berstatus SELESAI PENGERJAAN</b> akan digenerate ulang. Proses ini memakan waktu lama. Lanjutkan?',
+                    'Output ' + scopeText + ' akan digenerate ulang. Proses ini bisa memakan waktu lama. Lanjutkan?',
                 icon: 'warning',
                 showCancelButton: true,
-                confirmButtonText: force ? 'TETAP GENERATE' : 'GENERATE SEMUA',
+                confirmButtonText: force ? 'TETAP GENERATE' : (byDate ? 'GENERATE' : 'GENERATE SEMUA'),
                 cancelButtonText: 'BATAL',
                 confirmButtonColor: "#dc3545"
             }).then((result) => {
@@ -2827,6 +2883,8 @@
                     data: {
                         _token: '{{ csrf_token() }}',
                         force: force ? 1 : 0,
+                        date_from: dateFrom,
+                        date_to: dateTo,
                     },
                     dataType: "json",
                     success: function (response) {
@@ -2847,7 +2905,7 @@
                                     confirmButtonColor: "#dc3545"
                                 }).then((confirmation) => {
                                     if (confirmation.isConfirmed) {
-                                        generateFormCutOutputAll(true);
+                                        generateFormCutOutputAll(true, byDate);
                                     }
                                 });
 

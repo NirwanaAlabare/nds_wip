@@ -53,6 +53,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/get_lokasi', 'get_lokasi')->name('get_lokasi');
 
         Route::get('/get_tmp_dc_in', 'get_tmp_dc_in')->name('get_tmp_dc_in');
+        Route::get('/cek_stock_tmp_dc_in', 'cek_stock_tmp_dc_in')->name('cek_stock_tmp_dc_in');
         Route::get('/show_tmp_dc_in', 'show_tmp_dc_in')->name('show_tmp_dc_in');
         Route::post('/insert_tmp_dc_in', 'insert_tmp_dc_in')->name('insert_tmp_dc_in');
         Route::post('/mass_insert_tmp_dc_in', 'mass_insert_tmp_dc_in')->name('mass_insert_tmp_dc_in');

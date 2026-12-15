@@ -447,6 +447,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/report_gr_panel', 'report_gr_panel')->name('report_gr_panel');
             Route::get('/report_mutasi_wip_cutting', 'report_mutasi_wip_cutting')->name('report_mutasi_wip_cutting');
             Route::get('/report_mutasi_wip_cutting_detail', 'report_mutasi_wip_cutting_detail')->name('report_mutasi_wip_cutting_detail');
+            Route::get('/stock_checker_wip_cutting', 'stock_checker_wip_cutting')->name('stock_checker_wip_cutting');
             Route::get('/report_pengeluaran_cutting', 'report_pengeluaran_cutting')->name('report_pengeluaran_cutting');
             Route::get('/report_pengeluaran_cutting_panel', 'report_pengeluaran_cutting_panel')->name('report_pengeluaran_cutting_panel');
             Route::get('/report_return_fabric_cutting', 'report_return_fabric_cutting')->name('report_return_fabric_cutting');
@@ -527,11 +528,16 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/get-form-list', 'getFormList')->name('get-form-list-cutting-switching');
             Route::get('/get-form-size-list', 'getFormSizeList')->name('get-form-size-list-cutting-switching');
+            Route::get('/get-form-part-list', 'getFormPartList')->name('get-form-part-list-cutting-switching');
             Route::post('/store', 'store')->name('store-cutting-switching');
             Route::post('/mass-store', 'massStore')->name('mass-store-cutting-switching');
             Route::delete('/destroy/{id?}', 'destroy')->name('destroy-cutting-switching');
 
             Route::post('/export', 'exportFormCutInputDetailOutputLog')->name('export-cutting-switching');
+
+            // Backup (query log versi lama)
+            Route::get('/index-backup', 'indexBackup')->name('cutting-switching-backup');
+            Route::post('/export-backup', 'exportFormCutInputDetailOutputLogBackup')->name('export-cutting-switching-backup');
         });
 
     // TOOLS :

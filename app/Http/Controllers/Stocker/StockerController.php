@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Stocker\Stocker;
 use App\Models\Stocker\StockerDetail;
 use App\Models\Stocker\StockerGroupNotes;
+use App\Models\Stocker\BypassStockerLog;
 use App\Models\Cutting\FormCutInput;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Cutting\FormCutInputDetailLap;
@@ -41,6 +42,7 @@ use App\Services\StockerService;
 use App\Services\SewingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use Carbon\Carbon;
@@ -264,6 +266,9 @@ class StockerController extends Controller
                 part_detail.id,
                 master_part.nama_part,
                 master_part.bag,
+                COALESCE(part_cust.set_part_status, part_detail.part_status) part_status,
+                part_detail.from_part_detail,
+                part_com.panel panel_com,
                 GROUP_CONCAT(DISTINCT COALESCE(master_secondary_new.tujuan, master_secondary.tujuan, '-') SEPARATOR ' | ') tujuan,
                 GROUP_CONCAT(COALESCE(master_secondary_new.proses, master_secondary.proses, '-') SEPARATOR ' | ') proses,
                 GROUP_CONCAT(DISTINCT COALESCE(master_secondary_new.proses, master_secondary.proses, '-') ORDER BY COALESCE(part_detail_secondary.urutan, part_detail.id) SEPARATOR ' , ') proses_tujuan
@@ -273,8 +278,23 @@ class StockerController extends Controller
             leftJoin("part", "part.id", "part_detail.part_id")->
             leftJoin("part_form", "part_form.part_id", "part.id")->
             leftJoin("form_cut_input", "form_cut_input.id", "part_form.form_id")->
+            leftJoin("marker_input", "marker_input.id", "form_cut_input.marker_id")->
             leftJoin("part_detail_secondary", "part_detail_secondary.part_detail_id", "=", "part_detail.id")->
             leftJoin("master_secondary as master_secondary_new", "master_secondary_new.id", "=", "part_detail_secondary.master_secondary_id")->
+            // Panel asal part complement
+            leftJoin("part_detail as part_detail_com", "part_detail_com.id", "=", "part_detail.from_part_detail")->
+            leftJoin("part as part_com", "part_com.id", "=", "part_detail_com.part_id")->
+            leftJoin("part_custom as part_cust", function($join){
+                $join->on("part_cust.part_detail_id", "=", "part_detail.id")->
+                on("part_cust.color", "=", "marker_input.color")->
+                whereRaw("
+                    (part_cust.tanggal_berlaku IS NULL OR part_cust.tanggal_berlaku <= COALESCE(
+                        DATE(form_cut_input.waktu_selesai),
+                        DATE(form_cut_input.waktu_mulai),
+                        DATE(form_cut_input.tgl_input)
+                    ))
+                ");
+            })->
             where("form_cut_input.id", $formCutId)->
             whereRaw("(part_detail.status IS NULL OR part_detail.status = 'active')")->
             // part detail yang pertama kali dipakai oleh stocker manual SM-10112026 9:15 (injectan) tidak ditampilkan
@@ -322,6 +342,7 @@ class StockerController extends Controller
                 COALESCE((CASE WHEN master_sb_ws.dest IS NOT NULL AND master_sb_ws.dest != '-' THEN CONCAT(master_sb_ws.size, ' - ', master_sb_ws.dest) ELSE master_sb_ws.size END), marker_input_detail.size) size_dest,
                 marker_input_detail.ratio,
                 form_cut_input_detail_output.group_roll,
+                form_cut_input_detail_output.part_detail_id,
                 form_cut_input_detail_output.qty_output_aktual
             ")->
             leftJoin("marker_input_detail", "marker_input_detail.id", "=", "form_cut_input_detail_output.marker_input_detail_id")->
@@ -356,7 +377,8 @@ class StockerController extends Controller
                 MIN(CAST(stocker_input.range_awal as UNSIGNED)) range_awal,
                 MAX(CAST(stocker_input.range_akhir as UNSIGNED)) range_akhir,
                 modify_size_qty.modified_qty,
-                modify_size_qty.difference_qty
+                modify_size_qty.difference_qty,
+                stocker_input.part_detail_id
             ")->
             leftJoin("marker_input", "marker_input_detail.marker_id", "=", "marker_input.id")->
             leftJoin("form_cut_input", "form_cut_input.id_marker", "=", "marker_input.kode")->
@@ -364,6 +386,9 @@ class StockerController extends Controller
             leftJoin("stocker_input", function ($join) {
                 $join->on("stocker_input.form_cut_id", "=", "form_cut_input.id");
                 $join->on("stocker_input.so_det_id", "=", "marker_input_detail.so_det_id");
+                // Filter stocker di ON (bukan WHERE) supaya cutting yang belum punya stocker tetap ikut
+                // (stocker_id null) -> cutting berikutnya tidak bisa print sebelum yang ini di-print
+                $join->whereRaw("(stocker_input.cancel != 'Y' OR stocker_input.cancel is null OR stocker_input.cancel = '') AND stocker_input.id_qr_stocker IS NOT NULL AND stocker_input.stocker_reject IS NULL");
             })->
             leftJoin("modify_size_qty", function ($join) {
                 $join->on("modify_size_qty.form_cut_id", "=", "form_cut_input.id");
@@ -375,9 +400,9 @@ class StockerController extends Controller
             where("form_cut_input.no_cut", "<=", $dataSpreading->no_cut)->
             where("form_cut_input.waktu_selesai", "<=", $dataSpreading->waktu_selesai)->
             where("part_form.part_id", $dataSpreading->part_id)->
-            whereRaw("(stocker_input.cancel != 'Y' OR stocker_input.cancel is null OR stocker_input.cancel = '') AND stocker_input.id_qr_stocker IS NOT NULL AND stocker_input.stocker_reject IS NULL")->
             // where("marker_input_detail.ratio", ">", "0")->
-            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id")->
+            // Per part detail : range stocker tiap part bisa berbeda (output per part)
+            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id", "stocker_input.part_detail_id")->
             orderBy("form_cut_input.waktu_selesai", "desc")->
             orderBy("form_cut_input.no_cut", "desc")->
             orderBy("form_cut_input.no_form", "desc");
@@ -398,7 +423,8 @@ class StockerController extends Controller
                 MIN(CAST(range_awal as UNSIGNED)) range_awal,
                 MAX(CAST(range_akhir as UNSIGNED)) range_akhir,
                 null modified_qty,
-                null difference_qty
+                null difference_qty,
+                null part_detail_id
             ")->
             where("act_costing_ws", $dataSpreading->ws)->
             whereRaw("UPPER(TRIM(color)) = '".strtoupper($dataSpreading->color)."'")->
@@ -601,7 +627,169 @@ class StockerController extends Controller
             where("part_id", $dataSpreading->part_id)->
             first();
 
-        return view("stocker.stocker.stocker-detail", ["dataSpreading" => $dataSpreading, "dataPartDetail" => $dataPartDetail, "dataRatio" => $dataRatio, "dataRatioOutput" => $dataRatioOutput, "dataStocker" => $dataStocker, "dataNumbering" => $dataNumbering, "modifySizeQty" => $modifySizeQty, "dataAdditional" => $dataAdditional, "dataPartDetailAdditional" => $dataPartDetailAdditional, "dataRatioAdditional" => $dataRatioAdditional, "dataStockerAdditional" => $dataStockerAdditional, "dataStockerSeparate" => $dataStockerSeparate, "dataPartForm" => $dataPartForm, "orders" => $orders, "dataStockerCom" => $dataStockerCom, "dataGroupNotes" => $dataGroupNotes, "page" => "dashboard-stocker", "subPageGroup" => "proses-stocker", "subPage" => "stocker"]);
+        // Cutting vs Stocker part complement per size
+        $dataComplementStock = $this->getComplementCuttingStock($dataPartDetail, $dataRatio->pluck("so_det_id")->unique()->values()->all());
+
+        return view("stocker.stocker.stocker-detail", ["dataSpreading" => $dataSpreading, "dataPartDetail" => $dataPartDetail, "dataRatio" => $dataRatio, "dataRatioOutput" => $dataRatioOutput, "dataStocker" => $dataStocker, "dataNumbering" => $dataNumbering, "modifySizeQty" => $modifySizeQty, "dataAdditional" => $dataAdditional, "dataPartDetailAdditional" => $dataPartDetailAdditional, "dataRatioAdditional" => $dataRatioAdditional, "dataStockerAdditional" => $dataStockerAdditional, "dataStockerSeparate" => $dataStockerSeparate, "dataPartForm" => $dataPartForm, "orders" => $orders, "dataStockerCom" => $dataStockerCom, "dataGroupNotes" => $dataGroupNotes, "dataComplementStock" => $dataComplementStock, "page" => "dashboard-stocker", "subPageGroup" => "proses-stocker", "subPage" => "stocker"]);
+    }
+
+    /**
+     * Cutting vs Stocker untuk part complement, per part complement + size.
+     *
+     * - Cutting : qty output (form_cut_input_detail_output) part sumber (from_part_detail)
+     *             dari semua form part sumber. Output tanpa part (form lama) ikut dihitung.
+     * - Stocker : qty stocker semua part complement yang mengambil dari part sumber yang sama.
+     *
+     * Hasil : collection dengan key "{part_detail_id complement}-{so_det_id}" => ['cutting_qty', 'stocker_qty']
+     */
+    private function getComplementCuttingStock($dataPartDetail, $soDetIds)
+    {
+        $result = collect();
+
+        $complementParts = collect($dataPartDetail)->where("part_status", "complement");
+        if ($complementParts->count() < 1 || count($soDetIds) < 1) {
+            return $result;
+        }
+
+        $soDetPlaceholder = implode(",", array_fill(0, count($soDetIds), "?"));
+
+        foreach ($complementParts as $complementPart) {
+            $partDetailSource = PartDetail::where("id", $complementPart->from_part_detail)->first();
+            if (!$partDetailSource) {
+                continue;
+            }
+
+            // Cutting part sumber
+            $cutting = DB::select("
+                SELECT
+                    marker_input_detail.so_det_id,
+                    SUM(form_cut_input_detail_output.qty_output_aktual) qty
+                FROM
+                    form_cut_input_detail_output
+                    INNER JOIN marker_input_detail ON marker_input_detail.id = form_cut_input_detail_output.marker_input_detail_id
+                WHERE
+                    form_cut_input_detail_output.form_cut_input_id IN (SELECT form_id FROM part_form WHERE part_id = ?)
+                    AND (form_cut_input_detail_output.part_detail_id = ? OR form_cut_input_detail_output.part_detail_id IS NULL)
+                    AND marker_input_detail.so_det_id IN (".$soDetPlaceholder.")
+                GROUP BY
+                    marker_input_detail.so_det_id
+            ", array_merge([$partDetailSource->part_id, $partDetailSource->id], $soDetIds));
+
+            // Stocker semua part complement dari part sumber
+            $stocker = DB::select("
+                SELECT
+                    stocker_input.so_det_id,
+                    SUM(CASE WHEN stocker_input.qty_ply_mod > 0 THEN stocker_input.qty_ply_mod ELSE stocker_input.qty_ply END) qty
+                FROM
+                    part_detail
+                    INNER JOIN stocker_input ON stocker_input.part_detail_id = part_detail.id
+                WHERE
+                    part_detail.from_part_detail = ?
+                    AND part_detail.part_status = 'complement'
+                    AND stocker_input.so_det_id IN (".$soDetPlaceholder.")
+                    AND (stocker_input.cancel != 'Y' OR stocker_input.cancel IS NULL OR stocker_input.cancel = '')
+                    AND stocker_input.stocker_reject IS NULL
+                GROUP BY
+                    stocker_input.so_det_id
+            ", array_merge([$partDetailSource->id], $soDetIds));
+
+            $cutting = collect($cutting)->keyBy("so_det_id");
+            $stocker = collect($stocker)->keyBy("so_det_id");
+
+            foreach ($soDetIds as $soDetId) {
+                $result->put($complementPart->id."-".$soDetId, [
+                    "cutting_qty" => intval($cutting[$soDetId]->qty ?? 0),
+                    "stocker_qty" => intval($stocker[$soDetId]->qty ?? 0),
+                ]);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Overview stock part complement per size : daftar form cutting part sumber vs daftar stocker part complement.
+     * Angka total sama dengan getComplementCuttingStock.
+     */
+    public function complementStockOverview(Request $request)
+    {
+        $partDetail = PartDetail::where("id", $request->part_detail_id)->first();
+        $partDetailSource = $partDetail ? PartDetail::where("id", $partDetail->from_part_detail)->first() : null;
+        $soDetId = $request->so_det_id;
+
+        if (!$partDetailSource || !$soDetId) {
+            return response()->json(["status" => 400, "message" => "Part sumber complement tidak ditemukan"], 400);
+        }
+
+        // Part sumber (panel - part)
+        $source = DB::table("part_detail")->
+            selectRaw("part.panel, master_part.nama_part")->
+            leftJoin("part", "part.id", "=", "part_detail.part_id")->
+            leftJoin("master_part", "master_part.id", "=", "part_detail.master_part_id")->
+            where("part_detail.id", $partDetailSource->id)->
+            first();
+
+        // Form cutting part sumber
+        $cutting = DB::select("
+            SELECT
+                form_cut_input.id,
+                form_cut_input.no_form,
+                form_cut_input.no_cut,
+                DATE(form_cut_input.waktu_selesai) tanggal,
+                form_cut_input.status,
+                SUM(form_cut_input_detail_output.qty_output_aktual) qty
+            FROM
+                form_cut_input_detail_output
+                INNER JOIN marker_input_detail ON marker_input_detail.id = form_cut_input_detail_output.marker_input_detail_id
+                LEFT JOIN form_cut_input ON form_cut_input.id = form_cut_input_detail_output.form_cut_input_id
+            WHERE
+                form_cut_input_detail_output.form_cut_input_id IN (SELECT form_id FROM part_form WHERE part_id = ?)
+                AND (form_cut_input_detail_output.part_detail_id = ? OR form_cut_input_detail_output.part_detail_id IS NULL)
+                AND marker_input_detail.so_det_id = ?
+            GROUP BY
+                form_cut_input.id
+            ORDER BY
+                form_cut_input.no_cut,
+                form_cut_input.id
+        ", [$partDetailSource->part_id, $partDetailSource->id, $soDetId]);
+
+        // Stocker semua part complement dari part sumber
+        $stocker = DB::select("
+            SELECT
+                stocker_input.id_qr_stocker,
+                form_cut_input.no_form,
+                form_cut_input.no_cut,
+                part.panel,
+                master_part.nama_part,
+                stocker_input.range_awal,
+                stocker_input.range_akhir,
+                (CASE WHEN stocker_input.qty_ply_mod > 0 THEN stocker_input.qty_ply_mod ELSE stocker_input.qty_ply END) qty,
+                stocker_input.created_at
+            FROM
+                part_detail
+                INNER JOIN stocker_input ON stocker_input.part_detail_id = part_detail.id
+                LEFT JOIN part ON part.id = part_detail.part_id
+                LEFT JOIN master_part ON master_part.id = part_detail.master_part_id
+                LEFT JOIN form_cut_input ON form_cut_input.id = stocker_input.form_cut_id
+            WHERE
+                part_detail.from_part_detail = ?
+                AND part_detail.part_status = 'complement'
+                AND stocker_input.so_det_id = ?
+                AND (stocker_input.cancel != 'Y' OR stocker_input.cancel IS NULL OR stocker_input.cancel = '')
+                AND stocker_input.stocker_reject IS NULL
+            ORDER BY
+                form_cut_input.no_cut,
+                stocker_input.range_awal
+        ", [$partDetailSource->id, $soDetId]);
+
+        return response()->json([
+            "status" => 200,
+            "source" => $source,
+            "cutting" => $cutting,
+            "stocker" => $stocker,
+            "cutting_qty" => collect($cutting)->sum("qty"),
+            "stocker_qty" => collect($stocker)->sum("qty"),
+        ]);
     }
 
     public function showPcs($formCutId = 0)
@@ -810,24 +998,29 @@ class StockerController extends Controller
             orderBy("updated_at", "desc")->
             first();
 
-        // Form Detail Output
+        // Form Detail Output (per part detail, fallback ke output tanpa part)
         if ($additional) {
             $formDetailOutput = FormCutInputDetailOutput::leftJoin("marker_input_detail", "marker_input_detail.id", "=", "form_cut_input_detail_output.marker_input_detail_id")->
                 where("form_cut_input_detail_output.form_cut_input_id", $formCutId)->
                 where("marker_input_detail.size", $size)->
                 where("form_cut_input_detail_output.group_roll", $groupRoll)->
+                whereRaw("(form_cut_input_detail_output.part_detail_id = '".$partDetailId."' OR form_cut_input_detail_output.part_detail_id IS NULL)")->
+                orderBy("form_cut_input_detail_output.part_detail_id", "desc")->
                 first();
         } else {
             $formDetailOutput = FormCutInputDetailOutput::leftJoin("marker_input_detail", "marker_input_detail.id", "=", "form_cut_input_detail_output.marker_input_detail_id")->
                 where("form_cut_input_detail_output.form_cut_input_id", $formCutId)->
                 where("marker_input_detail.so_det_id", $soDetId)->
                 where("form_cut_input_detail_output.group_roll", $groupRoll)->
+                whereRaw("(form_cut_input_detail_output.part_detail_id = '".$partDetailId."' OR form_cut_input_detail_output.part_detail_id IS NULL)")->
+                orderBy("form_cut_input_detail_output.part_detail_id", "desc")->
                 first();
         }
 
         $formDetailOutputLog = FormCutInputDetailOutputLog::
                 whereRaw("(form_cut_input_id_asal = '".$formCutId."' OR form_cut_input_id_tujuan = '".$formCutId."')")->
                 whereRaw("(size_asal = '".$size."' OR size_tujuan = '".$size."')")->
+                whereRaw("(part_detail_id_asal = '".$partDetailId."' OR part_detail_id_tujuan = '".$partDetailId."' OR (part_detail_id_asal IS NULL AND part_detail_id_tujuan IS NULL))")->
                 where("group_roll_asal", $groupRoll)->
                 first();
 
@@ -1061,6 +1254,65 @@ class StockerController extends Controller
         ];
     }
 
+    /**
+     * Simpan log print stocker yang bypass stock part complement ke stocker_input_bypass_log.
+     * Satu baris log per baris stocker (index form) yang di-bypass, dipanggil setelah stocker tersimpan.
+     */
+    private function storeComplementBypass(Request $request)
+    {
+        if (!$request->complement_bypass) {
+            return;
+        }
+
+        $indexes = json_decode($request->complement_bypass_indexes ?? "[]", true) ?: [];
+        $logs = [];
+
+        foreach ($indexes as $index) {
+            if (!isset($request['so_det_id'][$index])) {
+                continue;
+            }
+
+            // Stocker hasil print baris ini
+            $stockerIds = Stocker::where("form_cut_id", $request['form_cut_id'])->
+                where("part_detail_id", $request['part_detail_id'][$index])->
+                where("so_det_id", $request['so_det_id'][$index])->
+                where("shade", $request['group'][$index])->
+                when($request['group_stocker'][$index] ?? null, function ($query) use ($request, $index) {
+                    $query->where("group_stocker", $request['group_stocker'][$index]);
+                })->
+                whereRaw("(cancel IS NULL OR cancel != 'y') AND stocker_reject IS NULL")->
+                pluck("id")->
+                implode(",");
+
+            $logs[] = [
+                "form_cut_id" => $request['form_cut_id'],
+                "so_det_id" => $request['so_det_id'][$index],
+                "part_detail_id" => $request['part_detail_id'][$index],
+                "group_stocker" => $request['group_stocker'][$index] ?? null,
+                "ratio" => $request['ratio'][$index] ?? null,
+                "range_awal" => $request['range_awal'][$index] ?? null,
+                "range_akhir" => $request['range_akhir'][$index] ?? null,
+                "notes" => $request->complement_bypass_notes,
+                "stocker_ids" => substr($stockerIds, 0, 255),
+                "created_by" => Auth::user() ? Auth::user()->id : null,
+                "created_by_username" => Auth::user() ? Auth::user()->username : null,
+                "created_at" => Carbon::now(),
+                "updated_at" => Carbon::now(),
+            ];
+        }
+
+        if (count($logs) < 1) {
+            return;
+        }
+
+        // Log gagal disimpan tidak membatalkan print, tapi tetap tercatat di log aplikasi
+        try {
+            BypassStockerLog::insert($logs);
+        } catch (\Throwable $e) {
+            Log::error("Gagal simpan stocker_input_bypass_log", ["logs" => $logs, "error" => $e->getMessage()]);
+        }
+    }
+
     public function printStocker(Request $request, StockerService $stockerService, $index)
     {
         $data = [
@@ -1112,6 +1364,9 @@ class StockerController extends Controller
                     "cancel" => "y",
                 ]);
         }
+
+        // Log bypass stock complement
+        $this->storeComplementBypass($request);
 
         // Get Stocker Data for PDF Printing
         $dataStockers = $stockerService->getStockerForPrint([
@@ -1204,6 +1459,9 @@ class StockerController extends Controller
         // Modify Incomplete Mod Size
         $stockerService->modifyIncompleteModSizeQty($incompleteModSizeQty, $storeItemArr);
 
+        // Log bypass stock complement
+        $this->storeComplementBypass($request);
+
         $dataStockers = $stockerService->getStockerForPrint(["partDetailId" => $partDetailId, "formCutId" => $request["form_cut_id"]]);
 
         // generate pdf
@@ -1288,6 +1546,9 @@ class StockerController extends Controller
         $stockerService->modifyIncompleteModSizeQty($incompleteModSizeQty, $storeItemArr);
 
         // Fetch Stocker
+        // Log bypass stock complement
+        $this->storeComplementBypass($request);
+
         $dataStockers = $stockerService->getStockerForPrint(["multiPartDetail" => $request['generate_stocker'], "formCutId" => $request["form_cut_id"]]);
 
         // generate pdf
@@ -3941,6 +4202,61 @@ class StockerController extends Controller
             "status" => "400",
             "message" => "Stocker tidak valid",
         );
+    }
+
+    public function checkComplementCuttingStock(Request $request) {
+        $soDetId = $request->so_det_id;
+        $partDetailId = $request->part_detail_id;
+
+        $soDet = SoDet::where("id", $soDetId)->first();
+        $partDetail = PartDetail::where("id", $partDetailId)->first();
+        if ($soDetId && $partDetail) {
+            $partDetailSource = PartDetail::where("id", $partDetail->from_part_detail)->first();
+
+            if ($partDetailSource) {
+                $cuttingStocker = DB::select("
+                    select
+                        so_det_id,
+                        part_detail_id,
+                        SUM(cutting_qty) cutting_qty,
+                        SUM(stocker_qty) stocker_qty
+                    from (
+                        select
+                            so_det_id,
+                            part_detail_id,
+                            sum(qty_output_aktual) cutting_qty,
+                            0 stocker_qty
+                        from
+                            form_cut_input_detail_output
+                            left join marker_input_detail on marker_input_detail.id = form_cut_input_detail_output.marker_input_detail_id
+                        where
+                            part_detail_id = '".$partDetailSource->id."'
+                            and so_det_id = '".$soDet->id."'
+                        group by
+                            so_det_id, part_detail_id
+                        UNION ALL
+                        select
+                            so_det_id,
+                            part_detail_id,
+                            0 cutting_qty,
+                            SUM((CASE WHEN stocker_input.qty_ply_mod > 0 THEN stocker_input.qty_ply_mod ELSE stocker_input.qty_ply END)) stocker_qty
+                        from
+                            stocker_input
+                            left join part_detail on part_detail.id = stocker_input.part_detail_id
+                        WHERE
+                            (CASE WHEN part_detail.part_status = 'complement' THEN part_detail.from_part_detail = '".$partDetailSource->id."' ELSE part_detail.id = '".$partDetailId."' END)
+                            and so_det_id = '".$soDet->id."'
+                        GROUP BY
+                            so_det_id, part_detail_id
+                    ) cuttingStocker
+                    group by
+                        part_detail_id,
+                        so_det_id
+                ");
+
+                return response()->json(["status" => 200, "message" => "Data ditemukan", "data" => $cuttingStocker], 200);
+            }
+        }
     }
 }
 

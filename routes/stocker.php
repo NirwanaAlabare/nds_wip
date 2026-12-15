@@ -1,12 +1,19 @@
 <?php
 
 use App\Http\Controllers\Stocker\StockerController;
+use App\Http\Controllers\Stocker\StockerBypassLogController;
 use App\Http\Controllers\Stocker\StockerRejectController;
 use App\Http\Controllers\Stocker\ResetStockerFormLogController;
 use App\Http\Controllers\Stocker\StockerToolsController;
 use App\Http\Controllers\Stocker\YearSequenceController;
 
 Route::middleware('auth')->group(function () {
+    // Stocker Bypass Log (bypass stock part complement)
+    Route::controller(StockerBypassLogController::class)->prefix("stocker-bypass-log")->middleware('role:cutting')->group(function () {
+        Route::get('/', 'index')->name('stocker-bypass-log');
+        Route::post('/export', 'export')->name('export-stocker-bypass-log');
+    });
+
     // Stocker
     Route::controller(StockerController::class)->prefix("stocker")->middleware('role:cutting')->group(function () {
         Route::get('/', 'index')->name('stocker');
@@ -23,6 +30,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/count-stocker-update', 'countStockerUpdate')->name('count-stocker-update');
 
         Route::get('/stocker-part', 'part')->name('stocker-part');
+        Route::get('/complement-stock-overview', 'complementStockOverview')->name('complement-stock-overview');
 
         Route::get('/show-pcs/{formCutId?}', 'showPcs')->name('show-stocker-pcs');
         Route::post('/print-stocker-pcs/{index?}', 'printStockerPcs')->name('print-stocker-pcs');

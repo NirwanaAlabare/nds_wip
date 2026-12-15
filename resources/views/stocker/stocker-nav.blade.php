@@ -39,6 +39,12 @@
                     Pending Part Form <i class="fa-solid fa-hourglass-half"></i>
                 </a>
             </li>
+            <li>
+                <a href="{{ route('stocker-bypass-log') }}"
+                    class="dropdown-item {{ $routeName == 'stocker-bypass-log' ? 'active' : '' }}">
+                    Stocker Bypass Log <i class="fa-solid fa-unlock"></i>
+                </a>
+            </li>
         </ul>
     </li>
 @endrole

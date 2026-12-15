@@ -8,6 +8,8 @@ use App\Models\Cutting\FormCutInputDetailOutput;
 use App\Models\Cutting\FormCutInputDetailOutputLog;
 use App\Models\Marker\MarkerDetail;
 use App\Models\Stocker\Stocker;
+use App\Models\Part\PartForm;
+use App\Models\Part\PartDetail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -254,11 +256,49 @@ class CuttingSwitchingController extends Controller
             ->orderBy('part');
     }
 
+    // Cutoff query log switching (sementara nonaktif, pakai kondisional part log saja) :
+    // - log sebelum cutoff  : query lama, part asal/tujuan = semua part dari part form
+    // - log mulai cutoff    : query baru, part dari part_detail_id_asal / part_detail_id_tujuan di log
+    //                         (kalau masih kosong tetap fallback ke semua part dari part form)
+    // Isi dengan tanggal (mis. "2026-11-01 00:00:00") untuk mengaktifkan cutoff lagi.
+    private $switchingLogCutoff = null;
+
     private function switchingLogMergeQuery($dateFrom, $dateTo)
     {
         $start = $dateFrom . " 00:00:00";
         $end = $dateTo . " 23:59:59";
 
+        // Tanpa cutoff : semua log pakai query baru (kondisional ketika part log null)
+        if (!$this->switchingLogCutoff) {
+            $sql = $this->switchingLogMergeSql(null, true);
+
+            // 4 filter log (asal, tujuan, additional asal, additional tujuan)
+            $bindings = [$start, $end, $start, $end, $start, $end, $start, $end];
+
+            return DB::query()
+                ->fromRaw("(".$sql.") as switching_log", $bindings)
+                ->orderBy('created_at')
+                ->orderBy('id');
+        }
+
+        $oldSql = $this->switchingLogMergeSql("<", false);
+        $newSql = $this->switchingLogMergeSql(">=", true);
+
+        // Tiap query punya 4 filter log (asal, tujuan, additional asal, additional tujuan)
+        $logFilterBindings = [$start, $end, $this->switchingLogCutoff];
+        $bindings = array_merge(
+            $logFilterBindings, $logFilterBindings, $logFilterBindings, $logFilterBindings,
+            $logFilterBindings, $logFilterBindings, $logFilterBindings, $logFilterBindings
+        );
+
+        return DB::query()
+            ->fromRaw("(".$oldSql." UNION ALL ".$newSql.") as switching_log", $bindings)
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
+    private function switchingLogMergeSql($cutoffOperator, $usePartLog)
+    {
         // Log masuk periode jika waktu selesai form asal / form tujuan / update log ada di rentang tanggal.
         // Dipakai di kedua sisi UNION supaya out & in dari log yang sama selalu ikut bersamaan.
         $logFilter = "
@@ -267,10 +307,17 @@ class CuttingSwitchingController extends Controller
                 FROM form_cut_input_detail_output_logs l
                 LEFT JOIN form_cut_input fa ON fa.id = l.form_cut_input_id_asal
                 LEFT JOIN form_cut_input ft ON ft.id = l.form_cut_input_id_tujuan
-                WHERE l.created_at BETWEEN ? AND ?
+                WHERE l.created_at BETWEEN ? AND ?".($cutoffOperator ? " AND l.created_at ".$cutoffOperator." ?" : "")."
             )
         ";
-        $logFilterBindings = [$start, $end];
+
+        // Query baru : part sesuai part yang tercatat di log
+        $partAsalFilter = $usePartLog ? " AND (form_cut_input_detail_output_logs.part_detail_id_asal IS NULL OR pd_asal.id = form_cut_input_detail_output_logs.part_detail_id_asal)" : "";
+        $partTujuanFilter = $usePartLog ? " AND (form_cut_input_detail_output_logs.part_detail_id_tujuan IS NULL OR pd_tujuan.id = form_cut_input_detail_output_logs.part_detail_id_tujuan)" : "";
+
+        // Part complement tetap tampil kalau memang part itu yang tercatat di log
+        $complementAsal = $usePartLog ? " OR form_cut_input_detail_output_logs.part_detail_id_asal IS NOT NULL" : "";
+        $complementTujuan = $usePartLog ? " OR form_cut_input_detail_output_logs.part_detail_id_tujuan IS NOT NULL" : "";
 
         $sql = "
             SELECT
@@ -306,6 +353,7 @@ class CuttingSwitchingController extends Controller
                 ------------------------------------------------------------- */
                 SELECT
                         form_cut_input_detail_output_logs.id,
+                        (form_cut_input_detail_output_logs.part_detail_id_asal IS NOT NULL AND form_cut_input_detail_output_logs.part_detail_id_tujuan IS NOT NULL) part_log,
                         form_cut_input_detail_output_logs.group_roll_asal group_roll_asal,
                         form_asal.no_form no_form_asal,
                         DATE(form_asal.waktu_selesai) tanggal_form_asal,
@@ -339,7 +387,7 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN marker_input_detail marker_detail_asal ON marker_detail_asal.marker_id = marker_asal.id AND marker_detail_asal.size = form_cut_input_detail_output_logs.size_asal
                         LEFT JOIN master_sb_ws msb_asal ON msb_asal.id_so_det = (CASE WHEN form_cut_input_detail_output_logs.so_det_id_asal IS NOT NULL THEN form_cut_input_detail_output_logs.so_det_id_asal ELSE marker_detail_asal.so_det_id END)
                         LEFT JOIN part part_asal ON part_asal.act_costing_id = marker_asal.act_costing_id AND part_asal.panel = marker_asal.panel
-                        LEFT JOIN part_detail pd_asal ON pd_asal.part_id = part_asal.id AND (pd_asal.status IS NULL OR pd_asal.status = 'active')
+                        LEFT JOIN part_detail pd_asal ON pd_asal.part_id = part_asal.id AND (pd_asal.status IS NULL OR pd_asal.status = 'active')".$partAsalFilter."
                         LEFT JOIN part_detail pd_com ON pd_com.id = pd_asal.from_part_detail AND pd_asal.part_status = 'complement'
                         LEFT JOIN master_part mp_asal ON mp_asal.id = pd_asal.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
@@ -356,6 +404,7 @@ class CuttingSwitchingController extends Controller
                 ------------------------------------------------------------- */
                 SELECT
                         form_cut_input_detail_output_logs.id,
+                        (form_cut_input_detail_output_logs.part_detail_id_asal IS NOT NULL AND form_cut_input_detail_output_logs.part_detail_id_tujuan IS NOT NULL) part_log,
                         null as group_roll_asal,
                         null as no_form_asal,
                         null as tanggal_form_asal,
@@ -389,7 +438,7 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN marker_input_detail marker_detail_tujuan ON marker_detail_tujuan.marker_id = marker_tujuan.id AND marker_detail_tujuan.size = form_cut_input_detail_output_logs.size_tujuan
                         LEFT JOIN master_sb_ws msb_tujuan ON msb_tujuan.id_so_det = (CASE WHEN form_cut_input_detail_output_logs.so_det_id_tujuan IS NOT NULL THEN form_cut_input_detail_output_logs.so_det_id_tujuan ELSE marker_detail_tujuan.so_det_id END)
                         LEFT JOIN part part_tujuan ON part_tujuan.act_costing_id = marker_tujuan.act_costing_id AND part_tujuan.panel = marker_tujuan.panel
-                        LEFT JOIN part_detail pd_tujuan ON pd_tujuan.part_id = part_tujuan.id AND (pd_tujuan.status IS NULL OR pd_tujuan.status = 'active')
+                        LEFT JOIN part_detail pd_tujuan ON pd_tujuan.part_id = part_tujuan.id AND (pd_tujuan.status IS NULL OR pd_tujuan.status = 'active')".$partTujuanFilter."
                         LEFT JOIN part_detail pd_com ON pd_com.id = pd_tujuan.from_part_detail AND pd_tujuan.part_status = 'complement'
                         LEFT JOIN master_part mp_tujuan ON mp_tujuan.id = pd_tujuan.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
@@ -406,6 +455,7 @@ class CuttingSwitchingController extends Controller
                 ------------------------------------------------------------- */
                 SELECT
                         form_cut_input_detail_output_logs.id,
+                        (form_cut_input_detail_output_logs.part_detail_id_asal IS NOT NULL AND form_cut_input_detail_output_logs.part_detail_id_tujuan IS NOT NULL) part_log,
                         form_cut_input_detail_output_logs.group_roll_asal group_roll,
                         form_asal.no_form no_form,
                         DATE(form_asal.waktu_selesai) tanggal_form,
@@ -440,7 +490,7 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN form_cut_input form_asal ON form_asal.id = form_cut_input_detail_output_logs.form_cut_input_id_asal
                         LEFT JOIN master_sb_ws msb_asal ON msb_asal.id_so_det = stocker_ws_additional_detail_asal.so_det_id
                         LEFT JOIN part part_asal ON part_asal.act_costing_ws = stocker_ws_additional_asal.act_costing_ws AND part_asal.panel = stocker_ws_additional_asal.panel
-                        LEFT JOIN part_detail pd_asal ON pd_asal.part_id = part_asal.id AND (pd_asal.status IS NULL OR pd_asal.status = 'active')
+                        LEFT JOIN part_detail pd_asal ON pd_asal.part_id = part_asal.id AND (pd_asal.status IS NULL OR pd_asal.status = 'active')".$partAsalFilter."
                         LEFT JOIN part_detail pd_com ON pd_com.id = pd_asal.from_part_detail AND pd_asal.part_status = 'complement'
                         LEFT JOIN master_part mp_asal ON mp_asal.id = pd_asal.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
@@ -457,6 +507,7 @@ class CuttingSwitchingController extends Controller
                 ------------------------------------------------------------- */
                 SELECT
                         form_cut_input_detail_output_logs.id,
+                        (form_cut_input_detail_output_logs.part_detail_id_asal IS NOT NULL AND form_cut_input_detail_output_logs.part_detail_id_tujuan IS NOT NULL) part_log,
                         null as group_roll_asal,
                         null as no_form_asal,
                         null as tanggal_form_asal,
@@ -491,7 +542,7 @@ class CuttingSwitchingController extends Controller
                         LEFT JOIN form_cut_input form_tujuan ON form_tujuan.id = form_cut_input_detail_output_logs.form_cut_input_id_tujuan
                         LEFT JOIN master_sb_ws msb_tujuan ON msb_tujuan.id_so_det = stocker_ws_additional_detail_tujuan.so_det_id
                         LEFT JOIN part part_tujuan ON part_tujuan.act_costing_ws = stocker_ws_additional_tujuan.act_costing_ws AND part_tujuan.panel = stocker_ws_additional_tujuan.panel
-                        LEFT JOIN part_detail pd_tujuan ON pd_tujuan.part_id = part_tujuan.id AND (pd_tujuan.status IS NULL OR pd_tujuan.status = 'active')
+                        LEFT JOIN part_detail pd_tujuan ON pd_tujuan.part_id = part_tujuan.id AND (pd_tujuan.status IS NULL OR pd_tujuan.status = 'active')".$partTujuanFilter."
                         LEFT JOIN part_detail pd_com ON pd_com.id = pd_tujuan.from_part_detail AND pd_tujuan.part_status = 'complement'
                         LEFT JOIN master_part mp_tujuan ON mp_tujuan.id = pd_tujuan.master_part_id
                         LEFT JOIN part p_com ON p_com.id = pd_com.part_id
@@ -505,14 +556,13 @@ class CuttingSwitchingController extends Controller
             form_cut_input_detail_output_logs.id,
             -- Baris asal hanya berisi kolom *_asal, baris tujuan hanya *_tujuan.
             -- COALESCE jadi kunci bersama supaya asal & tujuan dengan panel/part yang sama jadi 1 baris.
-            COALESCE(panel_asal, panel_tujuan),
-            COALESCE(part_asal, part_tujuan)
+            ".($usePartLog
+                // Query baru : log dengan part tercatat jadi 1 baris (asal & tujuan bisa beda part)
+                ? "IF(part_log, '', COALESCE(panel_asal, panel_tujuan)), IF(part_log, '', COALESCE(part_asal, part_tujuan))"
+                : "COALESCE(panel_asal, panel_tujuan), COALESCE(part_asal, part_tujuan)")."
         ";
 
-        return DB::query()
-            ->fromRaw("($sql) as switching_log", array_merge($logFilterBindings, $logFilterBindings, $logFilterBindings, $logFilterBindings))
-            ->orderBy('created_at')
-            ->orderBy('id');
+        return $sql;
     }
 
     // Datatable log switching dari query yang diberikan
@@ -655,8 +705,41 @@ class CuttingSwitchingController extends Controller
         return view('cutting.switching.switching', ["page" => "dashboard-cutting"]);
     }
 
+    // Status part (part_custom sesuai color & tanggal form menimpa part_detail.part_status) dan panel asal part complement.
+    // $partDetailAlias / $formAlias : alias tabel part_detail & form_cut_input pada query pemanggil.
+    private function partComplementSelect($partDetailAlias, $formAlias, $prefix = "")
+    {
+        return "
+            COALESCE((
+                SELECT pc.set_part_status
+                FROM part_custom pc
+                WHERE pc.part_detail_id = {$partDetailAlias}.id
+                    AND pc.color = (SELECT mi.color FROM marker_input mi WHERE mi.id = {$formAlias}.marker_id)
+                    AND (pc.tanggal_berlaku IS NULL OR pc.tanggal_berlaku <= COALESCE(DATE({$formAlias}.waktu_selesai), DATE({$formAlias}.waktu_mulai), DATE({$formAlias}.tgl_input)))
+                ORDER BY pc.tanggal_berlaku DESC
+                LIMIT 1
+            ), {$partDetailAlias}.part_status) {$prefix}part_status,
+            (
+                SELECT p_com.panel
+                FROM part_detail pd_com
+                LEFT JOIN part p_com ON p_com.id = pd_com.part_id
+                WHERE pd_com.id = {$partDetailAlias}.from_part_detail
+            ) {$prefix}panel_com
+        ";
+    }
+
     public function show($id = 0) {
         $form = FormCutInput::where("id", $id)->first();
+
+        // Keterangan complement per part detail output form ini (untuk judul section part)
+        $partDetailIds = $form ? $form->formCutInputDetailOutputs()->whereNotNull("part_detail_id")->distinct()->pluck("part_detail_id") : collect();
+        $partComplements = $partDetailIds->count() > 0 ? PartDetail::selectRaw("part_detail.id, ".$this->partComplementSelect("part_detail", "form_cut_input"))->
+            leftJoin("form_cut_input", function ($join) use ($id) {
+                $join->where("form_cut_input.id", $id);
+            })->
+            whereIn("part_detail.id", $partDetailIds)->
+            get()->
+            keyBy("id") : collect();
 
         // Get Costing List (From act_costing SB) by Buyer
         $orders = DB::select("select id_act_cost, ws from master_sb_ws where tgl_kirim >= DATE_SUB( CURRENT_DATE, INTERVAL 1 YEAR ) group by id_act_cost");
@@ -665,16 +748,25 @@ class CuttingSwitchingController extends Controller
         $logs = FormCutInputDetailOutputLog::selectRaw("
                 form_cut_input_detail_output_logs.*,
                 asal.no_form as no_form_asal,
-                tujuan.no_form as no_form_tujuan
+                tujuan.no_form as no_form_tujuan,
+                master_part_asal.nama_part as part_asal,
+                master_part_tujuan.nama_part as part_tujuan,
+                ".$this->partComplementSelect("part_detail_asal", "asal", "asal_").",
+                ".$this->partComplementSelect("part_detail_tujuan", "tujuan", "tujuan_")."
             ")
             ->leftJoin("form_cut_input as asal", "asal.id", "=", "form_cut_input_detail_output_logs.form_cut_input_id_asal")
             ->leftJoin("form_cut_input as tujuan", "tujuan.id", "=", "form_cut_input_detail_output_logs.form_cut_input_id_tujuan")
-            ->where('form_cut_input_id_asal', $id)
-            ->orWhere('form_cut_input_id_tujuan', $id)
+            ->leftJoin("part_detail as part_detail_asal", "part_detail_asal.id", "=", "form_cut_input_detail_output_logs.part_detail_id_asal")
+            ->leftJoin("master_part as master_part_asal", "master_part_asal.id", "=", "part_detail_asal.master_part_id")
+            ->leftJoin("part_detail as part_detail_tujuan", "part_detail_tujuan.id", "=", "form_cut_input_detail_output_logs.part_detail_id_tujuan")
+            ->leftJoin("master_part as master_part_tujuan", "master_part_tujuan.id", "=", "part_detail_tujuan.master_part_id")
+            ->where(function ($query) use ($id) {
+                $query->where('form_cut_input_id_asal', $id)->orWhere('form_cut_input_id_tujuan', $id);
+            })
             ->orderBy('form_cut_input_detail_output_logs.created_at', 'desc')
             ->get();
 
-        return view("cutting.switching.switching-detail", ["page" => "dashboard-cutting", "form" => $form, "orders" => $orders, "logs" => $logs]);
+        return view("cutting.switching.switching-detail", ["page" => "dashboard-cutting", "form" => $form, "orders" => $orders, "logs" => $logs, "partComplements" => $partComplements]);
     }
 
     public function getFormList(Request $request) {
@@ -702,11 +794,25 @@ class CuttingSwitchingController extends Controller
         return $sizes;
     }
 
+    public function getFormPartList(Request $request) {
+        $parts = PartForm::selectRaw("part_detail.id, part_detail.master_part_id, master_part.nama_part, master_part.bag, ".$this->partComplementSelect("part_detail", "form_cut_input"))->
+            leftJoin("part_detail", "part_detail.part_id", "=", "part_form.part_id")->
+            leftJoin("master_part", "master_part.id", "=", "part_detail.master_part_id")->
+            leftJoin("form_cut_input", "form_cut_input.id", "=", "part_form.form_id")->
+            where("part_form.form_id", $request->form_cut_id)->
+            where("part_detail.status", "active")->
+            groupBy("part_detail.id")->
+            get();
+
+        return $parts;
+    }
+
     public function store(Request $request) {
         $validatedRequest = $request->validate([
             "id" => "required",
             "form_cut_id" => "required",
             "marker_detail_id" => "required",
+            "part_detail_id" => "nullable",
             "group_roll" => "required",
             "qty" => "required|numeric|gt:0"
         ]);
@@ -794,8 +900,31 @@ class CuttingSwitchingController extends Controller
                 );
             }
 
+            // Part tujuan harus milik form tujuan
+            $toPartDetail = PartDetail::find($toPartDetailId);
+            if ($toPartDetail) {
+                if (!PartForm::where("form_id", $toForm->id)->where("part_id", $toPartDetail->part_id)->exists()) {
+                    DB::rollBack();
+                    return response()->json(["status" => 400, "message" => "Part tujuan tidak sesuai dengan form tujuan"], 400);
+                }
+            } else if (PartForm::where("form_id", $toForm->id)->exists()) {
+                DB::rollBack();
+                return response()->json(["status" => 400, "message" => "Part tujuan belum dipilih"], 400);
+            }
+
             $qty = $validatedRequest["qty"];
             $groupRoll = $validatedRequest["group_roll"];
+
+            $toOutput = FormCutInputDetailOutput::where("form_cut_input_id", $toForm->id)
+                ->where("marker_input_detail_id", $toMarkerDetail->id)
+                ->where("part_detail_id", $toPartDetailId)
+                ->where("group_roll", $groupRoll)
+                ->first();
+
+            if ($toOutput && $toOutput->id == $fromOutput->id) {
+                DB::rollBack();
+                return response()->json(["status" => 400, "message" => "Tujuan sama dengan asal"], 400);
+            }
 
             // 3. Validasi kuantitas sumber (Source)
             if ($fromOutput->qty_output_aktual < $qty) {
@@ -808,11 +937,6 @@ class CuttingSwitchingController extends Controller
             $fromOutput->save();
 
             // 5. Update atau Buat data tujuan (Destination)
-            $toOutput = FormCutInputDetailOutput::where("form_cut_input_id", $toForm->id)
-                ->where("marker_input_detail_id", $toMarkerDetail->id)
-                ->where("group_roll", $groupRoll)
-                ->first();
-
             if ($toOutput) {
                 $toOutput->qty_output_aktual += $qty; // Langsung tambahkan ke qty aktual
                 $toOutput->save();
@@ -821,6 +945,7 @@ class CuttingSwitchingController extends Controller
                     "form_cut_input_id" => $toForm->id,
                     "group_roll" => $groupRoll,
                     "marker_input_detail_id" => $toMarkerDetail->id,
+                    "part_detail_id" => $toPartDetailId,
                     "size_asal" => $toMarkerDetail->size,
                     "ratio" => $toMarkerDetail->ratio,
                     "total_lembar_gelaran" => 0, // Awalnya 0 karena ini adalah hasil transfer
@@ -838,6 +963,10 @@ class CuttingSwitchingController extends Controller
                 "group_roll_asal" => $fromOutput->group_roll,
                 "size_asal" => $fromMarkerDetail->size,
                 "size_tujuan" => $toMarkerDetail->size,
+                "so_det_id_asal" => $fromMarkerDetail->so_det_id,
+                "so_det_id_tujuan" => $toMarkerDetail->so_det_id,
+                "part_detail_id_asal" => $fromOutput->part_detail_id,
+                "part_detail_id_tujuan" => $toPartDetailId,
                 "qty_transfer" => $qty,
                 "is_active" => 1,
                 "created_by" => Auth::user()->username
@@ -865,6 +994,7 @@ class CuttingSwitchingController extends Controller
             'transfers.*.from_form_cut_id' => 'required|exists:form_cut_input,id',
             'transfers.*.form_cut_id' => 'required|exists:form_cut_input,id',
             'transfers.*.marker_detail_id' => 'required|exists:marker_input_detail,id',
+            'transfers.*.part_detail_id' => 'nullable',
             'transfers.*.group_roll' => 'required',
             'transfers.*.qty' => 'required|numeric|gt:0',
         ]);
@@ -938,7 +1068,31 @@ class CuttingSwitchingController extends Controller
                     );
                 }
 
+                // Part tujuan harus milik form tujuan
+                $toPartDetailId = $transfer["part_detail_id"] ?? null;
+                $toPartDetail = PartDetail::find($toPartDetailId);
+                if ($toPartDetail) {
+                    if (!PartForm::where("form_id", $toForm->id)->where("part_id", $toPartDetail->part_id)->exists()) {
+                        DB::rollBack();
+                        return response()->json(["status" => 400, "message" => "Part tujuan size ".$toMarkerDetail->size." tidak sesuai dengan form tujuan"], 400);
+                    }
+                } else if (PartForm::where("form_id", $toForm->id)->exists()) {
+                    DB::rollBack();
+                    return response()->json(["status" => 400, "message" => "Part tujuan size ".$toMarkerDetail->size." belum dipilih"], 400);
+                }
+
                 $qty = $transfer["qty"];
+
+                $toOutput = FormCutInputDetailOutput::where("form_cut_input_id", $toForm->id)
+                    ->where("marker_input_detail_id", $toMarkerDetail->id)
+                    ->where("part_detail_id", $toPartDetailId)
+                    ->where("group_roll", $transfer["group_roll"])
+                    ->first();
+
+                if ($toOutput && $toOutput->id == $fromOutput->id) {
+                    DB::rollBack();
+                    return response()->json(["status" => 400, "message" => "Tujuan size ".$fromMarkerDetail->size." sama dengan asal"], 400);
+                }
 
                 // 3. Validasi kuantitas
                 if ($fromOutput->qty_output_aktual < $qty) {
@@ -951,21 +1105,16 @@ class CuttingSwitchingController extends Controller
                 $fromOutput->save();
 
                 // 5. Update atau Buat data tujuan (Destination)
-                $toOutput = FormCutInputDetailOutput::where("form_cut_input_id", $toForm->id)
-                    ->where("marker_input_detail_id", $toMarkerDetail->id)
-                    ->where("group_roll", $transfer["group_roll"])
-                    ->first();
-
                 if ($toOutput) {
                     $toOutput->qty_output_aktual += $qty;
                     $toOutput->save();
                 } else {
                     // Logika create sama seperti di fungsi store
-                    FormCutInputDetailOutput::create([ "form_cut_input_id" => $toForm->id, "group_roll" => $transfer["group_roll"], "marker_input_detail_id" => $toMarkerDetail->id, "size_asal" => $toMarkerDetail->size, "ratio" => $toMarkerDetail->ratio, "total_lembar_gelaran" => 0, "qty_output_original" => 0, "qty_output_aktual" => $qty, "is_active" => 1, "created_by" => Auth::user()->username ]);
+                    FormCutInputDetailOutput::create([ "form_cut_input_id" => $toForm->id, "group_roll" => $transfer["group_roll"], "marker_input_detail_id" => $toMarkerDetail->id, "part_detail_id" => $toPartDetailId, "size_asal" => $toMarkerDetail->size, "ratio" => $toMarkerDetail->ratio, "total_lembar_gelaran" => 0, "qty_output_original" => 0, "qty_output_aktual" => $qty, "is_active" => 1, "created_by" => Auth::user()->username ]);
                 }
 
                 // 6. Log
-                FormCutInputDetailOutputLog::create([ "form_cut_input_id_asal" => $fromForm->id, "form_cut_input_id_tujuan" => $toForm->id, "group_roll_asal" => $fromOutput->group_roll, "size_asal" => $fromMarkerDetail->size, "size_tujuan" => $toMarkerDetail->size, "qty_transfer" => $qty, "is_active" => 1, "created_by" => Auth::user()->username ]);
+                FormCutInputDetailOutputLog::create([ "form_cut_input_id_asal" => $fromForm->id, "form_cut_input_id_tujuan" => $toForm->id, "group_roll_asal" => $fromOutput->group_roll, "size_asal" => $fromMarkerDetail->size, "size_tujuan" => $toMarkerDetail->size, "so_det_id_asal" => $fromMarkerDetail->so_det_id, "so_det_id_tujuan" => $toMarkerDetail->so_det_id, "part_detail_id_asal" => $fromOutput->part_detail_id, "part_detail_id_tujuan" => $toPartDetailId, "qty_transfer" => $qty, "is_active" => 1, "created_by" => Auth::user()->username ]);
                 $successCount++;
             }
 
@@ -1053,6 +1202,7 @@ class CuttingSwitchingController extends Controller
             // 4. Find and revert destination output (subtract from destination)
             $toOutput = FormCutInputDetailOutput::where('form_cut_input_id', $toForm->id)
                 ->where('marker_input_detail_id', $toMarkerDetail->id)
+                ->where('part_detail_id', $log->part_detail_id_tujuan)
                 ->where('group_roll', $log->group_roll_asal) // Assuming destination group_roll is same as source
                 ->first();
 
@@ -1067,6 +1217,7 @@ class CuttingSwitchingController extends Controller
             // 5. Find and revert source output (add back to source)
             $fromOutput = FormCutInputDetailOutput::where('form_cut_input_id', $fromForm->id)
                 ->where('marker_input_detail_id', $fromMarkerDetail->id)
+                ->where('part_detail_id', $log->part_detail_id_asal)
                 ->where('group_roll', $log->group_roll_asal)
                 ->first();
 
