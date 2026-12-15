@@ -20,6 +20,7 @@ use App\Exports\ExportReportCuttingSinglePage;
 use App\Http\Controllers\Controller;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Cutting\ScannedItem;
+use App\Services\CuttingService;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11254,12 +11255,12 @@ class ReportCuttingController extends Controller
                         query_cutting.color,
                         query_cutting.size,
                         query_cutting.dest,
-                        query_cutting.part_id,
-                        query_cutting.panel,
-                        query_cutting.panel_status,
-                        query_cutting.part_detail_id,
-                        query_cutting.nama_part,
-                        query_cutting.part_status,
+                        part.id part_id,
+                        part.panel,
+                        part.panel_status,
+                        part_detail.id part_detail_id,
+                        mp.nama_part,
+                        part_detail.part_status,
                         0 saldo_awal,
                         0 switching_in_cutt_before,
                         0 switching_out_cutt_before,
@@ -11284,14 +11285,17 @@ class ReportCuttingController extends Controller
                         query_cutting.status
                     from
                         query_cutting
-                        left join part on part.act_costing_ws = query_cutting.ws and part.id = query_cutting.part_id
+                        left join part on part.act_costing_ws = query_cutting.ws
                         left join part_detail on part_detail.part_id = part.id
                         left join master_part mp on mp.id = part_detail.master_part_id
                         left join part_custom pcust on pcust.part_id = part.id and pcust.part_detail_id = part_detail.id and pcust.color = query_cutting.color and (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END)
                     where
-                        part.panel_status != 'COMPLEMENT' and COALESCE(pcust.set_part_status, part_detail.part_status) != 'COMPLEMENT'
+                        COALESCE(pcust.set_part_status, part_detail.part_status) != 'COMPLEMENT'
                         AND part_detail.status = 'active'
                     group by
+                        query_cutting.ws,
+                        query_cutting.color,
+                        query_cutting.size,
                         part.id,
                         part_detail.id
                 )
@@ -11351,6 +11355,48 @@ class ReportCuttingController extends Controller
         }
 
         return $query;
+    }
+
+    public function stock_checker_wip_cutting(Request $request, CuttingService $cuttingService)
+    {
+        if ($request->ajax()) {
+            $start_date = $request->input('start_date');
+            $end_date   = $request->input('end_date');
+
+            if (!$start_date || !$end_date) {
+                return response()->json(['data' => []]);
+            }
+
+            try {
+                [$query, $bindings] = $cuttingService->applyStockCheckerWipCuttingFilter(
+                    $this->buildReportMutasiWipCuttingDetailQuery($start_date, $end_date, '2026-03-01'),
+                    $start_date,
+                    [
+                        'ws'        => $request->input('ws'),
+                        'color'     => $request->input('color'),
+                        'size'      => $request->input('size'),
+                        'so_det_id' => $request->input('so_det_id'),
+                    ]
+                );
+            } catch (\InvalidArgumentException $e) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+
+            $rows = $cuttingService->filterStockCheckerRowsByPanelPart(
+                DB::select($query, $bindings),
+                $request->input('panel'),
+                $request->input('part')
+            );
+
+            return DataTables::of($rows)->toJson();
+        }
+
+        return view('cutting.report.stock_checker_wip_cutting', [
+            'page'           => 'dashboard-cutting',
+            'subPageGroup'   => 'cutting-report',
+            'subPage'        => 'stock_checker_wip_cutting',
+            'containerFluid' => true,
+        ]);
     }
 
     public function report_mutasi_wip_cutting_detail(Request $request)

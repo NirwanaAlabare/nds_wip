@@ -592,6 +592,8 @@ class StockerService
 
         $rangeAwal = 0;
         $sizeRangeAkhir = collect();
+        $sizeRangeAwal = [];
+        $sizeRangeStep = [];
 
         $rangeAwalAdd = 0;
         $sizeRangeAkhirAdd = collect();
@@ -608,6 +610,8 @@ class StockerService
             if ($currentPartSplit) {
                 $rangeAwal = 0;
                 $sizeRangeAkhir = collect();
+                $sizeRangeAwal = [];
+                $sizeRangeStep = [];
 
                 $rangeAwalAdd = 0;
                 $sizeRangeAkhirAdd = collect();
@@ -619,6 +623,8 @@ class StockerService
                 if ($formCut->color != $currentColor) {
                     $rangeAwal = 0;
                     $sizeRangeAkhir = collect();
+                    $sizeRangeAwal = [];
+                    $sizeRangeStep = [];
 
                     $rangeAwalAdd = 0;
                     $sizeRangeAkhirAdd = collect();
@@ -651,20 +657,27 @@ class StockerService
                         $stocker->qty_ply_mod = null;
                     }
 
-                    if (isset($sizeRangeAkhir[$stocker->so_det_id]) && ($currentStockerSize != $stocker->so_det_id)) {
-                        $rangeAwal = $sizeRangeAkhir[$stocker->so_det_id] + 1;
-                        $sizeRangeAkhir[$stocker->so_det_id] = ($sizeRangeAkhir[$stocker->so_det_id] + $lembarGelaran);
+                    // Range per size + part (sama dengan form regular)
+                    $rangeKey = $stocker->so_det_id."-".$stocker->part_detail_id;
+                    $rangeStep = $formCut->id_form."-".$stocker->group_stocker."-".$stocker->ratio;
 
-                        $currentStockerSize = $stocker->so_det_id;
-                    } else if (!isset($sizeRangeAkhir[$stocker->so_det_id])) {
+                    if (isset($sizeRangeAkhir[$rangeKey]) && ($sizeRangeStep[$rangeKey] ?? null) != $rangeStep) {
+                        $rangeAwal = $sizeRangeAkhir[$rangeKey] + 1;
+                        $sizeRangeAkhir[$rangeKey] = ($sizeRangeAkhir[$rangeKey] + $lembarGelaran);
+                    } else if (!isset($sizeRangeAkhir[$rangeKey])) {
                         $rangeAwal =  1;
-                        $sizeRangeAkhir->put($stocker->so_det_id, $lembarGelaran);
+                        $sizeRangeAkhir->put($rangeKey, $lembarGelaran);
+                    } else {
+                        $rangeAwal = $sizeRangeAwal[$rangeKey];
                     }
+
+                    $sizeRangeAwal[$rangeKey] = $rangeAwal;
+                    $sizeRangeStep[$rangeKey] = $rangeStep;
 
                     // $stocker->so_det_id && (($sizeRangeAkhir[$stocker->so_det_id] - ($rangeAwal-1)) != $stocker->qty_ply || $stocker->qty_ply < 1) ? ($stocker->qty_ply_mod = ($sizeRangeAkhir[$stocker->so_det_id] - ($rangeAwal-1))) : $stocker->qty_ply_mod = $stocker->qty_ply_mod;
                     $stocker->qty_ply_mod = $stocker->qty_ply_mod;
                     $stocker->range_awal = $rangeAwal;
-                    $stocker->range_akhir = isset($sizeRangeAkhir[$stocker->so_det_id]) ? $sizeRangeAkhir[$stocker->so_det_id] : $rangeAwal + $lembarGelaran;
+                    $stocker->range_akhir = isset($sizeRangeAkhir[$rangeKey]) ? $sizeRangeAkhir[$rangeKey] : $rangeAwal + $lembarGelaran;
                     $stocker->save();
 
                     if ($stocker->qty_ply < 1 && $stocker->qty_ply_mod < 1) {
@@ -726,6 +739,7 @@ class StockerService
                 $dataRatioOutput = FormCutInputDetailOutput::selectRaw("
                         form_cut_input_detail_output.marker_input_detail_id marker_detail_id,
                         form_cut_input_detail_output.group_roll,
+                        form_cut_input_detail_output.part_detail_id,
                         form_cut_input_detail_output.qty_output_aktual
                     ")->
                     where("form_cut_input_detail_output.form_cut_input_id", $formCut->id_form)->
@@ -790,7 +804,8 @@ class StockerService
                             else {
 
                                 // Get Ratio Output Data
-                                $currentOutput = $dataRatioOutput ? $dataRatioOutput->where("marker_detail_id", $markerDetailId)->where("group_roll", $currentGroupRoll)->first() : null;
+                                // Output per part detail, fallback ke output tanpa part (form lama / belum terhubung ke part)
+                                $currentOutput = $dataRatioOutput ? $dataRatioOutput->where("marker_detail_id", $markerDetailId)->where("group_roll", $currentGroupRoll)->whereIn("part_detail_id", [$partDetailId, null])->sortByDesc("part_detail_id")->first() : null;
 
                                 if ($currentOutput) {
                                     $currentOutputStock = $currentOutput['qty_output_aktual'];
@@ -830,55 +845,58 @@ class StockerService
                         }
                     }
 
-                    if ($currentStockerPart == $stocker->part_detail_id) {
-                        // Modify Size Qty Check
-                        if ($stockerForm->filter(function ($item) use ($stocker) { return $item->size == $stocker->size; })->max("ratio") == $stocker->ratio) {
+                    // Range dihitung per size + part : qty output tiap part bisa berbeda (switching per part)
+                    $rangeKey = $stocker->so_det_id."-".$stocker->part_detail_id;
+                    $rangeStep = $formCut->id_form."-".$stocker->group_stocker."-".$stocker->ratio;
 
-                            $modifyThis = null;
-                            if ($currentModifySizeQty > 0) {
-                                $modifyThis = $modifySizeQty->where("group_stocker", $stocker->group_stocker)->where("so_det_id", $stocker->so_det_id)->first();
-                            } else {
-                                if ($stockerForm->min("group_stocker") == $stocker->group_stocker) {
-                                    $modifyThis = $modifySizeQty->where("so_det_id", $stocker->so_det_id)->first();
-                                }
-                            }
+                    // Modify Size Qty Check
+                    if ($stockerForm->filter(function ($item) use ($stocker) { return $item->size == $stocker->size; })->max("ratio") == $stocker->ratio) {
 
-                            if ($modifyThis) {
-                                $lembarGelaran = ($stocker->qty_ply < 1 ? 0 : $lembarGelaran) + $modifyThis->difference_qty;
-                                if ($lembarGelaran < 0) {
-                                    array_push($incompleteModSizeQty, [
-                                        "form_cut_id"    => $stocker->form_cut_id,
-                                        "so_det_id"      => $stocker->so_det_id,
-                                        'part_detail_id' => $stocker->part_detail_id,
-                                        'shade'          => $stocker->shade,
-                                        "group_stocker"  => $stocker->group_stocker,
-                                        "ratio"          => $stocker->ratio+1,
-                                        "qty"            => $lembarGelaran,
-                                    ]);
-                                }
+                        $modifyThis = null;
+                        if ($currentModifySizeQty > 0) {
+                            $modifyThis = $modifySizeQty->where("group_stocker", $stocker->group_stocker)->where("so_det_id", $stocker->so_det_id)->first();
+                        } else {
+                            if ($stockerForm->min("group_stocker") == $stocker->group_stocker) {
+                                $modifyThis = $modifySizeQty->where("so_det_id", $stocker->so_det_id)->first();
                             }
                         }
 
-                        // Stocker Separate Ratio Check
-                        $separate = StockerSeparateDetail::selectRaw("stocker_separate_detail.*")->leftJoin("stocker_separate", "stocker_separate.id", "=", "stocker_separate_detail.separate_id")->where("form_cut_id", $formCut->id_form)->where("so_det_id", $stocker->so_det_id)->where("group_stocker", $stocker->group_stocker)->where("group_roll", $stocker->shade)->where("urutan", $stocker->ratio)->first();
-
-                        if ($separate) {
-                            $lembarGelaran = $separate->qty;
-                            $stocker->qty_ply_mod = null;
-                        }
-
-                        if (isset($sizeRangeAkhir[$stocker->so_det_id]) && ($currentStockerSize != $stocker->so_det_id || $currentStockerGroup != $stocker->group_stocker || $currentStockerRatio != $stocker->ratio)) {
-                            $rangeAwal = $sizeRangeAkhir[$stocker->so_det_id] + 1;
-                            $sizeRangeAkhir[$stocker->so_det_id] = ($sizeRangeAkhir[$stocker->so_det_id] + $lembarGelaran);
-
-                            $currentStockerSize = $stocker->so_det_id;
-                            $currentStockerGroup = $stocker->group_stocker;
-                            $currentStockerRatio = $stocker->ratio;
-                        } else if (!isset($sizeRangeAkhir[$stocker->so_det_id])) {
-                            $rangeAwal =  1;
-                            $sizeRangeAkhir->put($stocker->so_det_id, $lembarGelaran);
+                        if ($modifyThis) {
+                            $lembarGelaran = ($stocker->qty_ply < 1 ? 0 : $lembarGelaran) + $modifyThis->difference_qty;
+                            if ($lembarGelaran < 0) {
+                                array_push($incompleteModSizeQty, [
+                                    "form_cut_id"    => $stocker->form_cut_id,
+                                    "so_det_id"      => $stocker->so_det_id,
+                                    'part_detail_id' => $stocker->part_detail_id,
+                                    'shade'          => $stocker->shade,
+                                    "group_stocker"  => $stocker->group_stocker,
+                                    "ratio"          => $stocker->ratio+1,
+                                    "qty"            => $lembarGelaran,
+                                ]);
+                            }
                         }
                     }
+
+                    // Stocker Separate Ratio Check
+                    $separate = StockerSeparateDetail::selectRaw("stocker_separate_detail.*")->leftJoin("stocker_separate", "stocker_separate.id", "=", "stocker_separate_detail.separate_id")->where("form_cut_id", $formCut->id_form)->where("so_det_id", $stocker->so_det_id)->where("group_stocker", $stocker->group_stocker)->where("group_roll", $stocker->shade)->where("urutan", $stocker->ratio)->first();
+
+                    if ($separate) {
+                        $lembarGelaran = $separate->qty;
+                        $stocker->qty_ply_mod = null;
+                    }
+
+                    if (isset($sizeRangeAkhir[$rangeKey]) && ($sizeRangeStep[$rangeKey] ?? null) != $rangeStep) {
+                        $rangeAwal = $sizeRangeAkhir[$rangeKey] + 1;
+                        $sizeRangeAkhir[$rangeKey] = ($sizeRangeAkhir[$rangeKey] + $lembarGelaran);
+                    } else if (!isset($sizeRangeAkhir[$rangeKey])) {
+                        $rangeAwal =  1;
+                        $sizeRangeAkhir->put($rangeKey, $lembarGelaran);
+                    } else {
+                        $rangeAwal = $sizeRangeAwal[$rangeKey];
+                    }
+
+                    $sizeRangeAwal[$rangeKey] = $rangeAwal;
+                    $sizeRangeStep[$rangeKey] = $rangeStep;
 
                     // don't change qty ply mod
                     // $stocker->so_det_id && (isset($sizeRangeAkhir[$stocker->so_det_id]) && ($sizeRangeAkhir[$stocker->so_det_id] - ($rangeAwal-1)) != $stocker->qty_ply || $stocker->qty_ply < 1) ? ($stocker->qty_ply_mod = ($sizeRangeAkhir[$stocker->so_det_id] - ($rangeAwal-1))) : $stocker->qty_ply_mod = $stocker->qty_ply_mod;
@@ -886,7 +904,7 @@ class StockerService
 
                     // Stocker Range
                     $stocker->range_awal = $rangeAwal;
-                    $stocker->range_akhir = isset($sizeRangeAkhir[$stocker->so_det_id]) ? $sizeRangeAkhir[$stocker->so_det_id] : $rangeAwal + $lembarGelaran;
+                    $stocker->range_akhir = isset($sizeRangeAkhir[$rangeKey]) ? $sizeRangeAkhir[$rangeKey] : $rangeAwal + $lembarGelaran;
 
                     $stocker->save();
 
@@ -912,7 +930,7 @@ class StockerService
                         $stocker->save();
                     }
 
-                    \Log::info([$stocker, $rangeAwal, isset($sizeRangeAkhir[$stocker->so_det_id]) ? $sizeRangeAkhir[$stocker->so_det_id] : $rangeAwal + $lembarGelaran]);
+                    \Log::info([$stocker, $rangeAwal, isset($sizeRangeAkhir[$rangeKey]) ? $sizeRangeAkhir[$rangeKey] : $rangeAwal + $lembarGelaran]);
                 }
 
                 $emptyArr = [];

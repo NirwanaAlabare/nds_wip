@@ -127,6 +127,51 @@
         </form>
     </div>
 
+    {{-- Cek Stock WIP Cutting (stocker di list tmp) --}}
+    <div class="modal fade" id="cekStockModal" tabindex="-1" role="dialog" aria-labelledby="cekStockModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header bg-sb text-light">
+                    <h1 class="modal-title fs-5" id="cekStockModalLabel"><i class="fa fa-boxes"></i> Cek Stock WIP Cutting</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted mb-2">
+                        <small>
+                            Saldo akhir WIP Cutting hari ini untuk stocker di List Data (belum pernah DC In).
+                            Qty Scan dijumlah per WS / Color / Size / Panel / Part.
+                        </small>
+                    </p>
+                    <div class="table-responsive">
+                        <table id="datatable-cek-stock" class="table table-bordered table-sm w-100 display nowrap">
+                            <thead>
+                                <tr>
+                                    <th>WS</th>
+                                    <th>Color</th>
+                                    <th>Size</th>
+                                    <th>Panel</th>
+                                    <th>Part</th>
+                                    <th>Qty Scan</th>
+                                    <th>Saldo WIP Cutting</th>
+                                    <th>Sisa Setelah DC In</th>
+                                    <th>Status</th>
+                                    <th>Jumlah Stocker</th>
+                                    <th>Stocker</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" onclick="reloadCekStock()"><i class="fa fa-sync"></i> Refresh</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- Store DC In --}}
     <form action="{{ route('store-dc-in') }}" method="post" id="store-dc-in" name='form' onsubmit="submitForm(this, event)">
         @csrf
@@ -289,6 +334,9 @@
                         Selected : <span id="checked-stocker-count" class="fw-bold">0</span>
                     </p>
                     <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-info btn-sm my-3" onclick="showCekStock()">
+                            <i class="fa fa-boxes"></i> Cek Stock
+                        </button>
                         <button type="button" data-bs-toggle="modal" data-bs-target="#updateMassTmpDcModal" class="btn btn-primary btn-sm my-3" onclick="editCheckedTmpDcIn()">
                             <i class="fa fa-edit"></i> Edit Selected Stocker
                         </button>
@@ -1119,6 +1167,84 @@
                     title: 'Warning',
                     html: 'Harap ceklis stocker yang akan di hapus',
                 })
+            }
+        }
+
+        // Cek Stock WIP Cutting (stocker di list tmp)
+        let cekStockTable = null;
+
+        function showCekStock() {
+            $('#cekStockModal').modal('show');
+
+            // Tabel dibuat sekali saja, berikutnya cukup reload
+            if (cekStockTable) {
+                cekStockTable.ajax.reload();
+                return;
+            }
+
+            cekStockTable = $('#datatable-cek-stock').DataTable({
+                processing: true,
+                serverSide: true,
+                pageLength: 10,
+                order: [[8, 'asc']], // yang tidak cukup tampil paling atas
+                ajax: {
+                    url: '{{ route('cek_stock_tmp_dc_in') }}',
+                    dataType: 'json',
+                    error: function (jqXHR) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal',
+                            html: (jqXHR.responseJSON && jqXHR.responseJSON.message) ? jqXHR.responseJSON.message : 'Cek stock gagal.',
+                        });
+                        $('#datatable-cek-stock_processing').hide();
+                    },
+                },
+                columns: [
+                    { data: 'ws' },
+                    { data: 'color' },
+                    { data: 'size' },
+                    { data: 'panel' },
+                    { data: 'part' },
+                    { data: 'qty', className: 'text-end' },
+                    { data: 'saldo', className: 'text-end' },
+                    { data: 'sisa', className: 'text-end' },
+                    { data: 'cukup', className: 'text-center' },
+                    { data: 'jumlah_stocker', className: 'text-end', searchable: false },
+                    { data: 'stockers', orderable: false },
+                ],
+                columnDefs: [
+                    {
+                        targets: [4],
+                        render: (data) => data ? data : '-',
+                    },
+                    {
+                        targets: [6],
+                        render: (data, type, row) => row.found ? data : '<span class="text-muted">tidak ditemukan</span>',
+                    },
+                    {
+                        targets: [7],
+                        render: (data) => data < 0 ? '<span class="text-danger fw-bold">' + data + '</span>' : data,
+                    },
+                    {
+                        targets: [8],
+                        render: (data) => data
+                            ? '<span class="badge bg-success">Cukup</span>'
+                            : '<span class="badge bg-danger">Tidak Cukup</span>',
+                    },
+                    {
+                        targets: [10],
+                        render: (data) => '<small>' + data + '</small>',
+                    },
+                ],
+                rowCallback: function (row, data) {
+                    $(row).toggleClass('table-danger', !data.cukup);
+                },
+            });
+        }
+
+        function reloadCekStock() {
+            if (cekStockTable) {
+                cekStockTable.ajax.reload();
             }
         }
     </script>

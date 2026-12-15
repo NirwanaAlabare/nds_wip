@@ -186,7 +186,8 @@
 
         .marker-details-table .select-ws,
         .marker-details-table .select-form,
-        .marker-details-table .select-size {
+        .marker-details-table .select-size,
+        .marker-details-table .select-part {
             font-size: 0.8rem;
             padding: 4px 6px;
             border: 1px solid #ced4da;
@@ -194,7 +195,8 @@
 
         .marker-details-table .select-ws:focus,
         .marker-details-table .select-form:focus,
-        .marker-details-table .select-size:focus {
+        .marker-details-table .select-size:focus,
+        .marker-details-table .select-part:focus {
             border-color: #0c5460;
             box-shadow: 0 0 0 0.2rem rgba(12, 84, 96, 0.15);
         }
@@ -216,6 +218,11 @@
 
         .marker-select2-container .select2-container--bootstrap4 .select2-selection--single .select2-selection__placeholder {
             line-height: calc(1.5em + 0.5rem);
+        }
+
+        select[readonly] + .select2-container .select2-selection {
+            background-color: #e9ecef;
+            cursor: not-allowed;
         }
 
         .highlight-ws {
@@ -352,6 +359,7 @@
 
     <div class="card">
         <div class="card-body">
+
             <input type="hidden" id="currentActCostingId" value="{{ $formMarker ? $formMarker->act_costing_ws : '-' }}">
             <input type="hidden" id="currentForm" value="{{ $form ? ($form->no_form ?? '-') : '-' }}">
             @php
@@ -361,8 +369,32 @@
                 $groupRollList = $formDetailsGroup->keys()->all();
 
                 // Output kiriman dari form lain : group roll-nya tidak ada di spreading form ini
-                $additionalOutputGroups = $form ? $form->formCutInputDetailOutputs()->where("qty_output_aktual", ">", 0)->get()->whereNotIn("group_roll", $groupRollList)->groupBy("group_roll") : collect();
+                $additionalOutputGroups = $form ? $form->formCutInputDetailOutputs()->with(["markerDetail", "partDetail.masterPart"])->where("qty_output_aktual", ">", 0)->get()->whereNotIn("group_roll", $groupRollList)->groupBy("group_roll") : collect();
             @endphp
+
+            {{-- Filter Group / Part / Size (opsi diisi dari data di halaman) --}}
+            @if (count($formDetailsGroup) > 0 || count($additionalOutputGroups) > 0)
+                <div class="row g-2 align-items-end mb-2" id="switching-filter">
+                    <div class="col-md-3">
+                        <label class="form-label mb-1"><small class="fw-bold">Group</small></label>
+                        <select class="form-control switching-filter-select" id="filter-group" data-target="group" data-placeholder="Semua Group" multiple></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label mb-1"><small class="fw-bold">Part</small></label>
+                        <select class="form-control switching-filter-select" id="filter-part" data-target="part" data-placeholder="Semua Part" multiple></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label mb-1"><small class="fw-bold">Size</small></label>
+                        <select class="form-control switching-filter-select" id="filter-size" data-target="size" data-placeholder="Semua Size" multiple></select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="button" class="btn btn-outline-secondary w-100" onclick="resetSwitchingFilter()">
+                            <i class="fa fa-rotate-left"></i> Reset Filter
+                        </button>
+                    </div>
+                </div>
+                <p class="text-center text-muted mt-3 mb-0 d-none" id="switching-filter-empty">Tidak ada data yang sesuai filter</p>
+            @endif
             @if (count($formDetailsGroup) > 0)
                 @foreach ($formDetailsGroup as $key => $group)
                     @php
@@ -370,7 +402,7 @@
                         $groupRoll = $groupItem->group_roll;
                         $groupTotal = $group->sum("lembar_gelaran");
 
-                        $formDetailOutputs = $form->formCutInputDetailOutputs()->where('group_roll', $groupRoll)->where("qty_output_aktual", ">", 0)->orderBy("group_roll")->get();
+                        $formDetailOutputs = $form->formCutInputDetailOutputs()->with(["markerDetail", "partDetail.masterPart"])->where('group_roll', $groupRoll)->where("qty_output_aktual", ">", 0)->orderBy("group_roll")->orderBy("marker_input_detail_id")->orderBy("part_detail_id")->get();
                     @endphp
                     @include('cutting.switching.switching-detail-group', ["groupRoll" => $groupRoll, "formDetailOutputs" => $formDetailOutputs, "isAdditional" => false])
                 @endforeach
@@ -401,13 +433,14 @@
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-bordered table-hover table-sm w-100">
+                <table class="table table-bordered table-hover table-sm w-100 text-nowrap">
                     <thead class="thead-light">
                         <tr>
                             <th class="text-nowrap text-center">Waktu</th>
                             <th class="text-nowrap text-center">Jenis</th>
                             <th class="text-nowrap text-center">Form</th>
-                            <th class="text-nowrap text-center">Size
+                            <th class="text-nowrap text-center">Size</th>
+                            <th class="text-nowrap text-center">Part</th>
                             <th class="text-nowrap text-center">Qty</th>
                             <th class="text-nowrap text-center">User</th>
                             <th class="text-nowrap text-center">Status</th>
@@ -422,6 +455,17 @@
                                     <td class="text-nowrap text-center"><span class="badge rounded-pill {{ ($log->no_form_tujuan == $form->no_form ? "bg-success" : "bg-warning" )}}">{{ $log->no_form_tujuan == $form->no_form ? 'MASUK' : 'KELUAR'  }}</span></td>
                                     <td class="text-nowrap text-center text-sb fw-bold"><span class="text-info">{{ ($log->no_form_asal ?? '-') }}</span> <i class="fas fa-arrow-right mx-1"></i> <span class="highlight-form">{{ ($log->no_form_tujuan ?? '-') }}</span></td>
                                     <td class="text-center text-center text-sb fw-bold"><span class="text-info">{{ $log->size_asal }}</span> <i class="fas fa-arrow-right mx-1"></i> <span class="highlight-form">{{ $log->size_tujuan }}</span></td>
+                                    <td class="text-center text-nowrap">
+                                        <span class="text-info">{{ $log->part_asal ?? '-' }}</span>
+                                        @if ($log->part_asal && $log->asal_part_status == 'complement')
+                                            <small class="text-muted">(complement {{ $log->asal_panel_com }})</small>
+                                        @endif
+                                        <i class="fas fa-arrow-right mx-1"></i>
+                                        <span class="highlight-form">{{ $log->part_tujuan ?? '-' }}</span>
+                                        @if ($log->part_tujuan && $log->tujuan_part_status == 'complement')
+                                            <small class="text-muted">(complement {{ $log->tujuan_panel_com }})</small>
+                                        @endif
+                                    </td>
                                     <td class="text-center fw-bold">{{ number_format($log->qty_transfer, 0) }}</td>
                                     <td class="text-center">{{ $log->created_by }}</td>
                                     <td class="text-center">
@@ -434,7 +478,7 @@
                             @endforeach
                         @else
                             <tr>
-                                <td colspan="8" class="text-center text-muted">Belum ada riwayat transfer untuk form ini.</td>
+                                <td colspan="9" class="text-center text-muted">Belum ada riwayat transfer untuk form ini.</td>
                             </tr>
                         @endif
                     </tbody>
@@ -461,11 +505,98 @@
         })
 
         // Initialize Select2 for marker details table
-        $('.select-ws, .select-form, .select-size').select2({
+        $('.select-ws, .select-form, .select-size, .select-part').select2({
             theme: 'bootstrap4',
             width: '100%',
             containerCssClass: 'form-control-sm rounded'
         })
+
+        // Select2 readonly: cegah dropdown terbuka, nilai tetap ikut ter-submit (beda dengan disabled)
+        $(document).on('select2:opening select2:unselecting', 'select[readonly]', function (e) {
+            e.preventDefault();
+        });
+
+        function setSelect2Readonly($select, readonly) {
+            $select.attr('readonly', readonly ? true : null);
+        }
+
+        // ===== Filter Group / Part / Size =====
+        // Opsi filter diambil dari data yang tampil di halaman (urutan sesuai kemunculan)
+        function uniqueAttr(selector, attr) {
+            let values = [];
+            $(selector).each(function () {
+                let value = $(this).attr(attr);
+                if (value !== undefined && !values.includes(value)) {
+                    values.push(value);
+                }
+            });
+            return values;
+        }
+
+        function initSwitchingFilter() {
+            let options = {
+                '#filter-group': uniqueAttr('.switching-group', 'data-group'),
+                '#filter-part': uniqueAttr('.switching-part', 'data-part'),
+                '#filter-size': uniqueAttr('.switching-row', 'data-size'),
+            };
+
+            $.each(options, function (selector, values) {
+                let $select = $(selector);
+                values.forEach(value => $select.append($('<option>', { value: value, text: value })));
+
+                $select.select2({
+                    theme: 'bootstrap4',
+                    width: '100%',
+                    placeholder: $select.data('placeholder'),
+                    allowClear: true,
+                    closeOnSelect: false,
+                });
+            });
+
+            $('.switching-filter-select').on('change', applySwitchingFilter);
+        }
+
+        function applySwitchingFilter() {
+            let groups = $('#filter-group').val() || [];
+            let parts = $('#filter-part').val() || [];
+            let sizes = $('#filter-size').val() || [];
+
+            let visibleGroupCount = 0;
+
+            $('.switching-group').each(function () {
+                let $group = $(this);
+                let groupMatch = groups.length < 1 || groups.includes($group.attr('data-group'));
+                let visiblePartCount = 0;
+
+                $group.find('.switching-part').each(function () {
+                    let $part = $(this);
+                    let partMatch = parts.length < 1 || parts.includes($part.attr('data-part'));
+                    let visibleRowCount = 0;
+
+                    $part.find('.switching-row').each(function () {
+                        let $row = $(this);
+                        let rowMatch = groupMatch && partMatch && (sizes.length < 1 || sizes.includes($row.attr('data-size')));
+
+                        $row.toggleClass('d-none', !rowMatch);
+                        if (rowMatch) visibleRowCount++;
+                    });
+
+                    $part.toggleClass('d-none', visibleRowCount < 1);
+                    if (visibleRowCount > 0) visiblePartCount++;
+                });
+
+                $group.toggleClass('d-none', visiblePartCount < 1);
+                if (visiblePartCount > 0) visibleGroupCount++;
+            });
+
+            $('#switching-filter-empty').toggleClass('d-none', visibleGroupCount > 0);
+        }
+
+        function resetSwitchingFilter() {
+            $('.switching-filter-select').val(null).trigger('change');
+        }
+
+        initSwitchingFilter();
     </script>
 
     <script>
@@ -490,6 +621,7 @@
             $(".select-ws").val('').trigger('change');
             $(".select-form").val('').trigger('change');
             $(".select-size").val('').trigger('change');
+            $(".select-part").val('').trigger('change');
             $(".qty").val(null).trigger('change');
         }
 
@@ -548,15 +680,67 @@
                 // Ambil data size secara async
                 await getFormSizeList($formSelect);
 
+                // Internal: jangan tampilkan size milik baris ini sendiri
+                $('#size-' + id).find('option[value="' + ownMarkerDetailId + '"]').remove();
+                $('#size-' + id).val('').trigger('change');
+
+                setSelect2Readonly($wsSelect, true);
+                setSelect2Readonly($formSelect, true);
+
             } catch (error) {
                 console.error("Terjadi kesalahan:", error);
             }
         }
 
+        // Qty kirim tidak boleh melebihi Cut Qty (atribut max) dan tidak boleh negatif
+        function validateQtyKirim(element) {
+            let $input = $(element);
+            let rawQty = String($input.val());
+            if (rawQty === '') return;
+
+            let qty = parseInt(rawQty) || 0;
+            let max = parseInt($input.attr('max')) || 0;
+
+            let message = null;
+
+            // Cek desimal dari nilai mentah (sebelum parseInt), dicek paling awal
+            if (/[.,]/.test(rawQty)) {
+                $input.val(0);
+                message = 'Qty kirim tidak boleh desimal';
+            } else if (qty > max) {
+                $input.val(max);
+                message = 'Qty kirim tidak boleh melebihi Cut Qty (' + max + ')';
+            } else if (qty < 0) {
+                $input.val(0);
+                message = 'Qty kirim tidak boleh kurang dari 0';
+            }
+
+            if (message) {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'warning',
+                    title: message,
+                    showConfirmButton: false,
+                    timer: 2000
+                });
+            }
+        }
+
+        // Cegah input tanda minus / eksponen pada qty kirim
+        $(document).on('keydown', '.qty', function (e) {
+            if ([',', '.', '-', '+', 'e', 'E'].includes(e.key)) {
+                e.preventDefault();
+            }
+        });
+
         function clearRow(id) {
+            setSelect2Readonly($('#ws-' + id), false);
+            setSelect2Readonly($('#form-' + id), false);
             $('#ws-' + id).val('').trigger('change');
             $('#form-' + id).empty().append($('<option>', { value: '', text: '-- Pilih No. Form --' })).trigger('change');
             $('#size-' + id).empty().append($('<option>', { value: '', text: '-- Pilih Size --' })).trigger('change');
+            $('#part-' + id).empty().append($('<option>', { value: '', text: '-- Pilih Part --' })).trigger('change');
             $('#qty-' + id).val(null).trigger('change');
         }
 
@@ -579,6 +763,7 @@
 
                 $formSelect.empty().append($('<option>', { value: '', text: '-- Pilih No. Form --' })).trigger('change');
                 $sizeSelect.empty().append($('<option>', { value: '', text: '-- Pilih Size --' })).trigger('change');
+                $('#part-' + id).empty().append($('<option>', { value: '', text: '-- Pilih Part --' })).trigger('change');
 
                 if (!actCostingId) {
                     resolve();
@@ -622,7 +807,6 @@
                 let formCutId = $(element).val();
 
                 let $sizeSelect = $('#size-' + id);
-
                 $sizeSelect.empty().append($('<option>', { value: '', text: '-- Pilih Size --' })).trigger('change');
 
                 if (!formCutId) {
@@ -636,11 +820,51 @@
                     url: "{{ route('get-form-size-list-cutting-switching') }}",
                     data: { form_cut_id: formCutId },
                     success: function (response) {
-                        console.log(response);
                         $.each(response, function (i, size) {
                             $sizeSelect.append($('<option>', { value: size.id, text: size.size }));
                         });
                         $sizeSelect.trigger('change');
+                        resolve(response); // Berhasil
+                    },
+                    error: function (xhr) {
+                        reject(xhr); // Gagal
+                    },
+                    complete: function () {
+                        hideLoading();
+                    }
+                });
+            });
+        }
+
+        function getFormPartList(element) {
+            return new Promise((resolve, reject) => {
+                let id = $(element).data('id');
+                let formCutId = $(element).val();
+
+                let $partSelect = $('#part-' + id);
+
+                $partSelect.empty().append($('<option>', { value: '', text: '-- Pilih Part --' })).trigger('change');
+
+                if (!formCutId) {
+                    resolve();
+                    return;
+                }
+
+                showLoading();
+                $.ajax({
+                    type: "get",
+                    url: "{{ route('get-form-part-list-cutting-switching') }}",
+                    data: { form_cut_id: formCutId },
+                    success: function (response) {
+                        $.each(response, function (i, part) {
+                            let complement = part.part_status == 'complement' ? ' (complement ' + (part.panel_com ?? '-') + ')' : '';
+                            $partSelect.append($('<option>', { value: part.id, text: part.nama_part + (part.bag ? ' - ' + part.bag : '') + complement }));
+                        });
+
+                        // Default : part dengan master part yang sama dengan part asal
+                        let defaultPart = response.find(part => part.master_part_id == $partSelect.data('master-part-id'));
+                        $partSelect.val(defaultPart ? defaultPart.id : '').trigger('change');
+
                         resolve(response); // Berhasil
                     },
                     error: function (xhr) {
@@ -663,13 +887,14 @@
             let actCostingId = $('#ws-' + id).val();
             let formCutId = $('#form-' + id).val();
             let markerDetailId = $('#size-' + id).val();
+            let partDetailId = $('#part-' + id).val();
             let qty = $('#qty-' + id).val();
 
             if (!actCostingId || !formCutId || !markerDetailId || !qty || qty <= 0) {
                 Swal.fire({
                     icon: 'warning',
                     title: 'Perhatian',
-                    text: 'Mohon lengkapi pilihan WS, No. Form, Size, dan Qty terlebih dahulu.',
+                    text: 'Mohon lengkapi pilihan WS, No. Form, Size, Part, dan Qty terlebih dahulu.',
                     showCancelButton: false,
                     showConfirmButton: true,
                     confirmButtonText: 'Oke',
@@ -687,6 +912,7 @@
                     from_marker_detail_id: fromMarkerDetailId,
                     form_cut_id: formCutId,
                     marker_detail_id: markerDetailId,
+                    part_detail_id: partDetailId,
                     group_roll: groupRoll,
                     qty: qty
                 },
@@ -732,8 +958,8 @@
         function sendAllOutput() {
             let transfers = [];
 
-            // Kumpulkan semua baris dari seluruh group yang ada di halaman
-            $('button[onclick="sendOutput(this)"]').each(function() {
+            // Kumpulkan baris dari seluruh group yang tampil (baris yang tersembunyi oleh filter tidak ikut)
+            $('.switching-row:not(.d-none) button[onclick="sendOutput(this)"]').each(function() {
                 let sendButton = $(this);
 
                 let id = sendButton.data('id');
@@ -743,6 +969,7 @@
                 let actCostingId = $('#ws-' + id).val();
                 let formCutId = $('#form-' + id).val();
                 let markerDetailId = $('#size-' + id).val();
+                let partDetailId = $('#part-' + id).val();
                 let qty = $('#qty-' + id).val();
 
                 if (actCostingId && formCutId && markerDetailId && qty && qty > 0) {
@@ -752,6 +979,7 @@
                         from_marker_detail_id: fromMarkerDetailId,
                         form_cut_id: formCutId,
                         marker_detail_id: markerDetailId,
+                        part_detail_id: partDetailId,
                         group_roll: groupRoll,
                         qty: qty
                     });
@@ -759,7 +987,7 @@
             });
 
             if (transfers.length === 0) {
-                Swal.fire('Perhatian', 'Tidak ada data yang valid untuk dikirim. Mohon lengkapi pilihan WS, No. Form, Size, dan Qty.', 'warning');
+                Swal.fire('Perhatian', 'Tidak ada data yang valid untuk dikirim. Mohon lengkapi pilihan WS, No. Form, Size, Part, dan Qty.', 'warning');
                 return;
             }
 

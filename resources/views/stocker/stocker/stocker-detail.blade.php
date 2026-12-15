@@ -180,6 +180,11 @@
                                 // by value, jadi array biasa tidak akan membawa hasil push dari
                                 // partial kembali ke sini.
                                 $ratioOutputList = new \ArrayObject();
+
+                                // Akumulasi qty aktual per part + size di form ini, dipakai sebagai qty sebelum
+                                // group berikutnya (range tiap part bisa berbeda karena output per part).
+                                // ArrayObject supaya hasil dari partial ikut terbawa ke sini.
+                                $partQtyBefore = new \ArrayObject();
                             @endphp
                             @foreach ($dataSpreading->formCutInputDetails->where('status', '!=', 'not complete')->sortByDesc('group_roll')->sortByDesc('group_stocker') as $detail)
                                 @if (!$detail->group_stocker)
@@ -821,6 +826,60 @@
     </div>
 
     {{-- Modify Size Qty --}}
+    {{-- Overview stock part complement : form cutting part sumber vs stocker part complement --}}
+    <div class="modal fade" tabindex="-1" id="complement-stock-modal">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-sb">
+                    <h5 class="modal-title"><i class="fa-solid fa-layer-group"></i> Stock Complement <span id="complement-stock-title" class="fw-normal"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="complement-stock-summary" class="mb-3"></div>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <h6 class="fw-bold text-sb mb-2">Cutting <span id="complement-stock-source" class="text-muted fw-normal"></span></h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered text-nowrap mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>No. Form</th>
+                                            <th>No. Cut</th>
+                                            <th>Tanggal</th>
+                                            <th class="text-end">Qty</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="complement-stock-cutting"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <h6 class="fw-bold text-sb mb-2">Stocker</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered text-nowrap mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Stocker</th>
+                                            <th>No. Form</th>
+                                            <th>No. Cut</th>
+                                            <th>Panel / Part</th>
+                                            <th>Range</th>
+                                            <th class="text-end">Qty</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="complement-stock-stocker"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-danger btn-sm" data-bs-dismiss="modal"><i class="fa-solid fa-times fa-sm"></i> Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal" tabindex="-1" id="size-qty-modal">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -1180,7 +1239,7 @@
                                     @php
                                         $currentTotalSeparate += $detail->lembar_gelaran;
                                     @endphp
-                                    
+
                                     @if ($loop->last)
                                     {{-- Create last element when it comes to an end of this loop --}}
                                         <div class="d-flex gap-3">
@@ -1978,6 +2037,161 @@
     <!-- Select2 -->
     <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
     <script>
+        // Cek stock part complement untuk baris yang akan diprint.
+        // filter : function(info) -> true kalau baris ikut diprint.
+        // Hasil : daftar size yang stock-nya kurang (qty belum diprint per size > cutting - stocker).
+        function getComplementShortage(filter) {
+            let needs = {};
+
+            $('.complement-stock-info').each(function () {
+                let info = $(this).data();
+
+                if (!filter(info)) return;
+
+                let key = info.partDetailId + '-' + info.soDetId;
+                if (!needs[key]) {
+                    needs[key] = {
+                        part_detail_id: info.partDetailId,
+                        so_det_id: info.soDetId,
+                        size: info.size,
+                        cutting: Number(info.cutting) || 0,
+                        stocker: Number(info.stocker) || 0,
+                        qty: 0,
+                        indexes: [],
+                    };
+                }
+
+                // Baris yang sudah diprint tidak menambah kebutuhan stock
+                if (Number(info.printed) !== 1) {
+                    needs[key].qty += Number(info.qty) || 0;
+                    needs[key].indexes.push(info.index);
+                }
+            });
+
+            return Object.values(needs)
+                .map(need => ({ ...need, stock: need.cutting - need.stocker }))
+                .filter(need => need.qty > 0 && need.qty > need.stock);
+        }
+
+        // Kalau stock complement cukup langsung print, kalau kurang minta konfirmasi bypass + notes (opsional).
+        // onPrint(bypass) : bypass = null kalau stock cukup, atau { notes, rows } kalau di-bypass.
+        function confirmComplementStock(shortages, onPrint) {
+            if (shortages.length < 1) {
+                onPrint(null);
+                return;
+            }
+
+            let list = shortages.map(row =>
+                '<tr><td>' + row.size + '</td><td class="text-end">' + row.qty + '</td><td class="text-end text-danger fw-bold">' + row.stock + '</td></tr>'
+            ).join('');
+
+            Swal.fire({
+                icon: 'warning',
+                title: 'Stock Complement Kurang',
+                html:
+                    '<p class="mb-2">Stock part complement tidak mencukupi untuk size berikut :</p>' +
+                    '<table class="table table-sm table-bordered mb-2">' +
+                        '<thead><tr><th>Size</th><th class="text-end">Qty Print</th><th class="text-end">Stock</th></tr></thead>' +
+                        '<tbody>' + list + '</tbody>' +
+                    '</table>' +
+                    '<p class="mb-0">Tetap print stocker (bypass)?</p>',
+                input: 'textarea',
+                inputLabel: 'Notes bypass (opsional)',
+                inputPlaceholder: 'Alasan bypass stock...',
+                showCancelButton: true,
+                confirmButtonText: 'Bypass & Print',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#dc3545',
+            }).then(result => {
+                if (result.isConfirmed) {
+                    onPrint({ notes: result.value ?? '', rows: shortages });
+                }
+            });
+        }
+
+        // Tambahkan data bypass ke form print (disimpan ke stocker_input_bypass_log per baris stocker)
+        function appendComplementBypass(formData, bypass) {
+            if (!bypass) return;
+
+            formData.append('complement_bypass', 1);
+            formData.append('complement_bypass_notes', bypass.notes);
+            formData.append('complement_bypass_indexes', JSON.stringify(bypass.rows.flatMap(row => row.indexes)));
+        }
+
+        // Overview stock part complement per size (dibuka dari kolom Stock)
+        function showComplementStock(partDetailId, soDetId, size, partName) {
+            let emptyRow = (colspan) => '<tr><td colspan="' + colspan + '" class="text-center text-muted">Tidak ada data</td></tr>';
+
+            $('#complement-stock-title').text('- ' + partName + ' / ' + size);
+            $('#complement-stock-source').text('');
+            $('#complement-stock-summary').html('');
+            $('#complement-stock-cutting').html(emptyRow(4));
+            $('#complement-stock-stocker').html(emptyRow(6));
+
+            showLoading();
+            $.ajax({
+                type: "get",
+                url: "{{ route('complement-stock-overview') }}",
+                data: { part_detail_id: partDetailId, so_det_id: soDetId },
+                success: function (response) {
+                    let cuttingQty = Number(response.cutting_qty) || 0;
+                    let stockerQty = Number(response.stocker_qty) || 0;
+                    let stockQty = cuttingQty - stockerQty;
+                    let percent = cuttingQty > 0 ? Math.min(100, Math.round(stockerQty / cuttingQty * 100)) : (stockerQty > 0 ? 100 : 0);
+                    let over = stockerQty > cuttingQty;
+
+                    if (response.source) {
+                        $('#complement-stock-source').text('(' + (response.source.panel ?? '-') + ' - ' + (response.source.nama_part ?? '-') + ')');
+                    }
+
+                    // Ringkasan : cutting, stocker, sisa stock + progress terpakai
+                    $('#complement-stock-summary').html(
+                        '<div class="d-flex gap-4 mb-1">' +
+                            '<div>Cutting <span class="fw-bold">' + cuttingQty + '</span></div>' +
+                            '<div>Stocker <span class="fw-bold">' + stockerQty + '</span></div>' +
+                            '<div>Stock <span class="fw-bold ' + (over ? 'text-danger' : 'text-success') + '">' + stockQty + '</span></div>' +
+                            '<div class="ms-auto text-muted">' + percent + '% terpakai</div>' +
+                        '</div>' +
+                        '<div class="progress" style="height: 6px;">' +
+                            '<div class="progress-bar ' + (over ? 'bg-danger' : 'bg-success') + '" style="width: ' + percent + '%;"></div>' +
+                        '</div>'
+                    );
+
+                    if (response.cutting && response.cutting.length > 0) {
+                        $('#complement-stock-cutting').html(response.cutting.map(row =>
+                            '<tr>' +
+                                '<td>' + (row.no_form ?? '-') + '</td>' +
+                                '<td>' + (row.no_cut ?? '-') + '</td>' +
+                                '<td>' + (row.tanggal ?? '-') + '</td>' +
+                                '<td class="text-end fw-bold">' + (Number(row.qty) || 0) + '</td>' +
+                            '</tr>'
+                        ).join(''));
+                    }
+
+                    if (response.stocker && response.stocker.length > 0) {
+                        $('#complement-stock-stocker').html(response.stocker.map(row =>
+                            '<tr>' +
+                                '<td>' + (row.id_qr_stocker ?? '-') + '</td>' +
+                                '<td>' + (row.no_form ?? '-') + '</td>' +
+                                '<td>' + (row.no_cut ?? '-') + '</td>' +
+                                '<td>' + (row.panel ?? '-') + ' / ' + (row.nama_part ?? '-') + '</td>' +
+                                '<td>' + (row.range_awal ?? '-') + ' - ' + (row.range_akhir ?? '-') + '</td>' +
+                                '<td class="text-end fw-bold">' + (Number(row.qty) || 0) + '</td>' +
+                            '</tr>'
+                        ).join(''));
+                    }
+
+                    $('#complement-stock-modal').modal('show');
+                },
+                error: function (xhr) {
+                    Swal.fire({ icon: 'error', title: 'Gagal', text: xhr.responseJSON?.message ?? 'Gagal mengambil data stock complement' });
+                },
+                complete: function () {
+                    hideLoading();
+                }
+            });
+        }
+
         $('.select2').select2()
         $('.select2bs4').select2({
             theme: 'bootstrap4',
@@ -2684,10 +2898,17 @@
         }
 
         // MAIN
-        function printStocker(index) {
+        function printStocker(index, bypass) {
+            // Cek stock complement dulu (sekali, sebelum print)
+            if (bypass === undefined) {
+                confirmComplementStock(getComplementShortage(info => info.index == index), (result) => printStocker(index, result));
+                return;
+            }
+
             generating = true;
 
             let stockerForm = new FormData(document.getElementById("stocker-form"));
+            appendComplementBypass(stockerForm, bypass);
 
             let no_ws = document.getElementById("no_ws").value;
             let style = document.getElementById("style").value;
@@ -2755,17 +2976,24 @@
                         cancelButtonText: 'Batalkan',
                     }).then(result => {
                         if (result.isConfirmed) {
-                            printStocker(index); // Retry the request
+                            printStocker(index, bypass); // Retry the request
                         }
                     });
                 }
             });
         }
 
-        function printStockerAllSize(part) {
+        function printStockerAllSize(part, group, total, bypass) {
+            // Cek stock complement dulu (sekali, sebelum print)
+            if (bypass === undefined) {
+                confirmComplementStock(getComplementShortage(info => info.partDetailId == part), (result) => printStockerAllSize(part, group, total, result));
+                return;
+            }
+
             generating = true;
 
             let stockerForm = new FormData(document.getElementById("stocker-form"));
+            appendComplementBypass(stockerForm, bypass);
 
             let no_ws = document.getElementById("no_ws").value;
             let style = document.getElementById("style").value;
@@ -2831,7 +3059,7 @@
                         cancelButtonText: 'Batalkan',
                     }).then(result => {
                         if (result.isConfirmed) {
-                            printStockerAllSize(part); // Retry the request
+                            printStockerAllSize(part, group, total, bypass); // Retry the request
                         }
                     });
                 }
@@ -2850,8 +3078,18 @@
         }
 
         // MAIN
-        function generateCheckedStocker() {
+        function generateCheckedStocker(bypass) {
             let generateStockerCheck = document.getElementsByClassName('generate-stocker-check');
+
+            // Cek stock complement dulu untuk part yang diceklis (sekali, sebelum print)
+            if (bypass === undefined) {
+                let checkedParts = $('.generate-stocker-check:checked').map(function () { return String(this.value); }).get();
+
+                if (checkedParts.length > 0) {
+                    confirmComplementStock(getComplementShortage(info => checkedParts.includes(String(info.partDetailId))), (result) => generateCheckedStocker(result));
+                    return;
+                }
+            }
 
             let checkedCount = 0;
             for (let i = 0; i < generateStockerCheck.length; i++) {
@@ -2864,6 +3102,7 @@
                 generating = true;
 
                 let stockerForm = new FormData(document.getElementById("stocker-form"));
+                appendComplementBypass(stockerForm, bypass);
 
                 let no_ws = document.getElementById("no_ws").value;
                 let style = document.getElementById("style").value;
@@ -2929,7 +3168,7 @@
                             cancelButtonText: 'Batalkan',
                         }).then(result => {
                             if (result.isConfirmed) {
-                                generateCheckedStocker(); // Retry the request
+                                generateCheckedStocker(bypass); // Retry the request
                             }
                         });
                     }
