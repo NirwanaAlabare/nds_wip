@@ -950,7 +950,21 @@ class StockerController extends Controller
                 // $qty = ($i == ($ratio - 1) && $formDetailOutput) ? (($ratio < 1 ? 0 : $qtyPlyAct + $qtyPlyActMod)) : ($ratio < 1 ? 0 : $qtyPlyAct);
                 $currentMinGroupStocker = FormCutInputDetail::where("form_cut_id", $formCutId)->where("group_roll", $groupRoll)->min("group_stocker");
 
-                $qty = ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog) ? (($ratio < 1 ? 0 : ($qtyPlyGroup)) + ($formDetailOutput->qty_output_aktual - ($ratio * $qtyPlyGroup))) : ($ratio < 1 ? 0 : $qtyPlyGroup);
+                // Rumus lama: group stocker terkecil mengambil seluruh qty_output_aktual (output group stocker lain terhitung dua kali)
+                // $qty = ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog) ? (($ratio < 1 ? 0 : ($qtyPlyGroup)) + ($formDetailOutput->qty_output_aktual - ($ratio * $qtyPlyGroup))) : ($ratio < 1 ? 0 : $qtyPlyGroup);
+
+                // Output aktual yang sudah teralokasi ke group stocker lain di group roll yang sama (sama seperti pembagian di halaman)
+                $outputAktualGroup = $formDetailOutput ? $formDetailOutput->qty_output_aktual : 0;
+                if ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog && $formDetailOutput) {
+                    $otherGroupLembar = FormCutInputDetail::where("form_cut_id", $formCutId)->
+                        where("group_roll", $groupRoll)->
+                        where("group_stocker", "!=", $groupStocker)->
+                        whereRaw("(status IS NULL OR status != 'not complete')")->
+                        sum("lembar_gelaran");
+                    $outputAktualGroup = max(0, $outputAktualGroup - min(intval($data['ratio']) * intval($otherGroupLembar), $outputAktualGroup));
+                }
+
+                $qty = ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog && $formDetailOutput) ? (($ratio < 1 ? 0 : ($qtyPlyGroup)) + ($outputAktualGroup - ($ratio * $qtyPlyGroup))) : ($ratio < 1 ? 0 : $qtyPlyGroup);
                 $stockerId = $checkStocker ? $checkStocker->id_qr_stocker : "STK-" . ($stockerCount + $i);
                 $cumRangeAwal = $cumRangeAkhir + 1;
                 $cumRangeAkhir = $cumRangeAkhir + ($ratio < 1 ? null : $qty);
