@@ -20,6 +20,19 @@ class AssetMesinMasterController extends Controller
     // Dipakai bareng blok JOIN lok_det / lok_main di query-query bawah.
     private const SQL_NAMA_LOKASI = "NULLIF(TRIM(CONCAT_WS(' - ', NULLIF(TRIM(lok_main.main_lokasi), ''), NULLIF(TRIM(lok_det.sub_lokasi), ''), NULLIF(TRIM(lok_det.status), ''))), '')";
 
+    // Unit dianggap sudah keluar (tidak dihitung stok) berdasarkan status SEKARANG, bukan dari ada/tidaknya
+    // baris di tabel pengeluaran: unit bisa balik lagi (status kembali IDLE/ACTIVE) dan tabel pengeluaran
+    // tidak menyimpan status yang dipilih. BREAKDOWN/SERVICE tetap dihitung stok karena unitnya masih milik sendiri.
+    // COALESCE supaya status NULL bernilai 0 (masih stok), bukan NULL yang membuat unitnya
+    // tidak terhitung di kolom manapun.
+    private const SQL_KELUAR_BELI = "COALESCE(a.status IN ('REPLACE','DISPOSE','SELL','RETUR'), 0)";
+    private const SQL_KELUAR_SEWA = "COALESCE(a.status = 'CUT OFF', 0)";
+
+    // Tanggal pengeluaran terakhir per unit. Unit yang pernah keluar lalu balik lagi bisa punya lebih dari satu
+    // baris, jadi diambil yang terakhir; tanggal ini hanya ditampilkan selama unitnya masih berstatus keluar.
+    private const SQL_TGL_KELUAR_BELI = "SELECT id_penerimaan, MAX(tgl_trans) AS tgl_keluar FROM asset_pengeluaran_mesin GROUP BY id_penerimaan";
+    private const SQL_TGL_KELUAR_SEWA = "SELECT id_penerimaan_sewa, MAX(tgl_trans) AS tgl_keluar FROM asset_pengeluaran_mesin_sewa GROUP BY id_penerimaan_sewa";
+
     // Filter dibangun di satu tempat karena dipakai bareng listing "Per Jenis", "List Detail"
     // & export Excel-nya. Sebelumnya logikanya disalin di dua method dan cabang SEWA cuma
     // kebagian filter lokasi, jadi baris sewa selalu ikut terbawa walau Jenis/Merk/Supplier dipilih.
@@ -279,6 +292,7 @@ class AssetMesinMasterController extends Controller
             'Supplier',
             'No BPB',
             'Status',
+            'Tgl Keluar',
         ])->applyFontStyleBold()->applyBorder(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
         $no = 1;
@@ -297,6 +311,7 @@ class AssetMesinMasterController extends Controller
                 $r['supplier'] ?? '',
                 $r['bpbno_int'] ?? '',
                 $r['status'] ?? '',
+                $r['tgl_keluar'] ?? '',
             ])->applyBorder(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
         }
 
@@ -318,11 +333,16 @@ class AssetMesinMasterController extends Controller
         $excel = FastExcel::create('Master Mesin Per Jenis');
         $sheet = $excel->getSheet();
 
-        $grandTotal = array_sum(array_map(fn($r) => (int) ($r['total_unit'] ?? 0), $rows));
+        $jumlah = fn(string $kolom) => array_sum(array_map(fn($r) => (int) ($r[$kolom] ?? 0), $rows));
 
         $sheet->writeRow(['Master Mesin Per Jenis'])->applyFontStyleBold()->applyFontSize(16);
-        // Angka total sejajar dengan kolom "Total Unit" (H) di header
-        $sheet->writeRow(['Total Unit', '', '', '', '', '', '', $grandTotal])->applyFontStyleBold();
+        // Angka total sejajar dengan kolom Masuk (H), Keluar (I) & Total Unit (J) di header
+        $sheet->writeRow([
+            'Total', '', '', '', '', '', '',
+            $jumlah('total_masuk'),
+            $jumlah('total_keluar'),
+            $jumlah('total_unit'),
+        ])->applyFontStyleBold();
         $sheet->writeRow([]);
 
         $sheet->writeRow([
@@ -333,6 +353,8 @@ class AssetMesinMasterController extends Controller
             'Kode Merk',
             'Merk',
             'Tipe',
+            'Masuk',
+            'Keluar',
             'Total Unit',
         ])->applyFontStyleBold()->applyBorder(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
@@ -346,6 +368,8 @@ class AssetMesinMasterController extends Controller
                 $r['kd_merk'] ?? '',
                 $r['nm_merk'] ?? '',
                 $r['tipe'] ?? '',
+                (int) ($r['total_masuk'] ?? 0),
+                (int) ($r['total_keluar'] ?? 0),
                 (int) ($r['total_unit'] ?? 0),
             ])->applyBorder(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
         }
@@ -364,6 +388,10 @@ class AssetMesinMasterController extends Controller
     {
         [$whereBeli, $bindingsBeli, $whereSewa, $bindingsSewa] = $this->buildFilters($request);
 
+        // total_unit = stok (unit masuk dikurangi yang sudah keluar). Baris yang stoknya habis
+        // bisa disembunyikan lewat filter "Stok 0" di halaman (stok_nol=SEMBUNYI).
+        $having = $request->stok_nol === 'SEMBUNYI' ? 'HAVING total_unit > 0' : '';
+
         return DB::select("
             SELECT
                 m.id_jenis,
@@ -372,7 +400,9 @@ class AssetMesinMasterController extends Controller
                 j.nm_jenis,
                 m.tipe,
                 k.nm_merk,
-                COUNT(*) AS total_unit,
+                COUNT(*) AS total_masuk,
+                SUM(" . self::SQL_KELUAR_BELI . ") AS total_keluar,
+                SUM(NOT (" . self::SQL_KELUAR_BELI . ")) AS total_unit,
                 'PEMBELIAN' AS sumber
             FROM asset_penerimaan_mesin a
             INNER JOIN asset_master_jenis_mesin m ON a.id_jenis = m.id_jenis
@@ -381,6 +411,7 @@ class AssetMesinMasterController extends Controller
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             $whereBeli
             GROUP BY m.id_jenis
+            $having
 
             UNION ALL
 
@@ -391,12 +422,15 @@ class AssetMesinMasterController extends Controller
                 a.nm_jenis,
                 a.tipe,
                 a.nm_merk,
-                COUNT(*) AS total_unit,
+                COUNT(*) AS total_masuk,
+                SUM(" . self::SQL_KELUAR_SEWA . ") AS total_keluar,
+                SUM(NOT (" . self::SQL_KELUAR_SEWA . ")) AS total_unit,
                 'SEWA' AS sumber
             FROM asset_penerimaan_mesin_sewa a
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             $whereSewa
             GROUP BY a.nm_jenis, a.nm_merk, a.tipe
+            $having
 
             ORDER BY nm_jenis ASC
         ", array_merge($bindingsBeli, $bindingsSewa));
@@ -423,7 +457,9 @@ class AssetMesinMasterController extends Controller
                 " . self::SQL_NAMA_LOKASI . " AS lokasi,
                 ms.Supplier AS supplier,
                 a.bpbno_int,
-                a.status
+                a.status,
+                " . self::SQL_KELUAR_BELI . " AS is_keluar,
+                IF(" . self::SQL_KELUAR_BELI . ", DATE_FORMAT(px.tgl_keluar, '%d-%m-%Y'), NULL) AS tgl_keluar
             FROM asset_penerimaan_mesin a
             INNER JOIN asset_master_jenis_mesin m ON a.id_jenis = m.id_jenis
             INNER JOIN asset_master_kd_jenis j ON m.kd_jenis = j.kd_jenis
@@ -433,6 +469,7 @@ class AssetMesinMasterController extends Controller
             LEFT JOIN signalbit_erp.masteritem mi ON bpb.id_item = mi.id_item
             LEFT JOIN asset_master_lokasi_det lok_det ON lok_det.id = a.id_lokasi
             LEFT JOIN asset_master_main_lokasi lok_main ON lok_main.id = lok_det.id_main_lokasi
+            LEFT JOIN (" . self::SQL_TGL_KELUAR_BELI . ") px ON px.id_penerimaan = a.id
             $whereBeli
 
             UNION ALL
@@ -451,13 +488,16 @@ class AssetMesinMasterController extends Controller
                 " . self::SQL_NAMA_LOKASI . " AS lokasi,
                 ms.supplier AS supplier,
                 a.bpbno_int,
-                a.status
+                a.status,
+                " . self::SQL_KELUAR_SEWA . " AS is_keluar,
+                IF(" . self::SQL_KELUAR_SEWA . ", DATE_FORMAT(px.tgl_keluar, '%d-%m-%Y'), NULL) AS tgl_keluar
             FROM asset_penerimaan_mesin_sewa a
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             LEFT JOIN signalbit_erp.mastersupplier ms ON bpb.id_supplier = ms.Id_Supplier
             LEFT JOIN signalbit_erp.masteritem mi ON bpb.id_item = mi.id_item
             LEFT JOIN asset_master_lokasi_det lok_det ON lok_det.id = a.id_lokasi
             LEFT JOIN asset_master_main_lokasi lok_main ON lok_main.id = lok_det.id_main_lokasi
+            LEFT JOIN (" . self::SQL_TGL_KELUAR_SEWA . ") px ON px.id_penerimaan_sewa = a.id
             $whereSewa
 
             ORDER BY nm_jenis ASC

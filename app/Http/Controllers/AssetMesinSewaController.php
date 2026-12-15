@@ -32,7 +32,7 @@ class AssetMesinSewaController extends Controller
             FROM asset_penerimaan_mesin_sewa a
             LEFT JOIN asset_master_lokasi_det lok_det ON lok_det.id = a.id_lokasi
             LEFT JOIN asset_master_main_lokasi lok_main ON lok_main.id = lok_det.id_main_lokasi
-            WHERE a.status <> 'CUTT OFF'
+            WHERE a.status <> 'CUT OFF'
                 AND tgl_akhir_kontrak BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)
             ORDER BY tgl_akhir_kontrak ASC
         ");

@@ -33,6 +33,10 @@
                             <input type="date" class="form-control form-control-sm" onchange="dataTableReload()" id="tgl-akhir" name="tgl_akhir" value="{{ date('Y-m-d') }}">
                         </div>
                         <div>
+                            <label class="form-label small">ID Roll</label>
+                            <input type="text" class="form-control form-control-sm" id="id-roll-search" name="id_roll_search" placeholder="Cari ID Roll..." onkeydown="if (event.key === 'Enter') dataTableReload()" onchange="dataTableReload()">
+                        </div>
+                        <div>
                             <button class="btn btn-primary btn-sm" onclick="dataTableReload()"><i class="fa fa-search"></i> </button>
                         </div>
                     </div>
@@ -283,6 +287,7 @@
                 data: function(d) {
                     d.dateFrom = $('#tgl-awal').val();
                     d.dateTo = $('#tgl-akhir').val();
+                    d.idRoll = $('#id-roll-search').val();
                 },
             },
             columns: [

@@ -47,13 +47,21 @@ class CompletedFormController extends Controller
         if ($request->ajax()) {
             $dateFrom = $request->dateFrom ? $request->dateFrom : date("Y-m-d");
             $dateTo = $request->dateTo ? $request->dateTo : date("Y-m-d");
+            $idRoll = trim((string) $request->idRoll);
+            $bindings = [];
 
-            if ($dateFrom) {
-                $additionalQuery .= " and DATE(a.waktu_selesai) >= '" . $dateFrom . "' ";
-            }
+            if ($idRoll !== "") {
+                // Cari form berdasarkan ID Roll (abaikan filter tanggal agar form lama tetap ketemu)
+                $additionalQuery .= " and EXISTS (select 1 from form_cut_input_detail fcid where fcid.form_cut_id = a.id and fcid.id_roll like ?) ";
+                $bindings[] = "%" . $idRoll . "%";
+            } else {
+                if ($dateFrom) {
+                    $additionalQuery .= " and DATE(a.waktu_selesai) >= '" . $dateFrom . "' ";
+                }
 
-            if ($dateTo) {
-                $additionalQuery .= " and DATE(a.waktu_selesai) <= '" . $dateTo . "' ";
+                if ($dateTo) {
+                    $additionalQuery .= " and DATE(a.waktu_selesai) <= '" . $dateTo . "' ";
+                }
             }
 
             $keywordQuery = "";
@@ -127,7 +135,7 @@ class CompletedFormController extends Controller
                     FIELD(a.app, 'Y', 'N', null),
                     a.no_form desc,
                     a.updated_at desc
-            ");
+            ", $bindings);
 
             return DataTables::of($data_spreading)->toJson();
         }

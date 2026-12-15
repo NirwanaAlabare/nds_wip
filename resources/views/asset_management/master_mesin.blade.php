@@ -379,7 +379,7 @@
                     </div>
                 </div>
 
-                <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mt-2 filter-bar">
+                <div class="d-flex flex-wrap align-items-end gap-2 mt-2 filter-bar">
                     <div>
                         <label class="d-block"><small><b>Tampilan :</b></small></label>
                         <div class="btn-group btn-group-sm" role="group">
@@ -391,7 +391,15 @@
                             <label class="btn btn-outline-primary" for="viewModeDetail">List Detail</label>
                         </div>
                     </div>
-                    <button type="button" id="btnResetFilter" class="btn btn-outline-secondary btn-sm">
+                    {{-- Hanya berlaku di tampilan Per Jenis: baris yang semua unitnya sudah keluar --}}
+                    <div id="wrapStokNol" style="min-width: 170px;">
+                        <label for="cbostoknol"><small><b>Stok 0 :</b></small></label>
+                        <select id="cbostoknol" class="form-control form-control-sm select2bs4">
+                            <option value="">Tampilkan</option>
+                            <option value="SEMBUNYI">Sembunyikan</option>
+                        </select>
+                    </div>
+                    <button type="button" id="btnResetFilter" class="btn btn-outline-secondary btn-sm ms-auto">
                         <i class="fas fa-undo"></i> Reset Filter
                     </button>
                 </div>
@@ -402,6 +410,10 @@
                     <div class="stat-card">
                         <div class="stat-label">Total Unit</div>
                         <div class="stat-value" id="statTotalUnit">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Keluar</div>
+                        <div class="stat-value" id="statTotalKeluar">-</div>
                     </div>
                     <div class="stat-card">
                         <div class="stat-label">Total Jenis</div>
@@ -429,6 +441,8 @@
                         <th scope="col" class="text-center align-middle">Kode Merk</th>
                         <th scope="col" class="text-center align-middle">Merk</th>
                         <th scope="col" class="text-center align-middle">Tipe</th>
+                        <th scope="col" class="text-center align-middle">Masuk</th>
+                        <th scope="col" class="text-center align-middle">Keluar</th>
                         <th scope="col" class="text-center align-middle">Total Unit</th>
                         <th scope="col" class="text-center align-middle">Act</th>
                     </tr>
@@ -443,6 +457,8 @@
                                 placeholder="Cari..."></th>
                         <th><input type="text" class="form-control form-control-sm col-filter" data-col="5"
                                 placeholder="Cari..."></th>
+                        <th></th>
+                        <th></th>
                         <th></th>
                         <th></th>
                     </tr>
@@ -510,7 +526,7 @@
                 width: '100%',
             });
             // Sumber & Status cuma sedikit pilihannya, kotak pencariannya cuma bikin ramai
-            $('#cbosumber, #cbostatus').select2({
+            $('#cbosumber, #cbostatus, #cbostoknol').select2({
                 theme: 'bootstrap4',
                 width: '100%',
                 minimumResultsForSearch: Infinity,
@@ -566,6 +582,8 @@
                 <th scope="col" class="text-center align-middle">Kode Merk</th>
                 <th scope="col" class="text-center align-middle">Merk</th>
                 <th scope="col" class="text-center align-middle">Tipe</th>
+                <th scope="col" class="text-center align-middle">Masuk</th>
+                <th scope="col" class="text-center align-middle">Keluar</th>
                 <th scope="col" class="text-center align-middle">Total Unit</th>
                 <th scope="col" class="text-center align-middle">Act</th>
             </tr>
@@ -576,6 +594,8 @@
                 <th></th>
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="4" placeholder="Cari..."></th>
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="5" placeholder="Cari..."></th>
+                <th></th>
+                <th></th>
                 <th></th>
                 <th></th>
             </tr>`;
@@ -594,6 +614,7 @@
                 <th scope="col" class="text-center align-middle">Supplier</th>
                 <th scope="col" class="text-center align-middle">No BPB</th>
                 <th scope="col" class="text-center align-middle">Status</th>
+                <th scope="col" class="text-center align-middle">Tgl Keluar</th>
             </tr>
             <tr class="filter-row">
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="0" placeholder="Cari..."></th>
@@ -608,6 +629,7 @@
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="9" placeholder="Cari..."></th>
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="10" placeholder="Cari..."></th>
                 <th><input type="text" class="form-control form-control-sm col-filter" data-col="11" placeholder="Cari..."></th>
+                <th><input type="text" class="form-control form-control-sm col-filter" data-col="12" placeholder="Cari..."></th>
             </tr>`;
 
         // Dipakai kedua mode. Konvensi pil & warnanya disamakan dengan create_mutasi_mesin.blade.php
@@ -635,6 +657,11 @@
             return $('<div>').text(data).html();
         }
 
+        function angka(data, type) {
+            if (type !== 'display') return data;
+            return Number(data || 0).toLocaleString('id-ID');
+        }
+
         const groupColumns = [
             { data: 'sumber', className: 'text-center', width: '110px', render: function(d, t) { return t === 'display' ? badgeSumber(d) : d; } }, // Sumber
             { data: 'kd_jenis', className: 'text-center', width: '90px' }, // Kode Jenis
@@ -642,15 +669,10 @@
             { data: 'kd_merk', className: 'text-center', width: '90px' }, // Kode Merk
             { data: 'nm_merk' }, // Merk
             { data: 'tipe' }, // Tipe
-            {
-                data: 'total_unit',
-                className: 'text-end',
-                width: '100px',
-                render: function(data, type) {
-                    if (type !== 'display') return data;
-                    return Number(data || 0).toLocaleString('id-ID');
-                }
-            }, // Total Unit
+            { data: 'total_masuk', className: 'text-end', width: '80px', render: angka }, // Masuk
+            { data: 'total_keluar', className: 'text-end', width: '80px', render: angka }, // Keluar
+            // Total Unit = stok tersisa (Masuk - Keluar)
+            { data: 'total_unit', className: 'text-end fw-bold', width: '100px', render: angka }, // Total Unit
             {
                 data: null,
                 className: 'text-center',
@@ -679,6 +701,7 @@
             { data: 'supplier', defaultContent: '-', render: teksAtauKosong }, // Supplier
             { data: 'bpbno_int', defaultContent: '-', render: teksAtauKosong }, // No BPB
             { data: 'status', className: 'text-center', defaultContent: '-', render: function(d, t) { return t === 'display' ? badgeStatus(d) : d; } }, // Status
+            { data: 'tgl_keluar', className: 'text-center', defaultContent: '-', render: teksAtauKosong }, // Tgl Keluar
         ];
 
         let datatable;
@@ -689,14 +712,24 @@
             const jenisSet = new Set();
             const merkSet = new Set();
             let totalUnit = 0;
+            let totalKeluar = 0;
 
+            // Total Unit = stok (yang sudah keluar tidak dihitung), sama di kedua mode
             api.rows({ search: 'applied' }).data().each(function(row) {
-                totalUnit += mode === 'detail' ? 1 : (parseInt(row.total_unit, 10) || 0);
+                if (mode === 'detail') {
+                    const keluar = Number(row.is_keluar) === 1;
+                    totalUnit += keluar ? 0 : 1;
+                    totalKeluar += keluar ? 1 : 0;
+                } else {
+                    totalUnit += parseInt(row.total_unit, 10) || 0;
+                    totalKeluar += parseInt(row.total_keluar, 10) || 0;
+                }
                 if (row.nm_jenis) jenisSet.add(String(row.nm_jenis).trim().toUpperCase());
                 if (row.nm_merk) merkSet.add(String(row.nm_merk).trim().toUpperCase());
             });
 
             $('#statTotalUnit').text(totalUnit.toLocaleString('id-ID'));
+            $('#statTotalKeluar').text(totalKeluar.toLocaleString('id-ID'));
             $('#statTotalJenis').text(jenisSet.size.toLocaleString('id-ID'));
             $('#statTotalMerk').text(merkSet.size.toLocaleString('id-ID'));
         }
@@ -726,6 +759,7 @@
                         d.id_supplier = $('#cbosupplier').val();
                         d.id_lokasi = $('#cbolokasi').val();
                         d.status = $('#cbostatus').val();
+                        d.stok_nol = $('#cbostoknol').val();
                     }
                 },
                 columns: mode === 'detail' ? detailColumns : groupColumns,
@@ -744,6 +778,8 @@
         // Ganti tampilan: destroy datatable lama, ganti thead sesuai mode, lalu init ulang
         $('input[name="viewMode"]').on('change', function() {
             currentViewMode = $(this).val();
+            // Filter Stok 0 cuma bermakna di Per Jenis; di List Detail unit keluar tetap tampil beserta Tgl Keluar-nya
+            $('#wrapStokNol').toggle(currentViewMode === 'group');
             datatable.destroy();
             $('#datatable tbody').remove();
             initDataTable(currentViewMode);
@@ -773,7 +809,8 @@
                     nm_merk: $('#cbomerk').val(),
                     id_supplier: $('#cbosupplier').val(),
                     id_lokasi: $('#cbolokasi').val(),
-                    status: $('#cbostatus').val()
+                    status: $('#cbostatus').val(),
+                    stok_nol: $('#cbostoknol').val()
                 },
                 xhrFields: {
                     responseType: 'blob'
@@ -814,7 +851,7 @@
         });
 
         // Filter dropdown (Sumber, Jenis, Merk, Supplier, Lokasi, Status) memuat ulang data dari server sesuai pilihan
-        $('#cbosumber, #cbojenis, #cbomerk, #cbosupplier, #cbolokasi, #cbostatus').on('change', function() {
+        $('#cbosumber, #cbojenis, #cbomerk, #cbosupplier, #cbolokasi, #cbostatus, #cbostoknol').on('change', function() {
             if (this.id === 'cbosumber') {
                 refreshStatusOptions();
             }
@@ -824,7 +861,7 @@
         // Reset semua filter sekaligus: 6 dropdown atas + pencarian per kolom + search bawaan datatable.
         // Dropdown di-reset tanpa trigger change satu-satu supaya ajax reload cuma jalan sekali.
         $('#btnResetFilter').on('click', function() {
-            $('#cbosumber, #cbojenis, #cbomerk, #cbosupplier, #cbolokasi, #cbostatus').val('').trigger('change.select2');
+            $('#cbosumber, #cbojenis, #cbomerk, #cbosupplier, #cbolokasi, #cbostatus, #cbostoknol').val('').trigger('change.select2');
             refreshStatusOptions();
             $('.col-filter').val('');
             datatable.columns().search('');
