@@ -1476,6 +1476,7 @@
                                                     @php
                                                         $currentGroup = $detail->group_roll;
                                                         $currentGroupStocker = $detail->group_stocker;
+                                                        $currentNote = $dataGroupNotes->where("group_stocker", $currentGroupStocker)->where("type", "NORMAL")->first() ? $dataGroupNotes->where("group_stocker", $currentGroupStocker)->where("type", "NORMAL")->first()->notes : "";
                                                     @endphp
                                                 @endif
 
@@ -1515,6 +1516,7 @@
 
                                                         $currentGroup = $detail->group_roll;
                                                         $currentGroupStocker = $detail->group_stocker;
+                                                        $currentNote = $dataGroupNotes->where("group_stocker", $currentGroupStocker)->where("type", "NORMAL")->first() ? $dataGroupNotes->where("group_stocker", $currentGroupStocker)->where("type", "NORMAL")->first()->notes : "";
                                                         $currentTotal = $detail->lembar_gelaran;
                                                     @endphp
 
