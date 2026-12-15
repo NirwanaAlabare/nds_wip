@@ -346,6 +346,7 @@ class StockerController extends Controller
                 UPPER(TRIM(marker_input.color)) color,
                 marker_input_detail.so_det_id,
                 marker_input_detail.size,
+                stocker_input.part_detail_id,
                 COALESCE(stocker_input.ratio, marker_input_detail.ratio) ratio,
                 MAX(form_cut_input.no_form) no_form,
                 form_cut_input.no_cut,
@@ -377,7 +378,7 @@ class StockerController extends Controller
             where("part_form.part_id", $dataSpreading->part_id)->
             whereRaw("(stocker_input.cancel != 'Y' OR stocker_input.cancel is null OR stocker_input.cancel = '') AND stocker_input.id_qr_stocker IS NOT NULL AND stocker_input.stocker_reject IS NULL")->
             // where("marker_input_detail.ratio", ">", "0")->
-            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id")->
+            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id", "stocker_input.part_detail_id")->
             orderBy("form_cut_input.waktu_selesai", "desc")->
             orderBy("form_cut_input.no_cut", "desc")->
             orderBy("form_cut_input.no_form", "desc");
@@ -388,6 +389,7 @@ class StockerController extends Controller
                 UPPER(TRIM(color)) color,
                 so_det_id,
                 size,
+                null as part_detail_id,
                 ratio,
                 '' no_form,
                 '' no_cut,
