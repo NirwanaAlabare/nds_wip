@@ -14,7 +14,7 @@ use \avadim\FastExcelLaravel\Excel as FastExcel;
 
 class PackingCentralSwitchingController extends Controller
 {
-    // tanggal snapshot saldo_wip_packing_central (saldo akhir hari tgl ini)
+    // tanggal snapshot saldo_wip_packing_central (saldo awal tgl ini, transaksi dihitung mulai tgl ini)
     public const WIP_TGL_SALDO = '2026-12-01';
 
     public function index(Request $request)
@@ -1022,7 +1022,7 @@ class PackingCentralSwitchingController extends Controller
         // tetapi filter PO dipasang di tiap sumber (bukan di akhir) supaya tidak menghitung semua PO.
         // Sumber tanpa PO (bppb, inject mutasi, wip_adjustment, wip_switching_adj) selalu 'TANPA PO' -> tidak ikut.
         $tgl_saldo = self::WIP_TGL_SALDO;
-        $mulai = date('Y-m-d', strtotime($tgl_saldo . ' +1 day'));
+        $mulai = $tgl_saldo;
         $tgl_akhir = max(date('Y-m-d'), $mulai);
 
         $idPpic = DB::table('ppic_master_so')
@@ -1127,9 +1127,9 @@ class PackingCentralSwitchingController extends Controller
     // $mode 'wip'     : kolom packing_scan_fg_in dari BPB FG In (Saldo Akhir WIP), sisanya sama persis
     private function buildQueryDetailTransaksi($tgl_awal, $tgl_akhir, $status, $po, $mode = 'central')
     {
-        // Saldo awal dari saldo_wip_packing_central (posisi akhir hari tgl ini), transaksi dihitung mulai besoknya
+        // Saldo awal dari saldo_wip_packing_central (posisi awal tgl ini), transaksi dihitung mulai tgl ini
         $tgl_saldo = self::WIP_TGL_SALDO;
-        $mulai = date('Y-m-d', strtotime($tgl_saldo . ' +1 day'));
+        $mulai = $tgl_saldo;
 
         // periode tidak boleh sebelum snapshot
         if ($tgl_awal < $mulai) {
