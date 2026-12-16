@@ -15,7 +15,7 @@ use \avadim\FastExcelLaravel\Excel as FastExcel;
 class PackingCentralSwitchingController extends Controller
 {
     // tanggal snapshot saldo_wip_packing_central (saldo akhir hari tgl ini)
-    public const WIP_TGL_SALDO = '2026-11-01';
+    public const WIP_TGL_SALDO = '2026-12-01';
 
     public function index(Request $request)
     {
