@@ -1700,6 +1700,7 @@ Route::middleware('auth')->group(function () {
     // Dashboard
     Route::controller(AssetDashboardController::class)->middleware('role:asset')->group(function () {
         Route::get('/dashboard_asset', 'dashboard_asset')->name('dashboard-asset');
+        Route::get('/dashboard_asset/unit', 'dashboard_asset_unit')->name('dashboard-asset-unit');
     });
     // Master Asset Management Lokasi
     Route::controller(AssetMasterLokasiController::class)->middleware('role:asset')->group(function () {
