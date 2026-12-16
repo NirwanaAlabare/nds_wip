@@ -1230,15 +1230,15 @@ class PackingCentralSwitchingController extends Controller
 
             /* ================= TERIMA PACKING LINE ================= */
                 SELECT
-                    pi.id_ppic_master_so, NULL, msw.ws, msw.styleno, msw.color, msw.size, msw.dest, NULL,
+                    pi.id_ppic_master_so, IF(pi.id_ppic_master_so IS NULL, pi.po, NULL), msw.ws, msw.styleno, msw.color, msw.size, msw.dest, NULL,
                     IF(pi.tgl_penerimaan < '{$tgl_awal} 00:00:00', pi.qty, 0),
                     IF(pi.tgl_penerimaan >= '{$tgl_awal} 00:00:00', pi.qty, 0),
                     0, 0, 0, 0, 0, 0, 0, 0
                 FROM
                     packing_packing_in pi
                     JOIN packing_trf_garment b ON pi.id_trf_garment = b.id
-                    JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
-                    INNER JOIN master_sb_ws msw ON msw.id_so_det = pms.id_so_det
+                    LEFT JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
+                    INNER JOIN master_sb_ws msw ON msw.id_so_det = COALESCE(pms.id_so_det, pi.id_so_det)
                 WHERE
                     pi.tgl_penerimaan >= '{$mulai} 00:00:00'
                     AND pi.tgl_penerimaan <= '{$tgl_akhir} 23:59:59'
