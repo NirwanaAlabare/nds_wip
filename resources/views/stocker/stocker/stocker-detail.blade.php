@@ -414,7 +414,7 @@
                             @endphp
                             @if (isset($dataRatioOutput) && $dataRatioOutput->count() > 0)
                                 @php
-                                    $orphanOutputs = $dataRatioOutput->whereNotIn('group_roll', $groupRollList)->groupBy('group_roll');
+                                    $orphanOutputs = $dataRatioOutput->where('qty_output_aktual', '>', 0)->whereNotIn('group_roll', $groupRollList)->groupBy('group_roll');
                                 @endphp
 
                                 @foreach ($orphanOutputs as $groupRoll => $outputs)
@@ -1180,7 +1180,7 @@
                                     @php
                                         $currentTotalSeparate += $detail->lembar_gelaran;
                                     @endphp
-                                    
+
                                     @if ($loop->last)
                                     {{-- Create last element when it comes to an end of this loop --}}
                                         <div class="d-flex gap-3">
