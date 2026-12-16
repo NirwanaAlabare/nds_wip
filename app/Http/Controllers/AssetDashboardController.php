@@ -24,14 +24,30 @@ class AssetDashboardController extends Controller
 
         $kosong = "(a.status IS NULL OR a.status = '')";
 
-        // Kategori yang hanya menyangkut satu sumber mematikan cabang lainnya lewat 1=0
-        [$whereBeli, $whereSewa] = match ($request->kategori) {
-            'MILIK' => ["a.status IN ('ACTIVE','IDLE','BREAKDOWN','SERVICE')", '1=0'],
-            'SEWA' => ['1=0', "a.status IN ('ACTIVE','IDLE')"],
-            'TANPA_STATUS' => [$kosong, $kosong],
-            'BREAKDOWN' => ["a.status IN ('BREAKDOWN','SERVICE')", '1=0'],
-            'KONTRAK' => ['1=0', "a.status IN ('ACTIVE','IDLE') AND a.tgl_akhir_kontrak BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)"],
-        };
+        // Kategori yang hanya menyangkut satu sumber mematikan cabang lainnya lewat 1=0.
+        // Pakai switch, bukan match(): server masih PHP 7 dan match() baru ada di PHP 8.
+        switch ($request->kategori) {
+            case 'MILIK':
+                $whereBeli = "a.status IN ('ACTIVE','IDLE','BREAKDOWN','SERVICE')";
+                $whereSewa = '1=0';
+                break;
+            case 'SEWA':
+                $whereBeli = '1=0';
+                $whereSewa = "a.status IN ('ACTIVE','IDLE')";
+                break;
+            case 'TANPA_STATUS':
+                $whereBeli = $kosong;
+                $whereSewa = $kosong;
+                break;
+            case 'BREAKDOWN':
+                $whereBeli = "a.status IN ('BREAKDOWN','SERVICE')";
+                $whereSewa = '1=0';
+                break;
+            default: // KONTRAK
+                $whereBeli = '1=0';
+                $whereSewa = "a.status IN ('ACTIVE','IDLE') AND a.tgl_akhir_kontrak BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)";
+                break;
+        }
 
         // Keterangan hanya diisi untuk unit yang statusnya kosong. Penyebabnya dibedakan dari alur aplikasi:
         // - Pembelian: unit dibuat TANPA status saat penerimaan / inject, dan status baru diisi IDLE saat
