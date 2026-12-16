@@ -253,36 +253,47 @@
                         class="form-control form-control-sm border-primary" readonly>
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
+                    <label for="txtqty_konversi" class="form-label mb-1">
+                        <small><strong>Qty Konversi</strong></small>
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <input type="number" id="txtqty_konversi" name="txtqty_konversi"
+                            class="form-control form-control-sm border-primary" readonly>
+                        <input type="text" id="txtunit_konversi" name="txtunit_konversi"
+                            class="form-control form-control-sm border-primary" style="max-width: 80px;" readonly>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtqty_pakai" class="form-label mb-1">
-                        <small><strong>Qty Pakai</strong></small>
+                        <small><strong>Qty Pakai</strong> <span class="unit-konversi text-muted"></span></small>
                     </label>
                     <input type="number" id="txtqty_pakai" name="txtqty_pakai"
                         class="form-control form-control-sm border-primary">
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtqty_reject" class="form-label mb-1">
-                        <small><strong>Qty Reject</strong></small>
+                        <small><strong>Qty Reject</strong> <span class="unit-konversi text-muted"></span></small>
                     </label>
                     <input type="number" id="txtqty_reject" name="txtqty_reject"
                         class="form-control form-control-sm border-primary">
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtqty_sisa" class="form-label mb-1">
-                        <small><strong>Sisa Kain</strong></small>
+                        <small><strong>Sisa Kain</strong> <span class="unit-konversi text-muted"></span></small>
                     </label>
                     <input type="number" id="txtqty_sisa" name="txtqty_sisa"
                         class="form-control form-control-sm border-primary">
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txttot_pemakaian" class="form-label mb-1">
-                        <small><strong>Total Pakai</strong></small>
+                        <small><strong>Total Pakai</strong> <span class="unit-konversi text-muted"></span></small>
                     </label>
                     <input type="number" id="txttot_pemakaian" name="txttot_pemakaian"
                         class="form-control form-control-sm border-primary" readonly>
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtshort_roll" class="form-label mb-1">
-                        <small><strong>Short Roll</strong></small>
+                        <small><strong>Short Roll</strong> <span class="unit-konversi text-muted"></span></small>
                     </label>
                     <input type="number" id="txtshort_roll" name="txtshort_roll"
                         class="form-control form-control-sm border-primary" readonly>
@@ -308,6 +319,7 @@
                             <th scope="col" class="text-center align-middle">No. Roll</th>
                             <th scope="col" class="text-center align-middle">Qty Awal</th>
                             <th scope="col" class="text-center align-middle">Qty Roll</th>
+                            <th scope="col" class="text-center align-middle">Qty Konversi</th>
                             <th scope="col" class="text-center align-middle">Qty Pakai</th>
                             <th scope="col" class="text-center align-middle">Qty Reject</th>
                             <th scope="col" class="text-center align-middle">Sisa Kain</th>
@@ -319,6 +331,7 @@
                             <th colspan="3" class="text-end fw-bold">TOTAL</th>
                             <th></th> <!-- qty_in -->
                             <th></th> <!-- qty_roll -->
+                            <th></th> <!-- qty_konversi -->
                             <th></th> <!-- qty_pakai -->
                             <th></th> <!-- qty_reject -->
                             <th></th> <!-- sisa_kain -->
@@ -714,9 +727,10 @@
                             document.getElementById('txtno_lot').value = res.lot;
                             document.getElementById('txtid_item').value = res.id_item;
                             document.getElementById('txtitem_name').value = res.detail_item;
-                            document.getElementById('txtqty_awal').value = res.qty_in;
-                            document.getElementById('txtqty_roll').value = res.qty;
+                            document.getElementById('txtqty_awal').value = res.qty_in ?? 0;
+                            document.getElementById('txtqty_roll').value = res.qty ?? 0;
                             document.getElementById('txtunit').value = res.unit;
+                            updateQtyKonversi();
                             stopScannerFabric();
                             // ✅ Close the modal
                             const modalEl = document.getElementById('startFabricModal');
@@ -790,7 +804,7 @@
         function add_barcode() {
             const barcode = document.getElementById('txtbarcode').value.trim();
             const id = document.getElementById('id').value.trim();
-            const qty_roll = parseFloat(document.getElementById('txtqty_roll').value) || 0;
+            const qty_roll = parseFloat(document.getElementById('txtqty_konversi').value) || 0; // qty konversi
             const qty_sisa = parseFloat(document.getElementById('txtqty_sisa').value) || 0;
             const qty_pakai = parseFloat(document.getElementById('txtqty_pakai').value) || 0;
             const qty_reject = parseFloat(document.getElementById('txtqty_reject').value) || 0;
@@ -803,6 +817,10 @@
                 title: 'Konfirmasi Detail Fabric dengan Barcode',
                 html: `
             <p><b>Barcode        :</b> ${barcode}</p>
+            <p><b>Qty Konversi   :</b> ${qty_roll} ${document.getElementById('txtunit_konversi').value}</p>
+            <p><b>Qty Pakai      :</b> ${qty_pakai}</p>
+            <p><b>Qty Reject     :</b> ${qty_reject}</p>
+            <p><b>Sisa Kain      :</b> ${qty_sisa}</p>
             <hr>
             Lanjutkan simpan data ini?
         `,
@@ -849,6 +867,39 @@
         }
 
 
+        // -Qty Konversi- (sama dengan konversi qty roll di form cutting: YARD -> METER)
+        function qtyKonversi(qty, unit) {
+            let qtyVar = Number(qty) || 0;
+            let unitVar = (unit || '').toString().trim().toUpperCase();
+
+            if (unitVar == 'YARD' || unitVar == 'YRD') {
+                return {
+                    qty: Math.round(qtyVar * 0.9144 * 100) / 100,
+                    unit: 'METER'
+                };
+            }
+
+            return {
+                qty: Math.round(qtyVar * 100) / 100,
+                unit: unitVar
+            };
+        }
+
+        function updateQtyKonversi() {
+            let konversi = qtyKonversi(document.getElementById('txtqty_roll').value, document.getElementById('txtunit').value);
+
+            document.getElementById('txtqty_konversi').value = document.getElementById('txtqty_roll').value !== '' ? konversi.qty : '';
+            document.getElementById('txtunit_konversi').value = konversi.unit;
+
+            // qty pakai / reject / sisa kain diisi dalam satuan konversi
+            document.querySelectorAll('.unit-konversi').forEach((el) => {
+                el.innerText = konversi.unit ? '(' + konversi.unit + ')' : '';
+            });
+
+            // hitung ulang total pakai & short roll
+            document.getElementById('txtqty_pakai').dispatchEvent(new Event('input'));
+        }
+
         let datatable_list = $("#datatable_list").DataTable({
             ordering: false,
             responsive: false,
@@ -882,6 +933,13 @@
                     data: 'qty_roll'
                 },
                 {
+                    data: null, // qty_konversi
+                    render: (data, type, row) => {
+                        let konversi = qtyKonversi(row.qty_roll, row.unit);
+                        return type === 'display' ? konversi.qty + ' ' + konversi.unit : konversi.qty;
+                    }
+                },
+                {
                     data: 'qty_pakai'
                 },
                 {
@@ -899,7 +957,7 @@
                     className: 'text-center'
                 },
                 {
-                    targets: [3, 4, 5, 6, 7, 8],
+                    targets: [3, 4, 5, 6, 7, 8, 9],
                     className: 'text-end'
                 }
             ],
@@ -916,10 +974,16 @@
                     0;
 
                 // kolom yang mau ditotal
-                const cols = [3, 4, 5, 6, 7, 8];
+                const cols = [3, 4, 5, 6, 7, 8, 9];
 
                 cols.forEach(col => {
-                    const total = api
+                    // kolom qty konversi (5) tidak punya field sendiri, hitung dari qty_roll + unit
+                    const total = col === 5 ?
+                        api.rows({
+                            page: 'current'
+                        }).data().toArray()
+                        .reduce((a, row) => a + qtyKonversi(row.qty_roll, row.unit).qty, 0) :
+                        api
                         .column(col, {
                             page: 'current'
                         })
@@ -927,7 +991,7 @@
                         .reduce((a, b) => intVal(a) + intVal(b), 0);
 
                     $(api.column(col).footer()).html(
-                        total.toLocaleString('id-ID')
+                        (Math.round(total * 100) / 100).toLocaleString('id-ID')
                     );
                 });
             }
@@ -939,7 +1003,7 @@
             const qtyPakaiEl = document.getElementById('txtqty_pakai');
             const qtyRejectEl = document.getElementById('txtqty_reject');
             const qtySisaEl = document.getElementById('txtqty_sisa');
-            const qtyRollEl = document.getElementById('txtqty_roll');
+            const qtyRollEl = document.getElementById('txtqty_konversi'); // rumus pakai qty konversi
             const totPakaiEl = document.getElementById('txttot_pemakaian');
             const shortRollEl = document.getElementById('txtshort_roll');
 
@@ -952,7 +1016,7 @@
                 // Total pakai = qty pakai + qty reject
                 totPakaiEl.value = qtyPakai + qtyReject;
 
-                // Short roll = qty pakai + qty reject + sisa kain - qty roll
+                // Short roll = qty pakai + qty reject + sisa kain - qty konversi
                 shortRollEl.value = Math.round((qtyPakai + qtyReject + qtySisa - qtyRoll) * 100) / 100;
             }
 
