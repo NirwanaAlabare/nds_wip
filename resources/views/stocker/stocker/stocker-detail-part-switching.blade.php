@@ -7,6 +7,7 @@
     @foreach ($dataPartDetail as $partDetail)
         @php
             $generatable = true;
+            $currentIndex = $index;
         @endphp
         <div class="accordion-item">
             <div class="d-flex justify-content-between align-items-center">
@@ -39,7 +40,7 @@
                             <thead>
                                 <th>Size</th>
                                 <th>Ratio</th>
-                                <th>Qty Cut</th>
+                                <th>Qty Cuts</th>
                                 <th>Range Awal</th>
                                 <th>Range Akhir</th>
                                 <th>Generated</th>
@@ -201,6 +202,12 @@
                                         endif;
                                     @endphp
                                 @endforeach
+                                @php
+                                    // Part tanpa baris (size kosong / semua qty 0) : index tetap dinaikkan, supaya id accordion part berikutnya tidak dobel
+                                    if ($index == $currentIndex) {
+                                        $index++;
+                                    }
+                                @endphp
                             </tbody>
                         </table>
                         <button type="button" class="btn btn-sm btn-danger fw-bold float-end mb-3" onclick="printStockerAllSize('{{ $partDetail->id }}', '{{ $currentGroup }}', '{{ $currentTotal }}');" {{ $generatable ? '' : 'disabled' }}>Generate All Size <i class="fas fa-print"></i></button>

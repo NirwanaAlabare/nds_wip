@@ -30,7 +30,7 @@ class CuttingService
      * digenerate tanpa part detail (part_detail_id null).
      * null = semua form digenerate per part detail.
      */
-    const OUTPUT_PER_PART_DETAIL_START_DATE = '2027-01-01';
+    const OUTPUT_PER_PART_DETAIL_START_DATE = '2026-11-01';
 
     private function sanitizePayloadDates(array $data): array
     {

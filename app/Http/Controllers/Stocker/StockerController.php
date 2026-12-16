@@ -1397,8 +1397,8 @@ class StockerController extends Controller
         $storeItemArr = [];
         $incompleteModSizeQty = [];
 
-        // Loop over Part Detail
-        for ($i = 0; $i < count($request['part_detail_id']); $i++) {
+        // Loop over Part Detail (pakai key asli, index di halaman bisa loncat)
+        foreach ($request['part_detail_id'] as $i => $requestPartDetailId) {
             if (isset($request['so_det_id'][$i])) {
                 $lastRatio = null;
 

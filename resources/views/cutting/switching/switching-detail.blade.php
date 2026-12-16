@@ -296,7 +296,7 @@
                 <div class="card-body">
                     <div class="mb-2">
                         <small class="text-muted d-block">No. Form</small>
-                        <strong><a href="{{ route('show-stocker')."/".$form->id }}" class="highlight-form" target="_blank">{{ $form ? ($form->no_form ?? '-') : '-' }}</a></strong>
+                        <strong><a href="{{ route('show-stocker')."/".$form->id }}" class="highlight-form text-decoration-underline" target="_blank">{{ $form ? ($form->no_form ?? '-') : '-' }}</a></strong>
                     </div>
                     <div class="mb-2">
                         <small class="text-muted d-block">Tanggal</small>
@@ -319,7 +319,7 @@
                 <div class="card-body">
                     <div class="mb-2">
                         <small class="text-muted d-block">No. Marker</small>
-                        <strong>{{ $formMarker ? ($formMarker->kode ?? '-') : '-' }}</strong>
+                        <a href="{{ route('edit-marker') }}/{{ $formMarker->id }}" target="_blank" class="text-dark text-decoration-underline"><strong>{{ $formMarker ? ($formMarker->kode ?? '-') : '-' }}</strong></a>
                     </div>
                     <div class="mb-2">
                         <small class="text-muted d-block">Color</small>
@@ -453,7 +453,7 @@
                                 <tr>
                                     <td class="text-nowrap text-center">{{ $log->created_at }}</td>
                                     <td class="text-nowrap text-center"><span class="badge rounded-pill {{ ($log->no_form_tujuan == $form->no_form ? "bg-success" : "bg-warning" )}}">{{ $log->no_form_tujuan == $form->no_form ? 'MASUK' : 'KELUAR'  }}</span></td>
-                                    <td class="text-nowrap text-center text-sb fw-bold"><span class="text-info">{{ ($log->no_form_asal ?? '-') }}</span> <i class="fas fa-arrow-right mx-1"></i> <span class="highlight-form">{{ ($log->no_form_tujuan ?? '-') }}</span></td>
+                                    <td class="text-nowrap text-center text-sb fw-bold"><a href="{{ route('show-cutting-switching') }}/{{ $log->form_id_asal }}" class="text-info text-decoration-underline">{{ ($log->no_form_asal ?? '-') }}</a> <i class="fas fa-arrow-right mx-1"></i> <a href="{{ route('show-cutting-switching') }}/{{ $log->form_id_tujuan }}" target="_blank" class="highlight-form text-decoration-underline">{{ ($log->no_form_tujuan ?? '-') }}</span></td>
                                     <td class="text-center text-center text-sb fw-bold"><span class="text-info">{{ $log->size_asal }}</span> <i class="fas fa-arrow-right mx-1"></i> <span class="highlight-form">{{ $log->size_tujuan }}</span></td>
                                     <td class="text-center text-nowrap">
                                         <span class="text-info">{{ $log->part_asal ?? '-' }}</span>
@@ -504,11 +504,22 @@
             dropdownParent: $("#editMejaModal")
         })
 
+        // Select2 tidak membawa class <option>, jadi class option (mis. text-success untuk FORM BARU) dipasang lewat template
+        function select2OptionClass(option) {
+            if (!option.element || !option.element.className) {
+                return option.text;
+            }
+
+            return $('<span>', { class: option.element.className + ' fw-bold', text: option.text });
+        }
+
         // Initialize Select2 for marker details table
         $('.select-ws, .select-form, .select-size, .select-part').select2({
             theme: 'bootstrap4',
             width: '100%',
-            containerCssClass: 'form-control-sm rounded'
+            containerCssClass: 'form-control-sm rounded',
+            templateResult: select2OptionClass,
+            templateSelection: select2OptionClass
         })
 
         // Select2 readonly: cegah dropdown terbuka, nilai tetap ikut ter-submit (beda dengan disabled)
@@ -776,6 +787,9 @@
                     url: "{{ route('get-form-list-cutting-switching') }}",
                     data: { act_costing_id: actCostingId },
                     success: function (response) {
+                        // Opsi generate form baru (size & part diambil dari WS tujuan)
+                        $formSelect.append($('<option>', { class:'text-success', value: 'GENERATE', html: 'FORM BARU' }));
+
                         $.each(response, function (i, form) {
                             $formSelect.append($('<option>', { value: form.id, text: form.no_form }));
                         });
@@ -818,7 +832,7 @@
                 $.ajax({
                     type: "get",
                     url: "{{ route('get-form-size-list-cutting-switching') }}",
-                    data: { form_cut_id: formCutId },
+                    data: { form_cut_id: formCutId, act_costing_id: $('#ws-' + id).val() },
                     success: function (response) {
                         $.each(response, function (i, size) {
                             $sizeSelect.append($('<option>', { value: size.id, text: size.size }));
@@ -854,7 +868,7 @@
                 $.ajax({
                     type: "get",
                     url: "{{ route('get-form-part-list-cutting-switching') }}",
-                    data: { form_cut_id: formCutId },
+                    data: { form_cut_id: formCutId, act_costing_id: $('#ws-' + id).val(), from_form_cut_id: currentFormId },
                     success: function (response) {
                         $.each(response, function (i, part) {
                             let complement = part.part_status == 'complement' ? ' (complement ' + (part.panel_com ?? '-') + ')' : '';
@@ -910,6 +924,7 @@
                     id: id,
                     from_form_cut_id: currentFormId,
                     from_marker_detail_id: fromMarkerDetailId,
+                    act_costing_id: actCostingId,
                     form_cut_id: formCutId,
                     marker_detail_id: markerDetailId,
                     part_detail_id: partDetailId,
@@ -977,6 +992,7 @@
                         id: id,
                         from_form_cut_id: currentFormId,
                         from_marker_detail_id: fromMarkerDetailId,
+                        act_costing_id: actCostingId,
                         form_cut_id: formCutId,
                         marker_detail_id: markerDetailId,
                         part_detail_id: partDetailId,
