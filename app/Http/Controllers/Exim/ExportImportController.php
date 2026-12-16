@@ -288,38 +288,36 @@ class ExportImportController extends Controller
     // (tanggal aju kosong -> tanggal daftar; kalau tanggal itu tidak ada kurs, pakai kurs terakhir maks. 7 hari sebelumnya).
     // Nilai IDR = Total x Rate.
     // UNION ALL: satu dokumen bisa punya beberapa baris item yang sama (beda id_jo) dan semuanya harus ikut terhitung.
+    // Dokumen yang nomor daftarnya belum diisi tidak ditampilkan (bcdate-nya terisi tanggal input).
     private function dataReportSignalbitBC($from, $to)
     {
         $kode = fn ($kolom) => "NULLIF(NULLIF(NULLIF(UPPER(TRIM(".$kolom.")), ''), '0'), '-')";
         $curr = "COALESCE(CASE WHEN NULLIF(a.price_bc, '') IS NOT NULL THEN COALESCE(".$kode('a.curr_bc').", ".$kode('a.curr').") ELSE COALESCE(".$kode('a.curr').", ".$kode('a.curr_bc').") END, 'IDR') curr, a.rate_bc";
         $tglKurs = "IF(u.tanggal_aju > '2000-01-01', u.tanggal_aju, u.bcdate)";
+        $adaNoDaftar = $kode('a.bcno')." IS NOT NULL";
 
         $sql = "select x.*, ROUND(x.total * x.rate, 2) nilai_idr from (
             select u.*, CASE WHEN u.curr = 'IDR' THEN 1 WHEN u.rate_bc > 0 THEN u.rate_bc
                 ELSE (select r.rate from masterrate r where r.v_codecurr = 'PAJAK' and r.curr = IF(u.curr = 'CNY', 'RMB', u.curr)
                     and r.tanggal BETWEEN ".$tglKurs." - INTERVAL 7 DAY and ".$tglKurs." order by r.tanggal desc, r.id desc limit 1) END rate
             from (
-            select a.bpbno_int, a.bpbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, b.itemdesc, IFNULL(NULLIF(satuan_bc, ''), unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), qty) AS qty, IFNULL(NULLIF(price_bc, ''), price) AS price, (IFNULL(NULLIF(qty_bc, ''), qty) * IFNULL(NULLIF(price_bc, ''), price)) total, ".$curr." from bpb a INNER JOIN masteritem b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bpbno_int not like '%FG%'
+            select a.bpbno_int, a.bpbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, b.itemdesc, IFNULL(NULLIF(satuan_bc, ''), unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), qty) AS qty, IFNULL(NULLIF(price_bc, ''), price) AS price, (IFNULL(NULLIF(qty_bc, ''), qty) * IFNULL(NULLIF(price_bc, ''), price)) total, ".$curr." from bpb a INNER JOIN masteritem b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bpbno_int not like '%FG%' and ".$adaNoDaftar."
             UNION ALL
-            select a.bpbno_int, a.bpbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, CONCAT(b.itemname, ' ', IFNULL(b.color,''), ' ', IFNULL(b.size,'')) itemdesc, IFNULL(NULLIF(satuan_bc, ''), a.unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), a.qty) AS qty, IFNULL(NULLIF(price_bc, ''), a.price) AS price, (IFNULL(NULLIF(qty_bc, ''), a.qty) * IFNULL(NULLIF(price_bc, ''), a.price)) total, ".$curr." from bpb a INNER JOIN masterstyle b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bpbno_int like '%FG%'
+            select a.bpbno_int, a.bpbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, CONCAT(b.itemname, ' ', IFNULL(b.color,''), ' ', IFNULL(b.size,'')) itemdesc, IFNULL(NULLIF(satuan_bc, ''), a.unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), a.qty) AS qty, IFNULL(NULLIF(price_bc, ''), a.price) AS price, (IFNULL(NULLIF(qty_bc, ''), a.qty) * IFNULL(NULLIF(price_bc, ''), a.price)) total, ".$curr." from bpb a INNER JOIN masterstyle b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bpbno_int like '%FG%' and ".$adaNoDaftar."
             UNION ALL
-            select a.bppbno_int, a.bppbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, b.itemdesc, IFNULL(NULLIF(satuan_bc, ''), unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), qty) AS qty, IFNULL(NULLIF(price_bc, ''), price) AS price, (IFNULL(NULLIF(qty_bc, ''), qty) * IFNULL(NULLIF(price_bc, ''), price)) total, ".$curr." from bppb a INNER JOIN masteritem b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bppbno_int not like '%FG%'
+            select a.bppbno_int, a.bppbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, b.itemdesc, IFNULL(NULLIF(satuan_bc, ''), unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), qty) AS qty, IFNULL(NULLIF(price_bc, ''), price) AS price, (IFNULL(NULLIF(qty_bc, ''), qty) * IFNULL(NULLIF(price_bc, ''), price)) total, ".$curr." from bppb a INNER JOIN masteritem b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bppbno_int not like '%FG%' and ".$adaNoDaftar."
             UNION ALL
-            select a.bppbno_int, a.bppbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, CONCAT(b.itemname, ' ', IFNULL(b.color,''), ' ', IFNULL(b.size,'')) itemdesc, IFNULL(NULLIF(satuan_bc, ''), a.unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), a.qty) AS qty, IFNULL(NULLIF(price_bc, ''), a.price) AS price, (IFNULL(NULLIF(qty_bc, ''), a.qty) * IFNULL(NULLIF(price_bc, ''), a.price)) total, ".$curr." from bppb a INNER JOIN masterstyle b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bppbno_int like '%FG%'
+            select a.bppbno_int, a.bppbdate, jenis_dok, bcno no_daftar, bcdate, RIGHT(nomor_aju,6) nomor_aju, tanggal_aju , a.id_item, CONCAT(b.itemname, ' ', IFNULL(b.color,''), ' ', IFNULL(b.size,'')) itemdesc, IFNULL(NULLIF(satuan_bc, ''), a.unit) AS satuan, IFNULL(NULLIF(qty_bc, ''), a.qty) AS qty, IFNULL(NULLIF(price_bc, ''), a.price) AS price, (IFNULL(NULLIF(qty_bc, ''), a.qty) * IFNULL(NULLIF(price_bc, ''), a.price)) total, ".$curr." from bppb a INNER JOIN masterstyle b on b.id_item = a.id_item where bcdate BETWEEN ? and ? and jenis_dok != 'INHOUSE' and a.bppbno_int like '%FG%' and ".$adaNoDaftar."
             ) u
         ) x";
 
         $data = DB::connection('mysql_sb')->select($sql, [$from, $to, $from, $to, $from, $to, $from, $to]);
 
-        // Nomor aju / nomor daftar belum diisi -> tanggalnya ditulis '-' (layar & Excel): tanggal tanpa
-        // nomornya tidak berarti (tanggal aju-nya '0000-00-00' atau tanggal input). Diganti sesudah query,
+        // Nomor aju belum diisi -> tanggal aju ditulis '-' (layar & Excel). Diganti sesudah query,
         // jadi kurs di atas tetap dicari pakai tanggal aslinya.
         foreach ($data as $r) {
             if (in_array(trim((string) $r->nomor_aju), ['', '-'], true)) {
                 $r->tanggal_aju = '-';
-            }
-            if (in_array(trim((string) $r->no_daftar), ['', '-'], true)) {
-                $r->bcdate = '-';
             }
         }
 
