@@ -265,38 +265,58 @@
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtqty_pakai" class="form-label mb-1">
-                        <small><strong>Qty Pakai</strong> <span class="unit-konversi text-muted"></span></small>
+                        <small><strong>Qty Pakai</strong></small>
                     </label>
-                    <input type="number" id="txtqty_pakai" name="txtqty_pakai"
-                        class="form-control form-control-sm border-primary">
+                    <div class="input-group input-group-sm">
+                        <input type="number" id="txtqty_pakai" name="txtqty_pakai"
+                            class="form-control form-control-sm border-primary">
+                        <input type="text" class="form-control form-control-sm border-primary unit-konversi"
+                            style="max-width: 80px;" tabindex="-1" readonly>
+                    </div>
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtqty_reject" class="form-label mb-1">
-                        <small><strong>Qty Reject</strong> <span class="unit-konversi text-muted"></span></small>
+                        <small><strong>Qty Reject</strong></small>
                     </label>
-                    <input type="number" id="txtqty_reject" name="txtqty_reject"
-                        class="form-control form-control-sm border-primary">
+                    <div class="input-group input-group-sm">
+                        <input type="number" id="txtqty_reject" name="txtqty_reject"
+                            class="form-control form-control-sm border-primary">
+                        <input type="text" class="form-control form-control-sm border-primary unit-konversi"
+                            style="max-width: 80px;" tabindex="-1" readonly>
+                    </div>
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtqty_sisa" class="form-label mb-1">
-                        <small><strong>Sisa Kain</strong> <span class="unit-konversi text-muted"></span></small>
+                        <small><strong>Sisa Kain</strong></small>
                     </label>
-                    <input type="number" id="txtqty_sisa" name="txtqty_sisa"
-                        class="form-control form-control-sm border-primary">
+                    <div class="input-group input-group-sm">
+                        <input type="number" id="txtqty_sisa" name="txtqty_sisa"
+                            class="form-control form-control-sm border-primary">
+                        <input type="text" class="form-control form-control-sm border-primary unit-konversi"
+                            style="max-width: 80px;" tabindex="-1" readonly>
+                    </div>
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txttot_pemakaian" class="form-label mb-1">
-                        <small><strong>Total Pakai</strong> <span class="unit-konversi text-muted"></span></small>
+                        <small><strong>Total Pakai</strong></small>
                     </label>
-                    <input type="number" id="txttot_pemakaian" name="txttot_pemakaian"
-                        class="form-control form-control-sm border-primary" readonly>
+                    <div class="input-group input-group-sm">
+                        <input type="number" id="txttot_pemakaian" name="txttot_pemakaian"
+                            class="form-control form-control-sm border-primary" readonly>
+                        <input type="text" class="form-control form-control-sm border-primary unit-konversi"
+                            style="max-width: 80px;" tabindex="-1" readonly>
+                    </div>
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="txtshort_roll" class="form-label mb-1">
-                        <small><strong>Short Roll</strong> <span class="unit-konversi text-muted"></span></small>
+                        <small><strong>Short Roll</strong></small>
                     </label>
-                    <input type="number" id="txtshort_roll" name="txtshort_roll"
-                        class="form-control form-control-sm border-primary" readonly>
+                    <div class="input-group input-group-sm">
+                        <input type="number" id="txtshort_roll" name="txtshort_roll"
+                            class="form-control form-control-sm border-primary" readonly>
+                        <input type="text" class="form-control form-control-sm border-primary unit-konversi"
+                            style="max-width: 80px;" tabindex="-1" readonly>
+                    </div>
                 </div>
                 <div class="col-12 col-sm-4 col-lg-3">
                     <label for="btnAddBarcode" class="form-label mb-1">
@@ -893,7 +913,7 @@
 
             // qty pakai / reject / sisa kain diisi dalam satuan konversi
             document.querySelectorAll('.unit-konversi').forEach((el) => {
-                el.innerText = konversi.unit ? '(' + konversi.unit + ')' : '';
+                el.value = konversi.unit;
             });
 
             // hitung ulang total pakai & short roll
