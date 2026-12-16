@@ -673,7 +673,7 @@ class DCInController extends Controller
             FROM
                 tmp_dc_in_input_new x
                 left JOIN stocker_input y ON x.id_qr_stocker = y.id_qr_stocker
-                LEFT JOIN stocker_input ms ON ms.form_cut_id = y.form_cut_id AND ms.so_det_id = y.so_det_id AND ms.group_stocker = y.group_stocker AND ms.ratio = y.ratio AND COALESCE(ms.stocker_reject, '') = COALESCE(y.stocker_reject, '')
+                LEFT JOIN stocker_input ms ON ms.form_cut_id = y.form_cut_id AND ms.so_det_id = y.so_det_id AND COALESCE(ms.group_stocker, '') = COALESCE(y.group_stocker, '') AND COALESCE(ms.shade, '') = COALESCE(y.shade, '') AND ms.ratio = y.ratio AND COALESCE(ms.stocker_reject, '') = COALESCE(y.stocker_reject, '')
                 LEFT JOIN stocker_reject srej ON srej.id = y.stocker_reject
                 LEFT JOIN dc_in_input dc ON dc.id = srej.dc_in_id
                 LEFT JOIN secondary_inhouse_input sii ON sii.id = srej.secondary_inhouse_id
