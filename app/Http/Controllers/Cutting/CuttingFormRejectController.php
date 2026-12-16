@@ -742,7 +742,12 @@ class CuttingFormRejectController extends Controller
             ], 400);
         }
 
-        $qty_roll = round(floatval($scannedItem->qty), 2);
+        // Qty konversi (sama seperti form cutting): roll YARD/YRD dihitung & disimpan dalam METER
+        $unit = strtoupper(trim($scannedItem->unit ?? ''));
+        $isYard = in_array($unit, ['YARD', 'YRD']);
+
+        $qty_roll = $isYard ? round(floatval($scannedItem->qty) * 0.9144, 2) : round(floatval($scannedItem->qty), 2);
+        $unit_konversi = $isYard ? 'METER' : $scannedItem->unit;
         if ($qty_roll <= 0) {
             return response()->json([
                 'status' => 'error',
@@ -771,6 +776,7 @@ class CuttingFormRejectController extends Controller
                 'tgl_trans'             => $today,
                 'barcode'               => $barcode,
                 'qty_roll'              => $qty_roll,
+                'unit'                  => $unit_konversi,
                 'qty_pakai'             => $qty_pakai,
                 'qty_reject'            => $qty_reject,
                 'sisa_kain'             => $qty_sisa,
@@ -780,8 +786,13 @@ class CuttingFormRejectController extends Controller
                 'updated_at'            => $timestamp,
             ]);
 
-            // Update scanned item qty
+            // Update scanned item qty (dalam satuan konversi)
             $scannedItem->qty = $qty_sisa;
+            if ($isYard) {
+                $scannedItem->qty_in = round(floatval($scannedItem->qty_in) * 0.9144, 2);
+                $scannedItem->qty_stok = round(floatval($scannedItem->qty_stok) * 0.9144, 2);
+                $scannedItem->unit = 'METER';
+            }
             $scannedItem->save();
 
             // Rantai qty roll (lintas form / piping / GR panel / form reject) + scanned_item
@@ -816,7 +827,7 @@ class CuttingFormRejectController extends Controller
             roll_buyer,
             b.id_item,
             b.detail_item,
-            b.unit,
+            COALESCE(a.unit, b.unit) as unit,
             qty_in,
             a.qty_roll,
             a.qty_pakai,

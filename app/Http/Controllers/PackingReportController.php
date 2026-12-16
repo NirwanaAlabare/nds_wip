@@ -401,20 +401,21 @@ ORDER BY a.po ASC, m.buyer ASC, a.no_carton ASC;
 
             /* ================= PACKING CENTRAL SALDO AWAL MASUK (HISTORY TERIMA) ================= */
                 SELECT
-                    pms.id_so_det AS so_det_id,
+                    COALESCE(pms.id_so_det, pi.id_so_det) AS so_det_id,
                     0, 0, 0, 0, 0, 0,
                     SUM( pi.qty ) AS pc_saldo_awal_masuk,
                     0, 0, 0, 0
                 FROM
                     laravel_nds.packing_packing_in pi
                     JOIN packing_trf_garment b on pi.id_trf_garment = b.id
-                    JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
+                    LEFT JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
                 WHERE
-                    pms.id_so_det IS NOT NULL
+                    COALESCE(pms.id_so_det, pi.id_so_det) IS NOT NULL
+                    AND (pms.id IS NOT NULL OR pi.tgl_penerimaan >= '2026-12-01 00:00:00') -- tanpa PO mulai 2026-12-01
                     AND pi.tgl_penerimaan >= '{$tanggal_saldo_awal} 00:00:00'
                     AND pi.tgl_penerimaan < '{$tgl_awal} 00:00:00'
                 GROUP BY
-                    pms.id_so_det
+                    COALESCE(pms.id_so_det, pi.id_so_det)
 
                 UNION ALL
 
@@ -504,19 +505,20 @@ ORDER BY a.po ASC, m.buyer ASC, a.no_carton ASC;
 
             /* ================= PACKING CENTRAL PERIODE MASUK ================= */
                 SELECT
-                    pms.id_so_det AS so_det_id,
+                    COALESCE(pms.id_so_det, pi.id_so_det) AS so_det_id,
                     0, 0, 0, 0, 0, 0, 0, 0,
                     SUM( pi.qty ) AS pc_terima,
                     0, 0
                 FROM
                     laravel_nds.packing_packing_in pi
                     JOIN packing_trf_garment b on pi.id_trf_garment = b.id
-                    JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
+                    LEFT JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
                 WHERE
-                    pms.id_so_det IS NOT NULL
+                    COALESCE(pms.id_so_det, pi.id_so_det) IS NOT NULL
+                    AND (pms.id IS NOT NULL OR pi.tgl_penerimaan >= '2026-12-01 00:00:00') -- tanpa PO mulai 2026-12-01
                     AND pi.tgl_penerimaan BETWEEN '{$tgl_awal} 00:00:00' AND '{$tgl_akhir} 23:59:59'
                 GROUP BY
-                    pms.id_so_det
+                    COALESCE(pms.id_so_det, pi.id_so_det)
 
                 UNION ALL
 
