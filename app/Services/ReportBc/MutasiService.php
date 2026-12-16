@@ -9,6 +9,7 @@ use Carbon\Carbon;
 
 class MutasiService
 {
+    const TGL_CUTOFF_BJ_MERGE = '2025-11-01';
 
 
     public function getDataMutasiBahanBaku($fromDate, $toDate, $kategoriBarang)
@@ -2357,6 +2358,125 @@ class MutasiService
     //     })->values();
     // }
 
+    // public function getDataMutasiBarangJadiMerge($fromDate, $toDate, $kategoriBarang = null)
+    // {
+    //     ini_set('memory_limit', '1024M');
+    //     ini_set('max_execution_time', 120);
+
+    //     $mysql_sb = DB::connection('mysql_sb');
+
+    //     $tglPeriode   = '2022-10-01';
+    //     $tglFilterSup = '2024-01-01';
+
+    //     $sql = "
+    //         WITH trx AS (
+    //             -- 1. Saldo awal periode
+    //             SELECT id_so_det, CAST('$tglPeriode' AS DATE) AS tgl, saldo, 0 AS masuk, 0 AS keluar
+    //             FROM saldoawal_fg
+    //             WHERE periode = '$tglPeriode'
+
+    //             UNION ALL
+
+    //             -- 2. ERP penerimaan
+    //             SELECT id_so_det, bpbdate, 0 AS saldo, qty AS masuk, 0 AS keluar
+    //             FROM bpb
+    //             WHERE bpbdate >= '$tglPeriode' AND bpbdate <= '$toDate'
+    //             AND bpbno LIKE 'FG%'
+    //             AND cancel = 'N'
+    //             AND (bpbdate < '$tglFilterSup' OR id_supplier NOT IN ('1038','1039'))
+
+    //             UNION ALL
+
+    //             -- 3. ERP pengeluaran
+    //             SELECT id_so_det, bppbdate, 0, 0, qty
+    //             FROM bppb
+    //             WHERE bppbdate >= '$tglPeriode' AND bppbdate <= '$toDate'
+    //             AND bppbno LIKE 'SJ-FG%'
+    //             AND cancel = 'N'
+    //             AND (bppbdate < '$tglFilterSup' OR id_supplier NOT IN ('1038','1039'))
+
+    //             UNION ALL
+
+    //             -- 4. NDS penerimaan
+    //             SELECT id_so_det, tgl_terima, 0, qty, 0
+    //             FROM laravel_nds.fg_stok_bpb
+    //             WHERE tgl_terima >= '$tglPeriode' AND tgl_terima <= '$toDate'
+    //             AND cancel = 'N'
+    //             AND (tgl_terima < '$tglFilterSup' OR sumber_pemasukan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL'))
+
+    //             UNION ALL
+
+    //             -- 5. NDS penerimaan (scan, 1 baris = 1 pcs)
+    //             SELECT id_so_det, tgl_terima, 0, 1, 0
+    //             FROM laravel_nds.fg_stok_bpb_scan
+    //             WHERE tgl_terima >= '$tglPeriode' AND tgl_terima <= '$toDate'
+    //             AND cancel = 'N'
+    //             AND (tgl_terima < '$tglFilterSup' OR sumber_pemasukan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL'))
+
+    //             UNION ALL
+
+    //             -- 6. NDS pengeluaran
+    //             SELECT id_so_det, tgl_pengeluaran, 0, 0, qty_out
+    //             FROM laravel_nds.fg_stok_bppb
+    //             WHERE tgl_pengeluaran >= '$tglPeriode' AND tgl_pengeluaran <= '$toDate'
+    //             AND cancel = 'N'
+    //             AND (tgl_pengeluaran < '$tglFilterSup' OR tujuan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL'))
+    //         ),
+    //         rekap AS (
+    //             SELECT
+    //                 id_so_det,
+    //                 SUM(saldo) + SUM(CASE WHEN tgl < '$fromDate' THEN masuk - keluar ELSE 0 END) AS saldo_awal,
+    //                 SUM(CASE WHEN tgl >= '$fromDate' THEN masuk  ELSE 0 END) AS penerimaan,
+    //                 SUM(CASE WHEN tgl >= '$fromDate' THEN keluar ELSE 0 END) AS pengeluaran
+    //             FROM trx
+    //             GROUP BY id_so_det
+    //         )
+
+    //         SELECT
+    //             ac.kpno,
+    //             MAX(ms.id_item) AS id_item,
+    //             MAX(ac.styleno) AS styleno,
+    //             MAX(sd.color) AS color,
+    //             MAX(mp.product_group) AS product_group,
+    //             MAX(mp.product_item) AS product_item,
+    //             MAX(sd.size) AS size,
+    //             SUM(r.saldo_awal) AS saldo_awal,
+    //             SUM(r.penerimaan) AS penerimaan,
+    //             SUM(r.pengeluaran) AS pengeluaran,
+    //             SUM(r.saldo_awal) + SUM(r.penerimaan) - SUM(r.pengeluaran) AS saldo_akhir
+    //         FROM rekap r
+    //         INNER JOIN so_det sd       ON r.id_so_det = sd.id
+    //         INNER JOIN so              ON sd.id_so = so.id
+    //         INNER JOIN act_costing ac  ON so.id_cost = ac.id
+    //         LEFT JOIN masterstyle ms   ON r.id_so_det = ms.id_so_det
+    //         LEFT JOIN masterproduct mp ON ac.id_product = mp.id
+    //         WHERE sd.cancel = 'N'
+    //         AND so.cancel_h = 'N'
+    //         AND ac.aktif = 'Y'
+    //         GROUP BY ac.kpno
+    //         HAVING SUM(r.saldo_awal) <> 0 OR SUM(r.penerimaan) <> 0 OR SUM(r.pengeluaran) <> 0
+    //         ORDER BY ac.kpno ASC
+    //     ";
+
+    //     $rows = $mysql_sb->select($sql);
+
+    //     return collect($rows)->map(function ($row) {
+    //         return (object) [
+    //             'id_item'    => $row->id_item ?? '-',
+    //             'ws'         => $row->kpno ?? '-',
+    //             'product_group' => $row->product_group ?? '-',
+    //             'product_item'  => $row->product_item ?? '-',
+    //             'styleno'    => $row->styleno ?? '-',
+    //             'color'      => $row->color ?? '-',
+    //             'size'       => $row->size ?? '-',
+    //             'saldoawal'  => (float) $row->saldo_awal,
+    //             'qtyterima'  => (float) $row->penerimaan,
+    //             'qtykeluar'  => (float) $row->pengeluaran,
+    //             'saldoakhir' => (float) $row->saldo_akhir,
+    //         ];
+    //     })->values();
+    // }
+
     public function getDataMutasiBarangJadiMerge($fromDate, $toDate, $kategoriBarang = null)
     {
         ini_set('memory_limit', '1024M');
@@ -2364,97 +2484,106 @@ class MutasiService
 
         $mysql_sb = DB::connection('mysql_sb');
 
-        $tglPeriode   = '2022-10-01';
-        $tglFilterSup = '2024-01-01';
+        $tglCutOff = self::TGL_CUTOFF_BJ_MERGE;
+        $fromDate  = max(date('Y-m-d', strtotime($fromDate)), $tglCutOff);
+        $toDate    = date('Y-m-d', strtotime($toDate));
+
+        if ($toDate < $tglCutOff) {
+            return collect();
+        }
 
         $sql = "
             WITH trx AS (
-                -- 1. Saldo awal periode
-                SELECT id_so_det, CAST('$tglPeriode' AS DATE) AS tgl, saldo, 0 AS masuk, 0 AS keluar
-                FROM saldoawal_fg
-                WHERE periode = '$tglPeriode'
-
-                UNION ALL
-
-                -- 2. ERP penerimaan
-                SELECT id_so_det, bpbdate, 0 AS saldo, qty AS masuk, 0 AS keluar
+                SELECT id_so_det, bpbdate AS tgl, qty AS masuk, 0 AS keluar
                 FROM bpb
-                WHERE bpbdate >= '$tglPeriode' AND bpbdate <= '$toDate'
+                WHERE bpbdate >= '$tglCutOff' AND bpbdate <= '$toDate'
                 AND bpbno LIKE 'FG%'
                 AND cancel = 'N'
-                AND (bpbdate < '$tglFilterSup' OR id_supplier NOT IN ('1038','1039'))
+                AND id_supplier NOT IN ('1038','1039')
 
                 UNION ALL
 
-                -- 3. ERP pengeluaran
-                SELECT id_so_det, bppbdate, 0, 0, qty
+                SELECT id_so_det, bppbdate, 0, qty
                 FROM bppb
-                WHERE bppbdate >= '$tglPeriode' AND bppbdate <= '$toDate'
+                WHERE bppbdate >= '$tglCutOff' AND bppbdate <= '$toDate'
                 AND bppbno LIKE 'SJ-FG%'
                 AND cancel = 'N'
-                AND (bppbdate < '$tglFilterSup' OR id_supplier NOT IN ('1038','1039'))
+                AND id_supplier NOT IN ('1038','1039')
 
                 UNION ALL
 
-                -- 4. NDS penerimaan
-                SELECT id_so_det, tgl_terima, 0, qty, 0
+                SELECT id_so_det, tgl_terima, qty, 0
                 FROM laravel_nds.fg_stok_bpb
-                WHERE tgl_terima >= '$tglPeriode' AND tgl_terima <= '$toDate'
+                WHERE tgl_terima >= '$tglCutOff' AND tgl_terima <= '$toDate'
                 AND cancel = 'N'
-                AND (tgl_terima < '$tglFilterSup' OR sumber_pemasukan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL'))
+                AND sumber_pemasukan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL')
 
                 UNION ALL
 
-                -- 5. NDS penerimaan (scan, 1 baris = 1 pcs)
-                SELECT id_so_det, tgl_terima, 0, 1, 0
+                SELECT id_so_det, tgl_terima, 1, 0
                 FROM laravel_nds.fg_stok_bpb_scan
-                WHERE tgl_terima >= '$tglPeriode' AND tgl_terima <= '$toDate'
+                WHERE tgl_terima >= '$tglCutOff' AND tgl_terima <= '$toDate'
                 AND cancel = 'N'
-                AND (tgl_terima < '$tglFilterSup' OR sumber_pemasukan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL'))
+                AND sumber_pemasukan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL')
 
                 UNION ALL
 
-                -- 6. NDS pengeluaran
-                SELECT id_so_det, tgl_pengeluaran, 0, 0, qty_out
+                SELECT id_so_det, tgl_pengeluaran, 0, qty_out
                 FROM laravel_nds.fg_stok_bppb
-                WHERE tgl_pengeluaran >= '$tglPeriode' AND tgl_pengeluaran <= '$toDate'
+                WHERE tgl_pengeluaran >= '$tglCutOff' AND tgl_pengeluaran <= '$toDate'
                 AND cancel = 'N'
-                AND (tgl_pengeluaran < '$tglFilterSup' OR tujuan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL'))
+                AND tujuan NOT IN ('EKSPEDISI','EXPEDISI','MUTASI INTERNAL')
             ),
             rekap AS (
                 SELECT
                     id_so_det,
-                    SUM(saldo) + SUM(CASE WHEN tgl < '$fromDate' THEN masuk - keluar ELSE 0 END) AS saldo_awal,
+                    SUM(CASE WHEN tgl < '$fromDate' THEN masuk - keluar ELSE 0 END) AS saldo_awal,
                     SUM(CASE WHEN tgl >= '$fromDate' THEN masuk  ELSE 0 END) AS penerimaan,
                     SUM(CASE WHEN tgl >= '$fromDate' THEN keluar ELSE 0 END) AS pengeluaran
                 FROM trx
                 GROUP BY id_so_det
+            ),
+            gabung AS (
+                SELECT ac.kpno, ms.id_item, ac.styleno, sd.color, ac.id_product, sd.size, r.saldo_awal, r.penerimaan, r.pengeluaran
+                FROM rekap r
+                INNER JOIN so_det sd       ON r.id_so_det = sd.id
+                INNER JOIN so              ON sd.id_so = so.id
+                INNER JOIN act_costing ac  ON so.id_cost = ac.id
+                LEFT JOIN masterstyle ms   ON r.id_so_det = ms.id_so_det
+                WHERE sd.cancel = 'N'
+                AND so.cancel_h = 'N'
+                AND ac.aktif = 'Y'
+
+                UNION ALL
+
+                SELECT sa.ws, NULL, ac.styleno, NULL, ac.id_product, NULL, sa.saldo, 0, 0
+                FROM saldoawal_fg_merge sa
+                INNER JOIN (
+                    SELECT kpno, MAX(styleno) AS styleno, MAX(id_product) AS id_product
+                    FROM act_costing
+                    WHERE aktif = 'Y'
+                    GROUP BY kpno
+                ) ac ON sa.ws = ac.kpno
+                WHERE sa.periode = '$tglCutOff'
             )
 
             SELECT
-                ac.kpno,
-                MAX(ms.id_item) AS id_item,
-                MAX(ac.styleno) AS styleno,
-                MAX(sd.color) AS color,
+                g.kpno,
+                MAX(g.id_item) AS id_item,
+                MAX(g.styleno) AS styleno,
+                MAX(g.color) AS color,
                 MAX(mp.product_group) AS product_group,
                 MAX(mp.product_item) AS product_item,
-                MAX(sd.size) AS size,
-                SUM(r.saldo_awal) AS saldo_awal,
-                SUM(r.penerimaan) AS penerimaan,
-                SUM(r.pengeluaran) AS pengeluaran,
-                SUM(r.saldo_awal) + SUM(r.penerimaan) - SUM(r.pengeluaran) AS saldo_akhir
-            FROM rekap r
-            INNER JOIN so_det sd       ON r.id_so_det = sd.id
-            INNER JOIN so              ON sd.id_so = so.id
-            INNER JOIN act_costing ac  ON so.id_cost = ac.id
-            LEFT JOIN masterstyle ms   ON r.id_so_det = ms.id_so_det
-            LEFT JOIN masterproduct mp ON ac.id_product = mp.id
-            WHERE sd.cancel = 'N'
-            AND so.cancel_h = 'N'
-            AND ac.aktif = 'Y'
-            GROUP BY ac.kpno
-            HAVING SUM(r.saldo_awal) <> 0 OR SUM(r.penerimaan) <> 0 OR SUM(r.pengeluaran) <> 0
-            ORDER BY ac.kpno ASC
+                MAX(g.size) AS size,
+                SUM(g.saldo_awal) AS saldo_awal,
+                SUM(g.penerimaan) AS penerimaan,
+                SUM(g.pengeluaran) AS pengeluaran,
+                SUM(g.saldo_awal) + SUM(g.penerimaan) - SUM(g.pengeluaran) AS saldo_akhir
+            FROM gabung g
+            LEFT JOIN masterproduct mp ON g.id_product = mp.id
+            GROUP BY g.kpno
+            HAVING SUM(g.saldo_awal) <> 0 OR SUM(g.penerimaan) <> 0 OR SUM(g.pengeluaran) <> 0
+            ORDER BY g.kpno ASC
         ";
 
         $rows = $mysql_sb->select($sql);
@@ -2480,6 +2609,8 @@ class MutasiService
     {
         ini_set('memory_limit', '1024M');
         ini_set('max_execution_time', '3600');
+
+        $fromDate = max(date('Y-m-d', strtotime($fromDate)), self::TGL_CUTOFF_BJ_MERGE);
 
         $data = $this->getDataMutasiBarangJadiMerge($fromDate, $toDate, 'all');
 
@@ -2538,6 +2669,8 @@ class MutasiService
             'valign'     => 'center',
         ]);
 
+        $gayaAngka = array_fill_keys(['E', 'F', 'G', 'H', 'I', 'J', 'K'], ['format' => '#,##0.00']);
+
         $no = 1;
         foreach ($data as $row) {
 
@@ -2547,17 +2680,17 @@ class MutasiService
                 $row->ws ?? '-',             // Kode Brg diisi ws
                 $row->product_item ?? '-',   // Nama Brg diisi product item
                 'PCS',                       // Satuan (hardcode PCS sesuai format web)
-                ReportBcNumber::format($row->saldoawal ?? 0),
-                ReportBcNumber::format($row->qtyterima ?? 0),
-                ReportBcNumber::format($row->qtykeluar ?? 0),
-                ReportBcNumber::format($row->penyesuaian ?? 0),
-                ReportBcNumber::format($row->saldoakhir ?? 0), // Saldo Buku
-                ReportBcNumber::format($row->stockopname ?? 0),
-                ReportBcNumber::format($row->selisih ?? 0),
+                (float) ($row->saldoawal ?? 0),
+                (float) ($row->qtyterima ?? 0),
+                (float) ($row->qtykeluar ?? 0),
+                (float) ($row->penyesuaian ?? 0),
+                (float) ($row->saldoakhir ?? 0), // Saldo Buku
+                (float) ($row->stockopname ?? 0),
+                (float) ($row->selisih ?? 0),
                 $row->keterangan ?? '-'
             ];
 
-            $sheet->writeRow($rows, [ 'border' => 'thin' ] );
+            $sheet->writeRow($rows, [ 'border' => 'thin' ], $gayaAngka);
         }
 
         // Sesuaikan range kolom menjadi A sampai L (12 kolom)[cite: 4]

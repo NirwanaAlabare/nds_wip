@@ -175,6 +175,7 @@ class ReportBcController extends Controller
             $dataLaporan = $this->mutasiService->getDataMutasiBarangSisa($fromDate, $toDate, $kategoriBarang);
             $cleanKategori = 'barangsisa';
         } elseif ($jenis === 'mutasi_barang_jadi_merge') {
+            $fromDate = max($fromDate, MutasiService::TGL_CUTOFF_BJ_MERGE);
             $dataLaporan = $this->mutasiService->getDataMutasiBarangJadiMerge($fromDate, $toDate, $kategoriBarang);
             $cleanKategori = 'barangjadi';
         } else {

@@ -381,8 +381,18 @@
             };
 
 
+            const cutOffMerge = '{{ \App\Services\ReportBc\MutasiService::TGL_CUTOFF_BJ_MERGE }}';
+
             $('#jenis_laporan').on('change', function() {
                 let jenis = $(this).val();
+
+                if (jenis === 'mutasi_barang_jadi_merge') {
+                    $('#from_date, #to_date').attr('min', cutOffMerge).each(function() {
+                        if ($(this).val() && $(this).val() < cutOffMerge) $(this).val(cutOffMerge);
+                    });
+                } else {
+                    $('#from_date, #to_date').removeAttr('min');
+                }
 
                 // Target Elemen
                 let $dokumen = $('#kategori_dokumen');
