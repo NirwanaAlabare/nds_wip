@@ -807,6 +807,29 @@ class CuttingSwitchingController extends Controller
         return $parts;
     }
 
+    /**
+     * Cari stocker (aktif) yang terkena switching : form x group roll (stocker.shade) x so_det x part detail.
+     * Part detail null (form lama / belum terhubung ke part) = semua part pada size tsb ikut dicek.
+     * So det null (log lama) = fallback ke size.
+     */
+    private function findSwitchingStocker($formCutId, $groupRoll, $soDetId, $partDetailId = null, $size = null)
+    {
+        $query = Stocker::where("form_cut_id", $formCutId)->
+            where("shade", $groupRoll);
+
+        if ($soDetId) {
+            $query->where("so_det_id", $soDetId);
+        } else {
+            $query->where("size", $size);
+        }
+
+        if ($partDetailId) {
+            $query->where("part_detail_id", $partDetailId);
+        }
+
+        return $query->first();
+    }
+
     public function store(Request $request) {
         $validatedRequest = $request->validate([
             "id" => "required",
@@ -853,11 +876,12 @@ class CuttingSwitchingController extends Controller
                 return response()->json(["status" => 400, "message" => "Form belum selesai"], 400);
             }
 
-            $checkStockerFrom = Stocker::where("form_cut_id", $fromForm->id)->where("so_det_id", $fromMarkerDetail->so_det_id)->first();
+            $checkStockerFrom = $this->findSwitchingStocker($fromForm->id, $fromOutput->group_roll, $fromMarkerDetail->so_det_id, $fromOutput->part_detail_id, $fromMarkerDetail->size);
             if ($checkStockerFrom) {
+                DB::rollBack();
                 return array(
                     "status" => 400,
-                    "message" => "Form asal sudah memiliki Stocker."
+                    "message" => "Form asal sudah memiliki Stocker (".$checkStockerFrom->id_qr_stocker.") untuk group ".$fromOutput->group_roll." size ".$fromMarkerDetail->size."."
                 );
             }
 
@@ -883,11 +907,14 @@ class CuttingSwitchingController extends Controller
                 return response()->json(["status" => 400, "message" => "Form belum selesai"], 400);
             }
 
-            $checkStockerTo = Stocker::where("form_cut_id", $toForm->id)->where("so_det_id", $toMarkerDetail->so_det_id)->first();
+            $toPartDetailId = $validatedRequest["part_detail_id"] ?? null;
+
+            $checkStockerTo = $this->findSwitchingStocker($toForm->id, $validatedRequest["group_roll"], $toMarkerDetail->so_det_id, $toPartDetailId, $toMarkerDetail->size);
             if ($checkStockerTo) {
+                DB::rollBack();
                 return array(
                     "status" => 400,
-                    "message" => "Form tujuan sudah memiliki Stocker."
+                    "message" => "Form tujuan sudah memiliki Stocker (".$checkStockerTo->id_qr_stocker.") untuk group ".$validatedRequest["group_roll"]." size ".$toMarkerDetail->size."."
                 );
             }
 
@@ -1005,25 +1032,11 @@ class CuttingSwitchingController extends Controller
             $messages = [];
 
             foreach ($validatedRequest['transfers'] as $transfer) {
-                $checkStocker = Stocker::where("form_cut_id", $transfer['form_cut_id'])->first();
-                if ($checkStocker) {
-                    DB::rollBack();
-                    return array(
-                        "status" => 400,
-                        "message" => "Form sudah memiliki Stocker."
-                    );
-                }
-
                 // 1. Ambil data output asal (Source)
                 $fromOutput = FormCutInputDetailOutput::lockForUpdate()->find($transfer["id"]);
                 if (!$fromOutput) {
                     // This should not happen due to validation, but as a safeguard
                     continue;
-                }
-
-                if (Stocker::where("form_cut_id", $fromOutput->form_cut_input_id)->exists()) {
-                    DB::rollBack();
-                    return response()->json(["status" => 400, "message" => "Form asal sudah memiliki Stocker."], 400);
                 }
 
                 // Ambil informasi form dan marker detail asal
@@ -1037,6 +1050,15 @@ class CuttingSwitchingController extends Controller
                 if ($fromForm->status != 'SELESAI PENGERJAAN' || $fromForm->waktu_selesai == null) {
                     DB::rollBack();
                     return response()->json(["status" => 400, "message" => "Form belum selesai"], 400);
+                }
+
+                $checkStockerFrom = $this->findSwitchingStocker($fromForm->id, $fromOutput->group_roll, $fromMarkerDetail->so_det_id, $fromOutput->part_detail_id, $fromMarkerDetail->size);
+                if ($checkStockerFrom) {
+                    DB::rollBack();
+                    return array(
+                        "status" => 400,
+                        "message" => "Form asal ".$fromForm->no_form." sudah memiliki Stocker (".$checkStockerFrom->id_qr_stocker.") untuk group ".$fromOutput->group_roll." size ".$fromMarkerDetail->size."."
+                    );
                 }
 
                 if (checkClosingDate($fromForm->waktu_selesai)) {
@@ -1068,8 +1090,18 @@ class CuttingSwitchingController extends Controller
                     );
                 }
 
-                // Part tujuan harus milik form tujuan
                 $toPartDetailId = $transfer["part_detail_id"] ?? null;
+
+                $checkStockerTo = $this->findSwitchingStocker($toForm->id, $transfer["group_roll"], $toMarkerDetail->so_det_id, $toPartDetailId, $toMarkerDetail->size);
+                if ($checkStockerTo) {
+                    DB::rollBack();
+                    return array(
+                        "status" => 400,
+                        "message" => "Form tujuan ".$toForm->no_form." sudah memiliki Stocker (".$checkStockerTo->id_qr_stocker.") untuk group ".$transfer["group_roll"]." size ".$toMarkerDetail->size."."
+                    );
+                }
+
+                // Part tujuan harus milik form tujuan
                 $toPartDetail = PartDetail::find($toPartDetailId);
                 if ($toPartDetail) {
                     if (!PartForm::where("form_id", $toForm->id)->where("part_id", $toPartDetail->part_id)->exists()) {
@@ -1159,12 +1191,13 @@ class CuttingSwitchingController extends Controller
                 return response()->json(['status' => 404, 'message' => 'Form asal atau tujuan tidak ditemukan.'], 404);
             }
 
-            $checkStockerFrom = Stocker::where("form_cut_id", $log->form_cut_input_id_asal)->where("size", $log->size_asal)->first();
+            // Log tidak menyimpan group roll tujuan, tujuan memakai group roll asal (sama seperti pengembalian qty di bawah)
+            $checkStockerFrom = $this->findSwitchingStocker($log->form_cut_input_id_asal, $log->group_roll_asal, $log->so_det_id_asal, $log->part_detail_id_asal, $log->size_asal);
             if ($checkStockerFrom) {
                 DB::rollBack();
                 return array(
                     "status" => 400,
-                    "message" => "Form sudah memiliki Stocker."
+                    "message" => "Form asal sudah memiliki Stocker (".$checkStockerFrom->id_qr_stocker.") untuk group ".$log->group_roll_asal." size ".$log->size_asal."."
                 );
             }
             if (checkClosingDate($fromForm->waktu_selesai)) {
@@ -1174,12 +1207,12 @@ class CuttingSwitchingController extends Controller
                     "message" => "Periode sudah ditutup."
                 );
             }
-            $checkStockerTo = Stocker::where("form_cut_id", $log->form_cut_input_id_tujuan)->where("size", $log->size_tujuan)->first();
+            $checkStockerTo = $this->findSwitchingStocker($log->form_cut_input_id_tujuan, $log->group_roll_asal, $log->so_det_id_tujuan, $log->part_detail_id_tujuan, $log->size_tujuan);
             if ($checkStockerTo) {
                 DB::rollBack();
                 return array(
                     "status" => 400,
-                    "message" => "Form sudah memiliki Stocker."
+                    "message" => "Form tujuan sudah memiliki Stocker (".$checkStockerTo->id_qr_stocker.") untuk group ".$log->group_roll_asal." size ".$log->size_tujuan."."
                 );
             }
             if (checkClosingDate($toForm->waktu_selesai)) {
