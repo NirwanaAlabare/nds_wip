@@ -1382,7 +1382,7 @@ class CuttingService
                             if ($currentRoll) {
                                 // Set Qty IN
                                 $currentPenerimaan = PenerimaanCutting::where("id_roll", $rollId)->
-                                    where("created_at", "<", $scannedItem->updated_at)->
+                                    // where("created_at", "<", $scannedItem->updated_at)->
                                     sum("qty_konv");
                                 $currentReturQuery = DB::connection("mysql_sb")->table("whs_lokasi_inmaterial")->
                                     selectRaw("whs_lokasi_inmaterial.id, ROUND((CASE WHEN whs_lokasi_inmaterial.satuan = 'YARD' OR whs_lokasi_inmaterial.satuan = 'YRD' THEN whs_lokasi_inmaterial.qty_aktual * 0.9144 ELSE whs_lokasi_inmaterial.qty_aktual END), 2) qty_aktual_konv")->
@@ -1390,7 +1390,8 @@ class CuttingService
                                     where("whs_lokasi_inmaterial.no_dok", "LIKE", "GK/RI%")->
                                     where("supplier", "LIKE", "Production - Cutting")->
                                     where("whs_lokasi_inmaterial.no_barcode", $rollId)->
-                                    where("whs_inmaterial_fabric.tgl_dok", "<", date("Y-m-d", strtotime($scannedItem->updated_at)))->get();
+                                    // where("whs_inmaterial_fabric.tgl_dok", "<", date("Y-m-d", strtotime($scannedItem->updated_at)))->
+                                    get();
                                 $currentRetur = $currentReturQuery->sum("qty_aktual_konv");
                                 $currentQtyIn = ($currentPenerimaan ?? 0) - ($currentRetur ?? 0);
                                 if ($scannedItem->qty_in != $currentQtyIn) {
