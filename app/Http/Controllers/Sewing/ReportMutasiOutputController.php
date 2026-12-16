@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Sewing;
 use \avadim\FastExcelLaravel\Excel as FastExcel;
 use App\Exports\export_excel_mut_output;
 use App\Http\Controllers\Controller;
+use App\Services\DcService;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
@@ -59,140 +60,16 @@ class ReportMutasiOutputController extends Controller
             $filter_terima_gudang = '';
         }
 
+        // Rumus loading: per periode mulai 1 Nov 2026, MIN per bundle -> SUM per panel & part -> MAX per so_det (sama dengan Mutasi WIP DC Set).
+        // Cadangan: loadingCteMutasiOutputMaxKumulatif() (MAX kumulatif) dan loadingCteMutasiOutputMin() (MIN kumulatif, cutover 1 Des 2026).
+        [$sql_saldo_loading, $sql_saldo_loading_awal] = $this->loadingCteMutasiOutputMaxPeriode($start_date, $end_date, $prev_date);
+
         $query = "WITH
             saldo_loading as (
-                WITH loading_line_qty as (
-                    SELECT
-                        ll.tanggal_loading,
-                        s.id_qr_stocker,
-                        pd.id AS part_detail_id,
-                        s.so_det_id,
-                        s.size,
-                        COALESCE(
-                            MIN(ll.qty) OVER (
-                                PARTITION BY
-                                    COALESCE(p_com.panel, p.panel),
-                                    s.form_cut_id,
-                                    s.form_reject_id,
-                                    s.form_piece_id,
-                                    s.so_det_id,
-                                    s.size,
-                                    s.group_stocker,
-                                    s.ratio,
-                                    s.stocker_reject
-                            ),
-                            ll.qty
-                        ) AS loading_qty
-                    FROM laravel_nds.loading_line ll
-                    JOIN laravel_nds.stocker_input s ON s.id = ll.stocker_id
-                    LEFT JOIN laravel_nds.part_detail pd ON pd.id = s.part_detail_id
-                    LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
-                    LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
-                    LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
-                    WHERE
-                        ll.tanggal_loading BETWEEN '$start_date' AND '$end_date'
-                        AND COALESCE(s.cancel, 'n') != 'y'
-                        AND (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
-                )
-
-                select tanggal_loading, so_det_id id_so_det, MIN(total) qty_loading FROM (
-                    select tanggal_loading, panel, ws, color, style, size, so_det_id, MIN(total) total from (
-                        select
-                            tanggal_loading,
-                            GROUP_CONCAT(loading_line_qty.id_qr_stocker),
-                            COALESCE(p_com.panel, p.panel) panel,
-                            mp.nama_part,
-                            msb.ws,
-                            msb.styleno style,
-                            msb.color,
-                            msb.size,
-                            so_det_id,
-                            part_detail_id,
-                            SUM(loading_qty) total
-                        from loading_line_qty
-                        LEFT JOIN laravel_nds.part_detail pd ON pd.id = loading_line_qty.part_detail_id
-                        LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
-                        LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
-                        LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
-                        LEFT JOIN laravel_nds.master_part mp on mp.id = pd.master_part_id
-                        LEFT JOIN laravel_nds.master_sb_ws msb on msb.id_so_det = loading_line_qty.so_det_id
-                        WHERE
-                            (pd.ignore_part IS NULL OR pd.ignore_part < 1)
-                        group by
-                            so_det_id, mp.nama_part
-                    ) loading
-                    group by
-                        so_det_id, panel
-                ) loading
-                group by
-                    so_det_id
+                $sql_saldo_loading
             ),
             saldo_loading_awal as (
-                WITH loading_line_qty as (
-                    SELECT
-                        ll.tanggal_loading,
-                        s.id_qr_stocker,
-                        pd.id AS part_detail_id,
-                        s.so_det_id,
-                        s.size,
-                        COALESCE(
-                            MIN(ll.qty) OVER (
-                                PARTITION BY
-                                    COALESCE(p_com.panel, p.panel),
-                                    s.form_cut_id,
-                                    s.form_reject_id,
-                                    s.form_piece_id,
-                                    s.so_det_id,
-                                    s.size,
-                                    s.group_stocker,
-                                    s.ratio,
-                                    s.stocker_reject
-                            ),
-                            ll.qty
-                        ) AS loading_qty
-                    FROM laravel_nds.loading_line ll
-                    JOIN laravel_nds.stocker_input s ON s.id = ll.stocker_id
-                    LEFT JOIN laravel_nds.part_detail pd ON pd.id = s.part_detail_id
-                    LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
-                    LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
-                    LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
-                    WHERE
-                        ll.tanggal_loading >= '2026-07-01' AND ll.tanggal_loading <= '$prev_date'
-                        AND COALESCE(s.cancel, 'n') != 'y'
-                        AND (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
-                )
-
-                select tanggal_loading, so_det_id id_so_det, MIN(total) qty_loading FROM (
-                    select tanggal_loading, panel, ws, color, style, size, so_det_id, MIN(total) total from (
-                        select
-                            tanggal_loading,
-                            GROUP_CONCAT(loading_line_qty.id_qr_stocker),
-                            COALESCE(p_com.panel, p.panel) panel,
-                            mp.nama_part,
-                            msb.ws,
-                            msb.styleno style,
-                            msb.color,
-                            msb.size,
-                            so_det_id,
-                            part_detail_id,
-                            SUM(loading_qty) total
-                        from loading_line_qty
-                        LEFT JOIN laravel_nds.part_detail pd ON pd.id = loading_line_qty.part_detail_id
-                        LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
-                        LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
-                        LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
-                        LEFT JOIN laravel_nds.master_part mp on mp.id = pd.master_part_id
-                        LEFT JOIN laravel_nds.master_sb_ws msb on msb.id_so_det = loading_line_qty.so_det_id
-                        WHERE
-                            (pd.ignore_part IS NULL OR pd.ignore_part < 1)
-                        group by
-                            so_det_id, mp.nama_part
-                    ) loading
-                    group by
-                        so_det_id, panel
-                ) loading
-                group by
-                    so_det_id
+                $sql_saldo_loading_awal
             ),
             saldo_sewing as (
                             SELECT
@@ -5000,6 +4877,455 @@ class ReportMutasiOutputController extends Controller
         ";
 
         return $query;
+    }
+
+    /**
+     * [CADANGAN - rumus MIN] Qty loading per so_det untuk loading_line dengan tanggal_loading di antara $from dan $to.
+     * Qty diambil MIN antar panel/part, sehingga hasil dua rentang tanggal tidak bisa dijumlahkan.
+     */
+    private function queryLoadingMutasiOutputMin($from, $to)
+    {
+        return "
+                WITH loading_line_qty as (
+                    SELECT
+                        ll.tanggal_loading,
+                        s.id_qr_stocker,
+                        pd.id AS part_detail_id,
+                        s.so_det_id,
+                        s.size,
+                        COALESCE(
+                            MIN(ll.qty) OVER (
+                                PARTITION BY
+                                    COALESCE(p_com.panel, p.panel),
+                                    s.form_cut_id,
+                                    s.form_reject_id,
+                                    s.form_piece_id,
+                                    s.so_det_id,
+                                    s.size,
+                                    s.group_stocker,
+                                    s.ratio,
+                                    s.stocker_reject
+                            ),
+                            ll.qty
+                        ) AS loading_qty
+                    FROM laravel_nds.loading_line ll
+                    JOIN laravel_nds.stocker_input s ON s.id = ll.stocker_id
+                    LEFT JOIN laravel_nds.part_detail pd ON pd.id = s.part_detail_id
+                    LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
+                    LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
+                    LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
+                    WHERE
+                        ll.tanggal_loading BETWEEN '$from' AND '$to'
+                        AND COALESCE(s.cancel, 'n') != 'y'
+                        AND (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
+                )
+
+                select tanggal_loading, so_det_id id_so_det, MIN(total) qty_loading FROM (
+                    select tanggal_loading, panel, ws, color, style, size, so_det_id, MIN(total) total from (
+                        select
+                            tanggal_loading,
+                            GROUP_CONCAT(loading_line_qty.id_qr_stocker),
+                            COALESCE(p_com.panel, p.panel) panel,
+                            mp.nama_part,
+                            msb.ws,
+                            msb.styleno style,
+                            msb.color,
+                            msb.size,
+                            so_det_id,
+                            part_detail_id,
+                            SUM(loading_qty) total
+                        from loading_line_qty
+                        LEFT JOIN laravel_nds.part_detail pd ON pd.id = loading_line_qty.part_detail_id
+                        LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
+                        LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
+                        LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
+                        LEFT JOIN laravel_nds.master_part mp on mp.id = pd.master_part_id
+                        LEFT JOIN laravel_nds.master_sb_ws msb on msb.id_so_det = loading_line_qty.so_det_id
+                        WHERE
+                            (pd.ignore_part IS NULL OR pd.ignore_part < 1)
+                        group by
+                            so_det_id, mp.nama_part
+                    ) loading
+                    group by
+                        so_det_id, panel
+                ) loading
+                group by
+                    so_det_id
+        ";
+    }
+
+    /**
+     * Qty loading per so_det untuk loading_line dengan tanggal_loading di antara $from dan $to.
+     * Mengikuti rumus Mutasi WIP DC Set (DcReportController::queryMutasiWipDcSetRingan):
+     *   1. qty per bundle = MIN qty stocker dalam 1 panel (form, so_det, group_stocker, ratio, stocker_reject yang sama)
+     *   2. SUM per panel & part
+     *   3. MAX antar panel & part per so_det
+     * Panel part complement mengikuti part_custom (set_part_status per color), sama seperti DC Set.
+     */
+    private function queryLoadingMutasiOutputMax($from, $to)
+    {
+        // Part complement dihitung di panel asalnya, kecuali part_custom mengubah statusnya untuk color tsb
+        $panel = "(CASE WHEN COALESCE(pcust.set_part_status, pd.part_status) = 'complement' THEN COALESCE(p_com.panel, p.panel) ELSE p.panel END)";
+
+        return "
+                WITH loading_line_qty as (
+                    SELECT
+                        ll.tanggal_loading,
+                        s.so_det_id,
+                        $panel panel,
+                        mp.nama_part,
+                        pd.ignore_part,
+                        COALESCE(
+                            MIN(ll.qty) OVER (
+                                PARTITION BY
+                                    $panel,
+                                    s.form_cut_id,
+                                    s.form_reject_id,
+                                    s.form_piece_id,
+                                    s.so_det_id,
+                                    s.size,
+                                    s.group_stocker,
+                                    s.ratio,
+                                    s.stocker_reject
+                            ),
+                            ll.qty
+                        ) AS loading_qty
+                    FROM laravel_nds.loading_line ll
+                    JOIN laravel_nds.stocker_input s ON s.id = ll.stocker_id
+                    LEFT JOIN laravel_nds.form_cut_input fc ON fc.id = s.form_cut_id
+                    LEFT JOIN laravel_nds.master_sb_ws msb ON msb.id_so_det = s.so_det_id
+                    LEFT JOIN laravel_nds.part_detail pd ON pd.id = s.part_detail_id
+                    LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
+                    LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail
+                    LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
+                    LEFT JOIN laravel_nds.part_custom pcust ON pcust.part_id = p.id AND pcust.part_detail_id = pd.id AND pcust.color = msb.color AND ".DcService::partCustomCondition('ll.tanggal_loading', 'fc')."
+                    LEFT JOIN laravel_nds.master_part mp ON mp.id = pd.master_part_id
+                    WHERE
+                        ll.tanggal_loading BETWEEN '$from' AND '$to'
+                        AND COALESCE(s.cancel, 'n') != 'y'
+                        AND (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
+                )
+
+                SELECT
+                    MAX(tanggal_loading) tanggal_loading,
+                    so_det_id id_so_det,
+                    MAX(total) qty_loading
+                FROM (
+                    -- Total per panel & part
+                    SELECT
+                        MAX(tanggal_loading) tanggal_loading,
+                        so_det_id,
+                        panel,
+                        nama_part,
+                        SUM(loading_qty) total
+                    FROM loading_line_qty
+                    WHERE
+                        (ignore_part IS NULL OR ignore_part < 1)
+                    GROUP BY
+                        so_det_id,
+                        panel,
+                        nama_part
+                ) loading
+                GROUP BY
+                    so_det_id
+        ";
+    }
+
+    /**
+     * [CADANGAN - tanpa part_custom] Qty loading per so_det untuk loading_line dengan tanggal_loading di antara $from dan $to.
+     * Mengikuti rumus Mutasi WIP DC Set (DcReportController::queryMutasiWipDcSetRingan):
+     *   1. qty per bundle = MIN qty stocker dalam 1 panel (form, so_det, group_stocker, ratio, stocker_reject yang sama)
+     *   2. SUM per panel & part
+     *   3. MAX antar panel & part per so_det
+     */
+    private function queryLoadingMutasiOutputMaxTanpaPartCustom($from, $to)
+    {
+        return "
+                WITH loading_line_qty as (
+                    SELECT
+                        ll.tanggal_loading,
+                        pd.id AS part_detail_id,
+                        s.so_det_id,
+                        COALESCE(
+                            MIN(ll.qty) OVER (
+                                PARTITION BY
+                                    COALESCE(p_com.panel, p.panel),
+                                    s.form_cut_id,
+                                    s.form_reject_id,
+                                    s.form_piece_id,
+                                    s.so_det_id,
+                                    s.size,
+                                    s.group_stocker,
+                                    s.ratio,
+                                    s.stocker_reject
+                            ),
+                            ll.qty
+                        ) AS loading_qty
+                    FROM laravel_nds.loading_line ll
+                    JOIN laravel_nds.stocker_input s ON s.id = ll.stocker_id
+                    LEFT JOIN laravel_nds.part_detail pd ON pd.id = s.part_detail_id
+                    LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
+                    LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
+                    LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
+                    WHERE
+                        ll.tanggal_loading BETWEEN '$from' AND '$to'
+                        AND COALESCE(s.cancel, 'n') != 'y'
+                        AND (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
+                )
+
+                SELECT
+                    MAX(tanggal_loading) tanggal_loading,
+                    so_det_id id_so_det,
+                    MAX(total) qty_loading
+                FROM (
+                    -- Total per panel & part
+                    SELECT
+                        MAX(tanggal_loading) tanggal_loading,
+                        so_det_id,
+                        COALESCE(p_com.panel, p.panel) panel,
+                        mp.nama_part,
+                        SUM(loading_qty) total
+                    FROM loading_line_qty
+                    LEFT JOIN laravel_nds.part_detail pd ON pd.id = loading_line_qty.part_detail_id
+                    LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
+                    LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
+                    LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
+                    LEFT JOIN laravel_nds.master_part mp on mp.id = pd.master_part_id
+                    WHERE
+                        (pd.ignore_part IS NULL OR pd.ignore_part < 1)
+                    GROUP BY
+                        so_det_id,
+                        COALESCE(p_com.panel, p.panel),
+                        mp.nama_part
+                ) loading
+                GROUP BY
+                    so_det_id
+        ";
+    }
+
+    /**
+     * [CADANGAN - rumus MAX semua level] Qty loading per so_det untuk loading_line dengan tanggal_loading di antara $from dan $to.
+     * Qty diambil MAX (qty stocker per bundle, antar part, antar panel), sehingga hasil dua rentang tanggal tidak bisa dijumlahkan.
+     */
+    private function queryLoadingMutasiOutputMaxSemua($from, $to)
+    {
+        return "
+                WITH loading_line_qty as (
+                    SELECT
+                        ll.tanggal_loading,
+                        s.id_qr_stocker,
+                        pd.id AS part_detail_id,
+                        s.so_det_id,
+                        s.size,
+                        COALESCE(
+                            MAX(ll.qty) OVER (
+                                PARTITION BY
+                                    COALESCE(p_com.panel, p.panel),
+                                    s.form_cut_id,
+                                    s.form_reject_id,
+                                    s.form_piece_id,
+                                    s.so_det_id,
+                                    s.size,
+                                    s.group_stocker,
+                                    s.ratio,
+                                    s.stocker_reject
+                            ),
+                            ll.qty
+                        ) AS loading_qty
+                    FROM laravel_nds.loading_line ll
+                    JOIN laravel_nds.stocker_input s ON s.id = ll.stocker_id
+                    LEFT JOIN laravel_nds.part_detail pd ON pd.id = s.part_detail_id
+                    LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
+                    LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
+                    LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
+                    WHERE
+                        ll.tanggal_loading BETWEEN '$from' AND '$to'
+                        AND COALESCE(s.cancel, 'n') != 'y'
+                        AND (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
+                )
+
+                select tanggal_loading, so_det_id id_so_det, MAX(total) qty_loading FROM (
+                    select tanggal_loading, panel, ws, color, style, size, so_det_id, MAX(total) total from (
+                        select
+                            tanggal_loading,
+                            GROUP_CONCAT(loading_line_qty.id_qr_stocker),
+                            COALESCE(p_com.panel, p.panel) panel,
+                            mp.nama_part,
+                            msb.ws,
+                            msb.styleno style,
+                            msb.color,
+                            msb.size,
+                            so_det_id,
+                            part_detail_id,
+                            SUM(loading_qty) total
+                        from loading_line_qty
+                        LEFT JOIN laravel_nds.part_detail pd ON pd.id = loading_line_qty.part_detail_id
+                        LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
+                        LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail AND pd.part_status = 'complement'
+                        LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
+                        LEFT JOIN laravel_nds.master_part mp on mp.id = pd.master_part_id
+                        LEFT JOIN laravel_nds.master_sb_ws msb on msb.id_so_det = loading_line_qty.so_det_id
+                        WHERE
+                            (pd.ignore_part IS NULL OR pd.ignore_part < 1)
+                        group by
+                            so_det_id, mp.nama_part
+                    ) loading
+                    group by
+                        so_det_id, panel
+                ) loading
+                group by
+                    so_det_id
+        ";
+    }
+
+    /**
+     * CTE saldo_loading & saldo_loading_awal dengan rumus MAX per periode.
+     * - Report yang dimulai sebelum $loading_cutover (s.d. Oktober 2026) tetap memakai rumus MIN lama.
+     * - Mulai $loading_cutover:
+     *     loading periode    = MAX loading dengan tanggal_loading di antara start_date dan end_date saja
+     *     saldo awal loading = saldo akhir loading Oktober versi MIN (kumulatif MIN 1 Jul-30 Sep + MIN periode Oktober)
+     *                          + MAX loading sejak cutover s.d. prev_date
+     *   Karena MAX tidak bisa dijumlah per periode, saldo akhir suatu periode bisa berbeda dengan saldo awal
+     *   periode berikutnya (disengaja).
+     *
+     * @return array [sql_saldo_loading, sql_saldo_loading_awal]
+     */
+    private function loadingCteMutasiOutputMaxPeriode($start_date, $end_date, $prev_date)
+    {
+        $loading_cutover = '2026-11-01';
+        $loading_base_start = date('Y-m-d', strtotime($loading_cutover . ' -1 month'));
+        $loading_base_end = date('Y-m-d', strtotime($loading_cutover . ' -1 day'));
+        $loading_base_prev = date('Y-m-d', strtotime($loading_base_start . ' -1 day'));
+
+        if ($start_date < $loading_cutover) {
+            return [
+                $this->queryLoadingMutasiOutputMin($start_date, $end_date),
+                $this->queryLoadingMutasiOutputMin('2026-07-01', $prev_date),
+            ];
+        }
+
+        $sql_saldo_loading = $this->queryLoadingMutasiOutputMax($start_date, $end_date);
+
+        $sql_saldo_loading_awal = "
+            SELECT id_so_det, SUM(qty_loading) AS qty_loading
+            FROM (
+                SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMin('2026-07-01', $loading_base_prev) . ") base_kumulatif
+                UNION ALL
+                SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMin($loading_base_start, $loading_base_end) . ") base_bulan
+                UNION ALL
+                SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMax($loading_cutover, $prev_date) . ") sejak_cutover
+            ) loading_awal
+            GROUP BY id_so_det
+        ";
+
+        return [$sql_saldo_loading, $sql_saldo_loading_awal];
+    }
+
+    /**
+     * [CADANGAN - rumus MAX kumulatif] CTE saldo_loading & saldo_loading_awal dengan rumus MAX kumulatif.
+     * Tidak dipakai; disimpan untuk kembali ke rumus ini.
+     * - Report yang dimulai sebelum $loading_cutover (s.d. Oktober 2026) tetap memakai rumus MIN lama.
+     * - Mulai $loading_cutover:
+     *     saldo awal loading = saldo akhir loading Oktober versi MIN (kumulatif MIN 1 Jul-30 Sep + MIN periode Oktober)
+     *                          + kumulatif MAX sejak cutover s.d. prev_date
+     *     loading periode    = kumulatif MAX sejak cutover s.d. end_date - kumulatif MAX sejak cutover s.d. prev_date
+     *   sehingga saldo akhir suatu periode selalu sama dengan saldo awal periode berikutnya.
+     *
+     * @return array [sql_saldo_loading, sql_saldo_loading_awal]
+     */
+    private function loadingCteMutasiOutputMaxKumulatif($start_date, $end_date, $prev_date)
+    {
+        $loading_cutover = '2026-11-01';
+        $loading_base_start = date('Y-m-d', strtotime($loading_cutover . ' -1 month'));
+        $loading_base_end = date('Y-m-d', strtotime($loading_cutover . ' -1 day'));
+        $loading_base_prev = date('Y-m-d', strtotime($loading_base_start . ' -1 day'));
+
+        if ($start_date < $loading_cutover) {
+            return [
+                $this->queryLoadingMutasiOutputMin($start_date, $end_date),
+                $this->queryLoadingMutasiOutputMin('2026-07-01', $prev_date),
+            ];
+        }
+
+        $sql_loading_kumulatif_end = $this->queryLoadingMutasiOutputMaxSemua($loading_cutover, $end_date);
+        $sql_loading_kumulatif_prev = $this->queryLoadingMutasiOutputMaxSemua($loading_cutover, $prev_date);
+
+        $sql_saldo_loading = "
+            SELECT
+                CAST('$end_date' AS DATE) AS tanggal_loading,
+                k.id_so_det,
+                k.qty_loading - COALESCE(a.qty_loading, 0) AS qty_loading
+            FROM ($sql_loading_kumulatif_end) k
+            LEFT JOIN ($sql_loading_kumulatif_prev) a ON a.id_so_det = k.id_so_det
+            WHERE k.qty_loading - COALESCE(a.qty_loading, 0) <> 0
+        ";
+
+        $sql_saldo_loading_awal = "
+            SELECT id_so_det, SUM(qty_loading) AS qty_loading
+            FROM (
+                SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMin('2026-07-01', $loading_base_prev) . ") base_kumulatif
+                UNION ALL
+                SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMin($loading_base_start, $loading_base_end) . ") base_bulan
+                UNION ALL
+                SELECT id_so_det, qty_loading FROM ($sql_loading_kumulatif_prev) sejak_cutover
+            ) loading_awal
+            GROUP BY id_so_det
+        ";
+
+        return [$sql_saldo_loading, $sql_saldo_loading_awal];
+    }
+
+    /**
+     * [CADANGAN - rumus MIN] CTE saldo_loading & saldo_loading_awal, dengan cutover 1 Des 2026.
+     * Tidak dipakai; disimpan untuk kembali ke rumus lama.
+     *
+     * @return array [sql_saldo_loading, sql_saldo_loading_awal]
+     */
+    private function loadingCteMutasiOutputMin($start_date, $end_date, $prev_date)
+    {
+        // Loading dihitung dengan MIN antar panel/part, sehingga hasilnya tidak bisa dijumlah per periode.
+        // Report yang dimulai sebelum $loading_cutover tetap memakai cara lama (angka yang sudah dilaporkan tidak berubah).
+        // Mulai $loading_cutover:
+        //   - saldo awal loading = saldo akhir loading bulan sebelum cutover versi lama (dibekukan sebagai base)
+        //                          + kumulatif sejak cutover s.d. prev_date
+        //   - loading periode    = kumulatif sejak cutover s.d. end_date - kumulatif sejak cutover s.d. prev_date
+        // sehingga saldo akhir suatu periode selalu sama dengan saldo awal periode berikutnya.
+        $loading_cutover = '2026-12-01';
+        $loading_base_start = date('Y-m-d', strtotime($loading_cutover . ' -1 month'));
+        $loading_base_end = date('Y-m-d', strtotime($loading_cutover . ' -1 day'));
+        $loading_base_prev = date('Y-m-d', strtotime($loading_base_start . ' -1 day'));
+
+        if ($start_date >= $loading_cutover) {
+            $sql_loading_kumulatif_end = $this->queryLoadingMutasiOutputMin($loading_cutover, $end_date);
+            $sql_loading_kumulatif_prev = $this->queryLoadingMutasiOutputMin($loading_cutover, $prev_date);
+
+            $sql_saldo_loading = "
+                SELECT
+                    CAST('$end_date' AS DATE) AS tanggal_loading,
+                    k.id_so_det,
+                    k.qty_loading - COALESCE(a.qty_loading, 0) AS qty_loading
+                FROM ($sql_loading_kumulatif_end) k
+                LEFT JOIN ($sql_loading_kumulatif_prev) a ON a.id_so_det = k.id_so_det
+                WHERE k.qty_loading - COALESCE(a.qty_loading, 0) <> 0
+            ";
+
+            $sql_saldo_loading_awal = "
+                SELECT id_so_det, SUM(qty_loading) AS qty_loading
+                FROM (
+                    SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMin('2026-07-01', $loading_base_prev) . ") base_kumulatif
+                    UNION ALL
+                    SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMin($loading_base_start, $loading_base_end) . ") base_bulan
+                    UNION ALL
+                    SELECT id_so_det, qty_loading FROM ($sql_loading_kumulatif_prev) sejak_cutover
+                ) loading_awal
+                GROUP BY id_so_det
+            ";
+        } else {
+            $sql_saldo_loading = $this->queryLoadingMutasiOutputMin($start_date, $end_date);
+            $sql_saldo_loading_awal = $this->queryLoadingMutasiOutputMin('2026-07-01', $prev_date);
+        }
+
+        return [$sql_saldo_loading, $sql_saldo_loading_awal];
     }
 
     public function show_mut_output(Request $request)

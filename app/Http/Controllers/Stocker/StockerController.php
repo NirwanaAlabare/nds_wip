@@ -346,6 +346,7 @@ class StockerController extends Controller
                 UPPER(TRIM(marker_input.color)) color,
                 marker_input_detail.so_det_id,
                 marker_input_detail.size,
+                -- stocker_input.part_detail_id,
                 COALESCE(stocker_input.ratio, marker_input_detail.ratio) ratio,
                 MAX(form_cut_input.no_form) no_form,
                 form_cut_input.no_cut,
@@ -377,7 +378,8 @@ class StockerController extends Controller
             where("part_form.part_id", $dataSpreading->part_id)->
             whereRaw("(stocker_input.cancel != 'Y' OR stocker_input.cancel is null OR stocker_input.cancel = '') AND stocker_input.id_qr_stocker IS NOT NULL AND stocker_input.stocker_reject IS NULL")->
             // where("marker_input_detail.ratio", ">", "0")->
-            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id")->
+            // groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id")->
+            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id", "stocker_input.part_detail_id")->
             orderBy("form_cut_input.waktu_selesai", "desc")->
             orderBy("form_cut_input.no_cut", "desc")->
             orderBy("form_cut_input.no_form", "desc");
@@ -388,6 +390,7 @@ class StockerController extends Controller
                 UPPER(TRIM(color)) color,
                 so_det_id,
                 size,
+                -- null as part_detail_id,
                 ratio,
                 '' no_form,
                 '' no_cut,
@@ -948,7 +951,21 @@ class StockerController extends Controller
                 // $qty = ($i == ($ratio - 1) && $formDetailOutput) ? (($ratio < 1 ? 0 : $qtyPlyAct + $qtyPlyActMod)) : ($ratio < 1 ? 0 : $qtyPlyAct);
                 $currentMinGroupStocker = FormCutInputDetail::where("form_cut_id", $formCutId)->where("group_roll", $groupRoll)->min("group_stocker");
 
-                $qty = ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog) ? (($ratio < 1 ? 0 : ($qtyPlyGroup)) + ($formDetailOutput->qty_output_aktual - ($ratio * $qtyPlyGroup))) : ($ratio < 1 ? 0 : $qtyPlyGroup);
+                // Rumus lama: group stocker terkecil mengambil seluruh qty_output_aktual (output group stocker lain terhitung dua kali)
+                // $qty = ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog) ? (($ratio < 1 ? 0 : ($qtyPlyGroup)) + ($formDetailOutput->qty_output_aktual - ($ratio * $qtyPlyGroup))) : ($ratio < 1 ? 0 : $qtyPlyGroup);
+
+                // Output aktual yang sudah teralokasi ke group stocker lain di group roll yang sama (sama seperti pembagian di halaman)
+                $outputAktualGroup = $formDetailOutput ? $formDetailOutput->qty_output_aktual : 0;
+                if ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog && $formDetailOutput) {
+                    $otherGroupLembar = FormCutInputDetail::where("form_cut_id", $formCutId)->
+                        where("group_roll", $groupRoll)->
+                        where("group_stocker", "!=", $groupStocker)->
+                        whereRaw("(status IS NULL OR status != 'not complete')")->
+                        sum("lembar_gelaran");
+                    $outputAktualGroup = max(0, $outputAktualGroup - min(intval($data['ratio']) * intval($otherGroupLembar), $outputAktualGroup));
+                }
+
+                $qty = ($i == ($ratio - 1) && $groupStocker == $currentMinGroupStocker && $formDetailOutputLog && $formDetailOutput) ? (($ratio < 1 ? 0 : ($qtyPlyGroup)) + ($outputAktualGroup - ($ratio * $qtyPlyGroup))) : ($ratio < 1 ? 0 : $qtyPlyGroup);
                 $stockerId = $checkStocker ? $checkStocker->id_qr_stocker : "STK-" . ($stockerCount + $i);
                 $cumRangeAwal = $cumRangeAkhir + 1;
                 $cumRangeAkhir = $cumRangeAkhir + ($ratio < 1 ? null : $qty);

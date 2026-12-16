@@ -4146,8 +4146,9 @@ class InvoiceEximController extends Controller
         foreach ($this->koneksiAr()->select(
             "SELECT asal, id_bppb, id_baris, id_so, so_number, bppb_number, sj_date,
                     shipp_number, ws, styleno, product_group, product_item, color, size,
-                    curr, uom, qty, unit_price, disc, total_price
-               FROM " . self::TABEL_DET . "
+                    curr, uom, qty, unit_price, disc, total_price,
+                    (SELECT bp.id_so_det FROM bppb bp WHERE bp.id = d.id_bppb AND d.asal = 'NAG') AS id_so_det
+               FROM " . self::TABEL_DET . " d
               WHERE id_book_invoice = ?
               ORDER BY id",
             array((int) $idBook)
@@ -4174,6 +4175,7 @@ class InvoiceEximController extends Controller
                 'unit_price'      => $r['unit_price'],
                 'total_price'     => $r['total_price'],
                 'disc'            => (float) $r['disc'],
+                'id_so_det'       => $r['id_so_det'],
                 // Tipe SJ dibaca lagi dari nomor internalnya, supaya layar Edit
                 // tahu baris mana yang harganya masih boleh diubah.
                 'tipe_sj'         => $this->tipeSj($r['shipp_number']),
@@ -5396,7 +5398,7 @@ class InvoiceEximController extends Controller
                        c.curr, c.unit AS uom, c.qty,
                        IF($fg, ROUND(c.price, 4), 0) AS unit_price,
                        IF($fg, ROUND(c.qty * ROUND(c.price, 4), 4), 0) AS total_price,
-                       b.id_so, c.id AS id_bppb, c.id AS id_baris, c.grade,
+                       b.id_so, c.id_so_det, c.id AS id_bppb, c.id AS id_baris, c.grade,
                        -- Brand per kontrak/style, dipakai mengisi Shipment Details.
                        d.brand AS brand,
                        IF(c.grade = 'GRADE A', 'A', 'B') AS grade_kode,

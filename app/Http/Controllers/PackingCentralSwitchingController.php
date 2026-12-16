@@ -14,8 +14,8 @@ use \avadim\FastExcelLaravel\Excel as FastExcel;
 
 class PackingCentralSwitchingController extends Controller
 {
-    // tanggal snapshot saldo_wip_packing_central (saldo akhir hari tgl ini)
-    public const WIP_TGL_SALDO = '2026-11-01';
+    // tanggal snapshot saldo_wip_packing_central (saldo awal tgl ini, transaksi dihitung mulai tgl ini)
+    public const WIP_TGL_SALDO = '2026-12-01';
 
     public function index(Request $request)
     {
@@ -1022,7 +1022,7 @@ class PackingCentralSwitchingController extends Controller
         // tetapi filter PO dipasang di tiap sumber (bukan di akhir) supaya tidak menghitung semua PO.
         // Sumber tanpa PO (bppb, inject mutasi, wip_adjustment, wip_switching_adj) selalu 'TANPA PO' -> tidak ikut.
         $tgl_saldo = self::WIP_TGL_SALDO;
-        $mulai = date('Y-m-d', strtotime($tgl_saldo . ' +1 day'));
+        $mulai = $tgl_saldo;
         $tgl_akhir = max(date('Y-m-d'), $mulai);
 
         $idPpic = DB::table('ppic_master_so')
@@ -1127,9 +1127,9 @@ class PackingCentralSwitchingController extends Controller
     // $mode 'wip'     : kolom packing_scan_fg_in dari BPB FG In (Saldo Akhir WIP), sisanya sama persis
     private function buildQueryDetailTransaksi($tgl_awal, $tgl_akhir, $status, $po, $mode = 'central')
     {
-        // Saldo awal dari saldo_wip_packing_central (posisi akhir hari tgl ini), transaksi dihitung mulai besoknya
+        // Saldo awal dari saldo_wip_packing_central (posisi awal tgl ini), transaksi dihitung mulai tgl ini
         $tgl_saldo = self::WIP_TGL_SALDO;
-        $mulai = date('Y-m-d', strtotime($tgl_saldo . ' +1 day'));
+        $mulai = $tgl_saldo;
 
         // periode tidak boleh sebelum snapshot
         if ($tgl_awal < $mulai) {
@@ -1230,15 +1230,15 @@ class PackingCentralSwitchingController extends Controller
 
             /* ================= TERIMA PACKING LINE ================= */
                 SELECT
-                    pi.id_ppic_master_so, NULL, msw.ws, msw.styleno, msw.color, msw.size, msw.dest, NULL,
+                    pi.id_ppic_master_so, IF(pi.id_ppic_master_so IS NULL, pi.po, NULL), msw.ws, msw.styleno, msw.color, msw.size, msw.dest, NULL,
                     IF(pi.tgl_penerimaan < '{$tgl_awal} 00:00:00', pi.qty, 0),
                     IF(pi.tgl_penerimaan >= '{$tgl_awal} 00:00:00', pi.qty, 0),
                     0, 0, 0, 0, 0, 0, 0, 0
                 FROM
                     packing_packing_in pi
                     JOIN packing_trf_garment b ON pi.id_trf_garment = b.id
-                    JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
-                    INNER JOIN master_sb_ws msw ON msw.id_so_det = pms.id_so_det
+                    LEFT JOIN ppic_master_so pms ON pms.id = pi.id_ppic_master_so
+                    INNER JOIN master_sb_ws msw ON msw.id_so_det = COALESCE(pms.id_so_det, pi.id_so_det)
                 WHERE
                     pi.tgl_penerimaan >= '{$mulai} 00:00:00'
                     AND pi.tgl_penerimaan <= '{$tgl_akhir} 23:59:59'

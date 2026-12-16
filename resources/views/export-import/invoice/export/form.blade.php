@@ -2063,15 +2063,35 @@ $(function () {
      * Qty & harga yang dibaca adalah qty & harga SO-nya, bukan qty SJ: Detail
      * SO memang menggambarkan pesanannya, bukan pengirimannya.
      */
-    /** Qty SJ yang warnanya sama dengan baris SO ini, dalam WS yang sama. */
-    function qtySjWarna(so) {
-        var ws = $.trim(String(so.ws == null ? '' : so.ws));
-        var w = kunciWarna(so);
+    /**
+     * Baris SO pemilik satu baris SJ. WS + warna yang sama bisa punya lebih
+     * dari satu baris SO (satuannya beda), jadi dicocokkan lewat so_det-nya.
+     * Kalau tidak ketemu, masuk ke baris SO pertama warna itu.
+     */
+    function soPemilikSj(sj, daftarSo) {
+        var ws = $.trim(String(sj.ws == null ? '' : sj.ws));
+        var w = kunciWarna(sj);
+        var idSj = $.trim(String(sj.id_so_det == null ? '' : sj.id_so_det));
+        var pertama = null;
+        for (var i = 0; i < daftarSo.length; i++) {
+            var so = daftarSo[i];
+            if ($.trim(String(so.ws == null ? '' : so.ws)) !== ws || kunciWarna(so) !== w) { continue; }
+            if (idSj !== '' && String(so.id_so_det == null ? '' : so.id_so_det).split(',')
+                    .map(function (x) { return $.trim(x); }).indexOf(idSj) !== -1) {
+                return so;
+            }
+            if (!pertama) { pertama = so; }
+        }
+        return pertama;
+    }
+
+    /** Qty SJ milik baris SO ini. */
+    function qtySjWarna(so, daftarSo) {
+        daftarSo = daftarSo || invSo;
+        if (daftarSo.indexOf(so) === -1) { daftarSo = daftarSo.concat([so]); }
         var qty = 0;
         invBaris.forEach(function (r) {
-            if ($.trim(String(r.ws == null ? '' : r.ws)) !== ws) { return; }
-            if (kunciWarna(r) !== w) { return; }
-            qty += parseFloat(r.qty) || 0;
+            if (soPemilikSj(r, daftarSo) === so) { qty += parseFloat(r.qty) || 0; }
         });
         return qty;
     }
@@ -2275,17 +2295,22 @@ $(function () {
             profit_center: $('#inv-pc').val() || ''
         }).done(function (res) {
             var data = (res && res.data) ? res.data : [];
-            var baru = [];
+            var calon = [];
             data.forEach(function (r) {
                 if (!warnaSj[$.trim(String(r.ws == null ? '' : r.ws)) + '|' + kunciWarna(r)]) { return; }
                 if (wsSudahMasuk(r)) { return; }
                 var salin = $.extend({}, r);
                 salin.qty_so = parseFloat(r.qty_so) || 0;
-                // Yang ditagih = yang benar-benar dikirim. Warna ini SJ-nya
-                // sudah ada, jadi qty-nya diambil dari SJ - bukan qty SO
-                // penuh, yang biasanya lebih besar karena kirimnya bertahap.
-                var dariSj = qtySjWarna(salin);
-                salin.qty = dariSj > 0 ? dariSj : salin.qty_so;
+                calon.push(salin);
+            });
+            // Yang ditagih = yang benar-benar dikirim. Warna ini SJ-nya
+            // sudah ada, jadi qty-nya diambil dari SJ - bukan qty SO
+            // penuh, yang biasanya lebih besar karena kirimnya bertahap.
+            var baru = [];
+            calon.forEach(function (salin) {
+                var dariSj = qtySjWarna(salin, invSo.concat(calon));
+                if (dariSj <= 0) { return; }
+                salin.qty = dariSj;
                 salin.total_price = salin.qty * (parseFloat(salin.unit_price) || 0);
                 baru.push(salin);
             });
