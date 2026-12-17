@@ -256,7 +256,8 @@ class StockerProcessController extends Controller
                         'hasil', (secondary_in_update.`replace` - secondary_in_update.`reject`)
                     )) AS history_sec_update
                 FROM secondary_in_update
-                LEFT JOIN secondary_in_input ON secondary_in_input.id_qr_stocker = secondary_in_update.id_qr_stocker
+                -- join lewat secondary_in_id (bukan id_qr_stocker) supaya tidak dobel pada multi secondary
+                LEFT JOIN secondary_in_input ON secondary_in_input.id = secondary_in_update.secondary_in_id
                 LEFT JOIN stocker_input st ON st.id_qr_stocker = secondary_in_input.id_qr_stocker
                 LEFT JOIN part_detail pd ON pd.id = st.part_detail_id
                 LEFT JOIN part_detail_secondary pds ON pds.part_detail_id = st.part_detail_id AND pds.urutan = secondary_in_input.urutan
