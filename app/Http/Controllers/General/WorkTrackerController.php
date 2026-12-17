@@ -23,6 +23,8 @@ class WorkTrackerController extends Controller
     // File yang bisa menjalankan script kalau dibuka di browser: disimpan di luar folder publik dan hanya bisa diunduh
     const PRIVATE_TYPES = ['html', 'htm'];
     const PRIVATE_FOLDER = 'private/work_tracker';
+    // Lampiran yang dibuka di tab browser; jenis lain langsung diunduh
+    const INLINE_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif'];
 
     protected $tracker;
 
@@ -568,15 +570,17 @@ class WorkTrackerController extends Controller
     // Isi modal detail: riwayat, poin, dan semua lampiran (kerjaan, poin, update progress)
     public function detail($id)
     {
-        // url() ikut membawa "index.php", asset() mengikuti ASSET_URL; base path selalu .../public
+        // Thumbnail gambar langsung dari folder storage (url() ikut membawa "index.php", asset() mengikuti ASSET_URL; base path selalu .../public)
         $storageUrl = request()->getSchemeAndHttpHost() . request()->getBasePath() . '/storage/';
         $attachments = DB::table('work_item_attachments')->where('work_item_id', $id)->whereNull('deleted_at')->orderBy('id')
             ->get(['id', 'point_id', 'log_id', 'path', 'original_name', 'mime', 'size', 'created_by', 'created_at'])
             ->map(function ($file) use ($storageUrl) {
                 $private = $this->isPrivatePath($file->path);
-                $file->url = $private ? route('download-attachment-work-tracker', $file->id) : $storageUrl . $file->path;
-                $file->download_only = $private;
+                // Semua lampiran dibuka lewat route supaya nama file yang diunduh tetap nama aslinya
+                $file->url = route('download-attachment-work-tracker', $file->id);
+                $file->download_only = !$this->isInlineAttachment($file->path);
                 $file->is_image = !$private && strpos((string) $file->mime, 'image/') === 0;
+                $file->thumb = $file->is_image ? $storageUrl . $file->path : null;
                 unset($file->path);
                 return $file;
             });
@@ -691,20 +695,31 @@ class WorkTrackerController extends Controller
         return response()->json(['status' => 200, 'message' => "{$count} lampiran diunggah"]);
     }
 
-    // Lampiran HTML selalu diunduh sebagai file, tidak pernah ditampilkan di browser
+    // Lampiran dikirim dengan nama aslinya. PDF dan gambar dibuka di browser, sisanya (termasuk HTML) selalu diunduh.
     public function downloadAttachment($id)
     {
         $file = DB::table('work_item_attachments')->where('id', $id)->whereNull('deleted_at')->first();
-        abort_if(!$file || !$this->isPrivatePath($file->path), 404, 'Lampiran tidak ditemukan');
+        abort_if(!$file || strpos((string) $file->path, '..') !== false, 404, 'Lampiran tidak ditemukan');
 
-        $fullPath = storage_path('app/' . $file->path);
+        $fullPath = storage_path('app/' . ($this->isPrivatePath($file->path) ? '' : 'public/') . $file->path);
         abort_if(!is_file($fullPath), 404, 'File lampiran tidak ditemukan');
 
-        return response()->download($fullPath, $file->original_name, [
+        $name = $file->original_name ?: basename($file->path);
+        if ($this->isInlineAttachment($file->path)) {
+            return response()->download($fullPath, $name, ['X-Content-Type-Options' => 'nosniff'], 'inline');
+        }
+
+        return response()->download($fullPath, $name, [
             'Content-Type' => 'application/octet-stream',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => 'sandbox',
         ]);
+    }
+
+    // Hanya PDF dan gambar yang aman ditampilkan langsung di browser
+    protected function isInlineAttachment($path)
+    {
+        return !$this->isPrivatePath($path) && in_array(strtolower(pathinfo((string) $path, PATHINFO_EXTENSION)), self::INLINE_TYPES, true);
     }
 
     protected function isPrivatePath($path)

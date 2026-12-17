@@ -2870,9 +2870,9 @@
                 if (!list.length) return '';
                 return '<div class="wt-files">' + list.map(function (a) {
                     const body = a.is_image
-                        ? '<img src="' + esc(a.url) + '" alt="' + esc(a.original_name) + '" loading="lazy">'
+                        ? '<img src="' + esc(a.thumb || a.url) + '" alt="' + esc(a.original_name) + '" loading="lazy">'
                         : '<i class="fa-solid ' + fileIcon(a.original_name) + '"></i><span>' + esc(a.original_name) + '</span>';
-                    // File HTML hanya diunduh, tidak dibuka di tab
+                    // PDF dan gambar dibuka di tab/lightbox; Excel, Word, ZIP, HTML, dll langsung diunduh dengan nama aslinya
                     const link = a.download_only
                         ? ' download title="Unduh ' + esc(a.original_name) + '"'
                         : ' target="_blank" rel="noopener" title="' + esc(a.original_name) + '"' + (a.is_image ? ' data-lightbox' : '');
