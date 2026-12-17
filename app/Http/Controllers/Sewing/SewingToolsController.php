@@ -4147,6 +4147,22 @@ class SewingToolsController extends Controller
             $rejectInIds = $rows->pluck("id")->toArray();
 
             if ($isUndo) {
+                $qrs = $rows->pluck("kode_numbering")->filter()->unique()->values()->toArray();
+
+                if (count($qrs) > 0) {
+                    $fgQrs = DB::table("fg_stok_bpb_scan")
+                        ->where("sumber_pemasukan", "REJECT")
+                        ->whereIn("qr_code", $qrs)
+                        ->pluck("qr_code")->unique()->toArray();
+
+                    if (count($fgQrs) > 0) {
+                        $connection->rollBack();
+
+                        return $fail(400, "QR ".implode(", ", $fgQrs)." sudah masuk FG stock.");
+                    }
+                }
+
+
                 if ($type == "out_") {
                     // REJECT OUT -> hapus dari reject out, kembali ke REJECT IN
                     $affected = $this->undoRejectOutDetail($rejectInIds, $logType, $dept);
