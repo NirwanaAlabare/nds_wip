@@ -9074,9 +9074,7 @@ class SewingToolsController extends Controller
     public function modifyPackingPoDelete(Request $request)
     {
         // Pastikan kode_numbering dalam bentuk array
-        $kodeNumbering = is_array($request->kode_numbering)
-            ? $request->kode_numbering
-            : explode(',', $request->kode_numbering);
+        $kodeNumbering = $this->parseKodeNumbering($request->kode_numbering);
 
         if (empty($kodeNumbering)) {
             return [
@@ -9144,7 +9142,7 @@ class SewingToolsController extends Controller
             }
 
             // Proses Gudang Stok (Menggunakan Model GudangStok)
-            $deleteGudangStok = GudangStok::whereIn("kode_numbering", $kodeNumbering)->get();
+            $deleteGudangStok = OutputGudangStok::whereIn("kode_numbering", $kodeNumbering)->get();
             $undoGudangStokArray = [];
 
             foreach ($deleteGudangStok as $gudangStok) {
