@@ -459,7 +459,7 @@ class PackingLineController extends Controller
                     -SUM(IF(a.tgl_trans < '$today', a.qty, 0)), 0, 0, SUM(IF(a.tgl_trans = '$today', a.qty, 0)), 0
                 FROM laravel_nds.packing_trf_garment a
                 WHERE a.tgl_trans BETWEEN '$mulai' AND '$today'
-                  AND a.line = '$tanpaLine' AND a.id_ppic_master_so IS NULL
+                  AND (a.line = '$tanpaLine' OR a.po = '$tanpaPo') AND a.id_ppic_master_so IS NULL
                   AND COALESCE(a.tujuan, '') != 'Temporary Packing'
                 GROUP BY a.line, a.id_so_det
 
@@ -704,6 +704,23 @@ class PackingLineController extends Controller
         return array_values(array_filter($this->wipPackingLineData($this->wipToday()), function ($row) {
             return $row->line === self::WIP_TANPA_LINE && $row->po === self::WIP_TANPA_PO;
         }));
+    }
+
+    // Line (selain TANPA LINE) yang punya baris TANPA PO dengan saldo
+    public function wipPackingLineTanpaPoLines()
+    {
+        $saldo = [];
+        foreach ($this->wipPackingLineData($this->wipToday()) as $row) {
+            if ($row->po === self::WIP_TANPA_PO && $row->line !== self::WIP_TANPA_LINE) {
+                $saldo[$row->line] = ($saldo[$row->line] ?? 0) + (int) $row->saldo_akhir;
+            }
+        }
+        $lines = array_keys(array_filter($saldo, function ($qty) {
+            return $qty > 0;
+        }));
+        sort($lines);
+
+        return $lines;
     }
 
     public function wipPackingLineByLinePo($line, $po)

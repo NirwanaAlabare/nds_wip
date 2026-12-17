@@ -181,7 +181,8 @@ order by isi asc");
         }
 
         $html = "<option value=''>-- Pilih PO --</option>";
-        if ((!$line || $line == self::TANPA_LINE) && $request->cbo_tujuan == 'Packing') {
+        if ($request->cbo_tujuan == 'Packing' && (!$line || $line == self::TANPA_LINE
+            || in_array($line, app(PackingLineController::class)->wipPackingLineTanpaPoLines(), true))) {
             $html .= $opsi_tanpa_po;
         }
         foreach ($data_po as $datapo) {
@@ -220,8 +221,13 @@ order by isi asc");
         $po = $request->cbo_po;
 
         if ($po == self::TANPA_PO) {
-            return '<option value="">-- Pilih Line --</option>'
+            // TANPA LINE + line yang punya saldo TANPA PO di WIP
+            $html = '<option value="">-- Pilih Line --</option>'
                 . "<option value='" . self::TANPA_LINE . "'>" . self::TANPA_LINE . "</option>";
+            foreach (app(PackingLineController::class)->wipPackingLineTanpaPoLines() as $l) {
+                $html .= "<option value='{$l}'>{$l}</option>";
+            }
+            return $html;
         }
 
         // Cari lines yang punya output untuk PO ini via output_rfts_packing_po
@@ -418,10 +424,13 @@ order by isi asc");
         return $data_garment;
     }
 
-    // Sumbernya baris TANPA LINE di WIP packing line (transfer sudah dikurangi di sana), dikurangi tmp
-    private function garment_tanpa_line($user)
+    // Sumbernya baris TANPA PO di WIP packing line untuk line terpilih (transfer sudah dikurangi di sana), dikurangi tmp
+    private function garment_tanpa_line($user, $line)
     {
-        $items = app(PackingLineController::class)->wipPackingLineTanpaLineData();
+        $wip = app(PackingLineController::class);
+        $items = $line == self::TANPA_LINE
+            ? $wip->wipPackingLineTanpaLineData()
+            : $wip->wipPackingLineByLinePo($line, self::TANPA_PO);
 
         $wsList = array_values(array_unique(array_filter(array_column($items, 'ws'))));
         if (empty($wsList)) {
@@ -461,21 +470,29 @@ order by isi asc");
             FROM (
                 SELECT id_so_det, qty_tmp_trf_garment AS qty
                 FROM packing_trf_garment_tmp
-                WHERE created_by = '$user' AND line = '" . self::TANPA_LINE . "' AND id_ppic_master_so IS NULL
+                WHERE created_by = ? AND line = ? AND id_ppic_master_so IS NULL
             ) x
             INNER JOIN master_sb_ws m ON x.id_so_det = m.id_so_det
             GROUP BY m.ws, m.color, m.styleno, m.size, m.buyer
-        ");
+        ", [$user, $line]);
 
         $terpakai = [];
         foreach ($data_terpakai as $d) {
             $terpakai[$itemKey($d->ws, $d->color, $d->styleno, $d->size, $d->buyer)] = (int) $d->qty;
         }
 
-        $data_garment = [];
+        // baris line biasa belum digabung per item (snapshot vs transfer bisa terpisah), jumlahkan per item
+        $saldo = [];
+        $unik  = [];
         foreach ($items as $item) {
             $key = $itemKey($item->ws, $item->color, $item->styleno, $item->size, $item->buyer);
-            $qty = (int) $item->saldo_akhir - ($terpakai[$key] ?? 0);
+            $saldo[$key] = ($saldo[$key] ?? 0) + (int) $item->saldo_akhir;
+            $unik[$key]  = $unik[$key] ?? $item;
+        }
+
+        $data_garment = [];
+        foreach ($unik as $key => $item) {
+            $qty = $saldo[$key] - ($terpakai[$key] ?? 0);
 
             if ($qty <= 0 || !isset($so_det[$key])) {
                 continue;
@@ -585,7 +602,7 @@ order by isi asc");
         $user = Auth::user()->name;
 
         if($po == self::TANPA_PO){
-            $data_garment = $this->garment_tanpa_line($user);
+            $data_garment = $this->garment_tanpa_line($user, $line);
 
         }else if($tujuan == 'Temporary Packing'){
             $data_garment = $this->garment_temporary_wip($line, $request->so_det_id, $user);
@@ -776,7 +793,7 @@ order by isi asc");
                         m.size
                     from packing_trf_garment_tmp a
                     inner join master_sb_ws m on a.id_so_det = m.id_so_det
-                    where a.created_by = '$user' AND id_ppic_master_so is null AND a.line = '" . self::TANPA_LINE . "'
+                    where a.created_by = '$user' AND id_ppic_master_so is null
                 ");
             }
 
@@ -897,7 +914,7 @@ order by isi asc");
                         from ppic_master_so
                         group by id_so_det
                     ) p on a.id_so_det = p.id_so_det
-                    where a.created_by = '$user' and a.id_ppic_master_so is null and a.line = '" . self::TANPA_LINE . "'
+                    where a.created_by = '$user' and a.id_ppic_master_so is null
                     "
                 );
             }
