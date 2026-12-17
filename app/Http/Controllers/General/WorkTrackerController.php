@@ -568,11 +568,13 @@ class WorkTrackerController extends Controller
     // Isi modal detail: riwayat, poin, dan semua lampiran (kerjaan, poin, update progress)
     public function detail($id)
     {
+        // url() ikut membawa "index.php", asset() mengikuti ASSET_URL; base path selalu .../public
+        $storageUrl = request()->getSchemeAndHttpHost() . request()->getBasePath() . '/storage/';
         $attachments = DB::table('work_item_attachments')->where('work_item_id', $id)->whereNull('deleted_at')->orderBy('id')
             ->get(['id', 'point_id', 'log_id', 'path', 'original_name', 'mime', 'size', 'created_by', 'created_at'])
-            ->map(function ($file) {
+            ->map(function ($file) use ($storageUrl) {
                 $private = $this->isPrivatePath($file->path);
-                $file->url = $private ? route('download-attachment-work-tracker', $file->id) : asset('storage/' . $file->path);
+                $file->url = $private ? route('download-attachment-work-tracker', $file->id) : $storageUrl . $file->path;
                 $file->download_only = $private;
                 $file->is_image = !$private && strpos((string) $file->mime, 'image/') === 0;
                 unset($file->path);
@@ -876,6 +878,164 @@ class WorkTrackerController extends Controller
         }
 
         return $lastId;
+    }
+
+    // Memo tempel per hari: dilihat bersama satu tim, hanya penulisnya yang bisa mengubah/menghapus
+    const MEMO_COLORS = ['kuning', 'pink', 'biru', 'hijau', 'ungu', 'oranye'];
+    const MEMO_MAX_CHARS = 500;
+
+    // Memo pada satu tanggal, plus jumlah memo per hari di minggu tanggal itu (Senin-Minggu)
+    public function memos(Request $request)
+    {
+        $validated = $request->validate(['date' => 'required|date_format:Y-m-d']);
+        $date = Carbon::createFromFormat('Y-m-d', $validated['date']);
+        $weekStart = $date->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+        $weekEnd = $date->copy()->endOfWeek(Carbon::SUNDAY)->toDateString();
+
+        $memos = DB::select(
+            "SELECT m.id, m.memo_date, m.content, m.color, m.user_id, m.created_at, m.updated_at, u.name AS author
+            FROM work_memos m
+            LEFT JOIN users u ON u.id = m.user_id
+            WHERE m.memo_date = ? AND m.deleted_at IS NULL
+            ORDER BY m.created_at, m.id",
+            [$date->toDateString()]
+        );
+
+        $week = [];
+        foreach (DB::select(
+            "SELECT memo_date, COUNT(*) AS total FROM work_memos
+            WHERE memo_date BETWEEN ? AND ? AND deleted_at IS NULL
+            GROUP BY memo_date",
+            [$weekStart, $weekEnd]
+        ) as $row) {
+            $week[$row->memo_date] = (int) $row->total;
+        }
+
+        $me = (int) auth()->id();
+        foreach ($memos as $memo) {
+            $memo->mine = (int) $memo->user_id === $me;
+            unset($memo->user_id);
+        }
+
+        return response()->json(['date' => $date->toDateString(), 'week_start' => $weekStart, 'week' => (object) $week, 'memos' => $memos]);
+    }
+
+    const MEMO_LIST_LIMIT = 300;
+
+    // Daftar memo terbaru dulu: cari teks, rentang tanggal, dan penulis. Daftar penulis untuk filter ikut dikirim.
+    public function memoList(Request $request)
+    {
+        $validated = $request->validate([
+            'q' => 'nullable|string|max:100',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d',
+            'user_id' => 'nullable|integer',
+        ]);
+
+        $where = ['m.deleted_at IS NULL'];
+        $bindings = [];
+        $q = trim((string) ($validated['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = "m.content LIKE ? ESCAPE '!'";
+            $bindings[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $q) . '%';
+        }
+        if (!empty($validated['from'])) {
+            $where[] = 'm.memo_date >= ?';
+            $bindings[] = $validated['from'];
+        }
+        if (!empty($validated['to'])) {
+            $where[] = 'm.memo_date <= ?';
+            $bindings[] = $validated['to'];
+        }
+        if (!empty($validated['user_id'])) {
+            $where[] = 'm.user_id = ?';
+            $bindings[] = $validated['user_id'];
+        }
+
+        // Ambil satu lebih dari batas untuk tahu apakah hasilnya terpotong
+        $memos = DB::select(
+            "SELECT m.id, m.memo_date, m.content, m.color, m.user_id, m.created_at, m.updated_at, u.name AS author
+            FROM work_memos m
+            LEFT JOIN users u ON u.id = m.user_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY m.memo_date DESC, m.created_at DESC, m.id DESC
+            LIMIT " . (self::MEMO_LIST_LIMIT + 1),
+            $bindings
+        );
+        $more = count($memos) > self::MEMO_LIST_LIMIT;
+        $memos = array_slice($memos, 0, self::MEMO_LIST_LIMIT);
+
+        $me = (int) auth()->id();
+        foreach ($memos as $memo) {
+            $memo->mine = (int) $memo->user_id === $me;
+        }
+
+        $authors = DB::select(
+            "SELECT DISTINCT u.id, u.name FROM work_memos m
+            JOIN users u ON u.id = m.user_id
+            WHERE m.deleted_at IS NULL
+            ORDER BY u.name"
+        );
+
+        return response()->json(['memos' => $memos, 'more' => $more, 'authors' => $authors]);
+    }
+
+    // Tempel memo baru, atau ubah memo sendiri kalau id dikirim
+    public function storeMemo(Request $request)
+    {
+        $validated = $request->validate([
+            'id' => 'nullable|integer',
+            'memo_date' => 'required|date_format:Y-m-d',
+            'content' => 'required|string|max:' . self::MEMO_MAX_CHARS,
+            'color' => ['required', Rule::in(self::MEMO_COLORS)],
+        ], [
+            'content.required' => 'Isi memo masih kosong',
+            'content.max' => 'Memo maksimal ' . self::MEMO_MAX_CHARS . ' karakter',
+        ]);
+
+        $content = trim($validated['content']);
+        abort_if($content === '', 422, 'Isi memo masih kosong');
+        $user = auth()->user();
+
+        if (!empty($validated['id'])) {
+            $this->findOwnMemo($validated['id']);
+            DB::update(
+                "UPDATE work_memos SET memo_date = ?, content = ?, color = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+                [$validated['memo_date'], $content, $validated['color'], $user->username, now(), $validated['id']]
+            );
+
+            return response()->json(['status' => 200, 'message' => 'Memo diubah']);
+        }
+
+        DB::insert(
+            "INSERT INTO work_memos (memo_date, content, color, user_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [$validated['memo_date'], $content, $validated['color'], $user->id, $user->username, now()]
+        );
+
+        return response()->json(['status' => 200, 'message' => 'Memo ditempel']);
+    }
+
+    // Memo hanya ditandai terhapus
+    public function deleteMemo(Request $request)
+    {
+        $validated = $request->validate(['id' => 'required|integer']);
+        $this->findOwnMemo($validated['id']);
+
+        DB::update(
+            "UPDATE work_memos SET deleted_at = ?, updated_by = ? WHERE id = ?",
+            [now(), auth()->user()->username, $validated['id']]
+        );
+
+        return response()->json(['status' => 200, 'message' => 'Memo dicabut']);
+    }
+
+    protected function findOwnMemo($id)
+    {
+        $memo = DB::selectOne("SELECT id, user_id FROM work_memos WHERE id = ? AND deleted_at IS NULL", [$id]);
+        abort_if(!$memo, 404, 'Memo tidak ditemukan');
+        abort_if((int) $memo->user_id !== (int) auth()->id(), 403, 'Hanya penulis memo yang bisa mengubah atau mencabutnya');
+
+        return $memo;
     }
 
     protected function findItem($id)

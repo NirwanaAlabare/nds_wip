@@ -198,6 +198,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/attachment/store', 'storeAttachment')->name('store-attachment-work-tracker');
         Route::post('/attachment/delete', 'deleteAttachment')->name('delete-attachment-work-tracker');
         Route::get('/attachment/{id}/download', 'downloadAttachment')->where('id', '[0-9]+')->name('download-attachment-work-tracker');
+        Route::get('/memo', 'memos')->name('memo-work-tracker');
+        Route::get('/memo/list', 'memoList')->name('list-memo-work-tracker');
+        Route::post('/memo/store', 'storeMemo')->name('store-memo-work-tracker');
+        Route::post('/memo/delete', 'deleteMemo')->name('delete-memo-work-tracker');
         Route::post('/store', 'store')->name('store-work-tracker');
         Route::post('/progress', 'updateProgress')->name('progress-work-tracker');
         Route::post('/status', 'updateStatus')->name('status-work-tracker');

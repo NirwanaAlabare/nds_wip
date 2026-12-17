@@ -602,6 +602,163 @@
             .wt-verdict { font-size: 14.5px; }
         }
 
+        /* Memo harian: panel papan gabus di samping area kerjaan */
+        .wt-main-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+        .wt-main-grid.memo-folded { grid-template-columns: minmax(0, 1fr) 46px; }
+        .wt-memo { position: sticky; top: 76px; min-width: 0; }
+        .wt-memo-body { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 92px); padding: 13px 13px 14px; border: 1px solid var(--wt-line); border-radius: 16px; background: #fff; box-shadow: 0 4px 16px rgba(8, 33, 73, .05); animation: wt-rise .35s ease both; }
+        .wt-memo.folded .wt-memo-body { display: none; }
+        .wt-memo-head { display: flex; align-items: center; justify-content: space-between; }
+        .wt-memo-head h2 { margin: 0; font-size: 15px; font-weight: 800; color: var(--wt-navy); }
+        .wt-memo-head h2 i { color: #d93838; transform: rotate(30deg); display: inline-block; animation: wt-pin-wobble 4s ease-in-out infinite; }
+        @keyframes wt-pin-wobble { 0%, 88%, 100% { transform: rotate(30deg); } 92% { transform: rotate(10deg); } 96% { transform: rotate(42deg); } }
+        .wt-memo-fold { width: 28px; height: 28px; padding: 0; border: 1px solid var(--wt-line); border-radius: 8px; background: #fff; color: var(--wt-muted); font-size: 12px; }
+        .wt-memo-fold:hover { background: var(--wt-soft); color: var(--wt-navy); }
+        .wt-memo-tab { display: none; }
+        .wt-memo.folded .wt-memo-tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 46px; padding: 14px 0 12px; border: 0; border-radius: 4px 12px 12px 4px; background: linear-gradient(170deg, #fff4a3, #ffe76a); color: #5b4a12; font-weight: 800; font-size: 13px; box-shadow: 0 8px 16px -6px rgba(0, 0, 0, .35); transform: rotate(-2deg); transition: transform .2s; animation: wt-rise .35s ease backwards; }
+        .wt-memo.folded .wt-memo-tab:hover { transform: rotate(0) translateX(-3px); }
+        .wt-memo-tab span { writing-mode: vertical-rl; letter-spacing: .06em; }
+        .wt-memo-tab i { color: #d93838; transform: rotate(30deg); }
+        .wt-memo-tab-count { min-width: 20px; padding: 1px 5px; border-radius: 10px; background: #d93838; color: #fff; font-size: 11px; }
+        .wt-memo-nav { display: flex; align-items: center; gap: 6px; }
+        .wt-memo-step { flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--wt-line); border-radius: 9px; background: #fff; color: var(--wt-navy); font-size: 12px; transition: background .15s, transform .15s; }
+        .wt-memo-step:hover { background: var(--wt-soft); transform: scale(1.06); }
+        .wt-memo-date { position: relative; flex: 1; min-width: 0; margin: 0; padding: 5px 8px; border-radius: 9px; background: var(--wt-soft); color: var(--wt-navy); font-weight: 700; font-size: 13px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+        .wt-memo-date input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .wt-memo-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+        .wt-memo-today { flex: none; padding: 4px 9px; border: 1px solid var(--wt-blue); border-radius: 9px; background: #fff; color: var(--wt-blue); font-size: 11.5px; font-weight: 700; }
+        .wt-memo-today:hover { background: var(--wt-blue); color: #fff; }
+        .wt-memo-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .wt-memo-day { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 5px; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--wt-muted); font-size: 10.5px; line-height: 1.2; transition: background .15s, transform .15s; }
+        .wt-memo-day b { color: var(--wt-ink); font-size: 13.5px; }
+        .wt-memo-day:hover { background: var(--wt-soft); transform: translateY(-1px); }
+        .wt-memo-day.today { border-color: var(--wt-blue); }
+        .wt-memo-day.active { background: var(--wt-navy); color: rgba(255, 255, 255, .8); }
+        .wt-memo-day.active b { color: #fff; }
+        .wt-memo-dots { display: flex; gap: 2px; height: 6px; align-items: center; }
+        .wt-memo-dots i { width: 5px; height: 5px; border-radius: 50%; background: #e0a800; }
+        .wt-memo-day.active .wt-memo-dots i { background: #ffd84d; }
+        .wt-memo-dots em { font-style: normal; font-size: 9px; font-weight: 800; color: #b38600; }
+        .wt-memo-day.active .wt-memo-dots em { color: #ffd84d; }
+
+        /* Papan gabus dengan bingkai kayu */
+        .wt-cork { position: relative; flex: 1 1 auto; min-height: 260px; overflow-y: auto; overflow-x: hidden; border: 9px solid #8a5a2e; border-radius: 12px;
+            background-color: #c99a62;
+            background-image: radial-gradient(rgba(96, 55, 18, .38) 1px, transparent 1.6px), radial-gradient(rgba(255, 236, 205, .3) 1px, transparent 1.6px), radial-gradient(circle at 30% 20%, rgba(255, 230, 190, .35), transparent 60%);
+            background-size: 9px 9px, 13px 13px, 100% 100%; background-position: 0 0, 4px 6px, 0 0;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, .35), 0 0 0 1px #6b4220, 0 6px 14px rgba(60, 35, 10, .25);
+            border-image: linear-gradient(135deg, #a26b37, #7a4b22 40%, #9a6431 70%, #6e431e) 1; }
+        .wt-cork::-webkit-scrollbar { width: 6px; } .wt-cork::-webkit-scrollbar-thumb { background: rgba(80, 45, 15, .45); border-radius: 3px; }
+        .wt-cork-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; padding: 20px 11px 16px; align-items: start; }
+
+        /* Kertas tempel */
+        .wt-note { --paper: #fff4a3; --paper-2: #ffe76a; --rot: 0deg; position: relative; min-height: 112px; padding: 17px 10px 8px; color: #3b3222; background: linear-gradient(172deg, var(--paper), var(--paper-2)); font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; font-size: 12.5px; line-height: 1.42; border-radius: 2px 2px 3px 14px / 2px 2px 3px 6px;
+            box-shadow: 0 1px 1px rgba(0, 0, 0, .12), 0 10px 14px -8px rgba(40, 20, 0, .55); transform: rotate(var(--rot)); transform-origin: 50% 4px; transition: transform .25s cubic-bezier(.2, 1.4, .4, 1), box-shadow .25s; animation: wt-note-drop .6s cubic-bezier(.2, 1.3, .4, 1) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+        .wt-note::after { content: ""; position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; background: linear-gradient(135deg, rgba(0, 0, 0, .12) 0 45%, rgba(255, 255, 255, .55) 50%, transparent 52%); border-radius: 0 0 3px 0; pointer-events: none; }
+        .wt-note:hover { z-index: 3; transform: rotate(0) scale(1.05) translateY(-3px); box-shadow: 0 2px 2px rgba(0, 0, 0, .12), 0 18px 22px -10px rgba(40, 20, 0, .6); }
+        .wt-note:hover .wt-note-pin { animation: wt-pin-press .35s ease; }
+        @keyframes wt-note-drop { 0% { opacity: 0; transform: translateY(-34px) rotate(calc(var(--rot) - 14deg)) scale(1.12); } 60% { opacity: 1; transform: translateY(3px) rotate(calc(var(--rot) + 3deg)) scale(.98); } 100% { transform: rotate(var(--rot)); } }
+        @keyframes wt-pin-press { 50% { transform: translateX(-50%) scale(.8); } }
+        .wt-note.slap { animation: wt-note-slap .55s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+        @keyframes wt-note-slap { 0% { opacity: 0; transform: scale(1.6) rotate(calc(var(--rot) + 10deg)); } 55% { opacity: 1; transform: scale(.94) rotate(calc(var(--rot) - 2deg)); } 100% { transform: rotate(var(--rot)); } }
+        .wt-note.tear { pointer-events: none; animation: wt-note-tear .55s ease-in forwards; }
+        @keyframes wt-note-tear { 30% { transform: rotate(calc(var(--rot) - 12deg)) translateY(-6px); } 100% { opacity: 0; transform: rotate(calc(var(--rot) + 38deg)) translate(40px, 140px) scale(.7); } }
+        .wt-note-pin { position: absolute; top: -8px; left: 50%; z-index: 1; width: 17px; height: 17px; border-radius: 50%; transform: translateX(-50%); background: radial-gradient(circle at 35% 32%, #ff9c9c, #d62828 55%, #7d0c0c); box-shadow: 2px 4px 4px rgba(0, 0, 0, .35); }
+        .wt-note-pin::after { content: ""; position: absolute; top: 4px; left: 4px; width: 5px; height: 4px; border-radius: 50%; background: rgba(255, 255, 255, .75); }
+        .wt-note-tape { position: absolute; top: -9px; left: 50%; width: 58px; height: 18px; transform: translateX(-50%) rotate(-4deg); background: rgba(255, 255, 255, .55); border-left: 2px dotted rgba(0, 0, 0, .06); border-right: 2px dotted rgba(0, 0, 0, .06); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+        .wt-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .wt-note-foot { display: flex; justify-content: space-between; gap: 4px; margin-top: 8px; padding-top: 4px; border-top: 1px dashed rgba(60, 45, 20, .25); font-family: inherit; font-size: 10.5px; color: rgba(59, 50, 34, .72); }
+        .wt-note-foot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wt-note-actions { position: absolute; top: 3px; right: 3px; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+        .wt-note:hover .wt-note-actions, .wt-note:focus-within .wt-note-actions { opacity: 1; }
+        @media (hover: none) { .wt-note-actions { opacity: .85; } }
+        .wt-note-actions button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: rgba(255, 255, 255, .6); color: #5b4a22; font-size: 10.5px; }
+        .wt-note-actions button:hover { background: #fff; color: var(--wt-navy); }
+        .wt-note-actions button.del:hover { color: var(--wt-red); }
+        .wt-note[data-color="pink"] { --paper: #ffd6e7; --paper-2: #ffb7d2; }
+        .wt-note[data-color="biru"] { --paper: #d3eaff; --paper-2: #aad4ff; }
+        .wt-note[data-color="hijau"] { --paper: #d8f6cd; --paper-2: #b5eaa4; }
+        .wt-note[data-color="ungu"] { --paper: #eadbff; --paper-2: #d4b9ff; }
+        .wt-note[data-color="oranye"] { --paper: #ffe0bd; --paper-2: #ffc68d; }
+
+        /* Kertas yang sedang ditulis */
+        .wt-note.editing { grid-column: 1 / -1; min-height: 0; transform: rotate(-.6deg); z-index: 4; }
+        .wt-note.editing:hover { transform: rotate(-.6deg); }
+        .wt-note textarea { display: block; width: 100%; min-height: 92px; padding: 0; border: 0; outline: 0; resize: vertical; background: transparent; color: inherit; font: inherit; }
+        .wt-note textarea::placeholder { color: rgba(59, 50, 34, .45); }
+        .wt-note-edit-bar { display: flex; align-items: center; gap: 5px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(60, 45, 20, .25); font-family: system-ui, sans-serif; }
+        .wt-note-swatch { width: 18px; height: 18px; padding: 0; border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+        .wt-note-swatch:hover { transform: scale(1.15); }
+        .wt-note-swatch.active { outline: 2px solid #3b3222; outline-offset: 1px; }
+        .wt-note-count { margin-left: auto; font-size: 10px; color: rgba(59, 50, 34, .6); }
+        .wt-note-count.over { color: var(--wt-red); font-weight: 700; }
+        .wt-note-edit-actions { display: flex; justify-content: flex-end; gap: 5px; margin-top: 6px; font-family: system-ui, sans-serif; }
+        .wt-note-edit-actions button { padding: 3px 10px; border: 0; border-radius: 7px; font-size: 11.5px; font-weight: 700; }
+        .wt-note-edit-actions .save { background: #3b3222; color: #fff; }
+        .wt-note-edit-actions .save:hover { background: #1b160c; }
+        .wt-note-edit-actions .cancel { background: rgba(255, 255, 255, .6); color: #3b3222; }
+        .wt-note-hint { margin-top: 4px; font-family: system-ui, sans-serif; font-size: 10px; color: rgba(59, 50, 34, .55); text-align: right; }
+
+        .wt-cork-empty { grid-column: 1 / -1; justify-self: center; width: 78%; padding: 22px 14px 14px; text-align: center; color: #5b4a22; background: rgba(255, 252, 240, .82); font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; font-size: 12.5px; transform: rotate(-1.5deg); box-shadow: 0 10px 14px -8px rgba(40, 20, 0, .5); position: relative; animation: wt-note-drop .6s cubic-bezier(.2, 1.3, .4, 1) backwards; --rot: -1.5deg; }
+        .wt-cork-loading { grid-column: 1 / -1; padding: 30px 0; text-align: center; color: rgba(255, 255, 255, .9); font-weight: 700; }
+        .wt-memo-add { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px; border: 2px dashed #e0b84a; border-radius: 11px; background: #fffbe8; color: #7a5b00; font-weight: 800; font-size: 13px; transition: background .15s, transform .15s; }
+        .wt-memo-add:hover { background: #fff3c4; transform: translateY(-1px); }
+        .wt-memo-add i { transition: transform .3s; } .wt-memo-add:hover i { transform: rotate(90deg); }
+
+        /* Sakelar Papan / Daftar */
+        .wt-memo-board, .wt-memo-listview { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
+        .wt-memo-board.d-none, .wt-memo-listview.d-none { display: none; }
+        .wt-memo-board, .wt-memo-listview { animation: wt-rise .3s ease backwards; }
+        .wt-memo-mode { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--wt-soft); }
+        .wt-memo-mode button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 0; border-radius: 7px; background: none; color: var(--wt-muted); font-size: 11.5px; font-weight: 700; transition: background .15s, color .15s; }
+        .wt-memo-mode button i { font-size: 10px; }
+        .wt-memo-mode button.active { background: #fff; color: var(--wt-navy); box-shadow: 0 1px 4px rgba(8, 33, 73, .15); }
+
+        /* Mode Daftar */
+        .wt-memo-search { position: relative; }
+        .wt-memo-search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--wt-muted); font-size: 12px; }
+        .wt-memo-search input { height: 34px; padding-left: 30px; border-radius: 10px; font-size: 13px; }
+        .wt-memo-ranges { display: flex; gap: 5px; }
+        .wt-memo-ranges button { flex: 1; padding: 4px 0; border: 1px solid var(--wt-line); border-radius: 8px; background: #fff; color: var(--wt-muted); font-size: 11.5px; font-weight: 700; transition: background .15s, color .15s, border-color .15s; }
+        .wt-memo-ranges button:hover { border-color: var(--wt-blue); color: var(--wt-blue); }
+        .wt-memo-ranges button.active { border-color: var(--wt-navy); background: var(--wt-navy); color: #fff; }
+        .wt-memo-dates { display: flex; align-items: center; gap: 5px; }
+        .wt-memo-dates input { height: 32px; padding: 2px 6px; border-radius: 8px; font-size: 12px; }
+        .wt-memo-dates span { flex: none; color: var(--wt-muted); font-size: 11px; }
+        .wt-memo-listview .select2-container .select2-selection--single { height: 32px; font-size: 12.5px; }
+        .wt-memo-summary { color: var(--wt-muted); font-size: 11.5px; }
+        .wt-memo-summary b { color: var(--wt-ink); }
+        .wt-memo-list { flex: 1 1 auto; min-height: 200px; overflow-y: auto; margin: 0 -4px; padding: 0 4px 4px; }
+        .wt-memo-list::-webkit-scrollbar { width: 6px; } .wt-memo-list::-webkit-scrollbar-thumb { background: #cfd7e4; border-radius: 3px; }
+        .wt-ml-day { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; padding: 4px 2px; background: #fff; color: var(--wt-navy); font-size: 12px; font-weight: 800; }
+        .wt-ml-day:first-child { margin-top: 0; }
+        .wt-ml-day button { padding: 1px 8px; border: 1px solid var(--wt-line); border-radius: 10px; background: #fff; color: var(--wt-muted); font-size: 10.5px; font-weight: 700; }
+        .wt-ml-day button:hover { border-color: var(--wt-blue); color: var(--wt-blue); }
+        .wt-ml-item { --paper-2: #ffe76a; position: relative; display: block; width: 100%; margin-top: 6px; padding: 7px 10px 7px 14px; border: 1px solid var(--wt-line); border-radius: 10px; background: #fff; text-align: left; color: var(--wt-ink); font-size: 12.5px; line-height: 1.4; transition: transform .15s, box-shadow .15s, border-color .15s; animation: wt-rise .3s ease backwards; animation-delay: calc(var(--i, 0) * 25ms); }
+        .wt-ml-item::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 5px; border-radius: 0 4px 4px 0; background: var(--paper-2); }
+        .wt-ml-item:hover { transform: translateX(3px); border-color: var(--paper-2); box-shadow: 0 4px 12px rgba(8, 33, 73, .1); }
+        .wt-ml-item[data-color="pink"] { --paper-2: #ff9cc4; } .wt-ml-item[data-color="biru"] { --paper-2: #8cc4ff; } .wt-ml-item[data-color="hijau"] { --paper-2: #93dd7f; }
+        .wt-ml-item[data-color="ungu"] { --paper-2: #c09cff; } .wt-ml-item[data-color="oranye"] { --paper-2: #ffb46a; } .wt-ml-item[data-color="kuning"] { --paper-2: #f5d330; }
+        .wt-ml-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .wt-ml-text mark { padding: 0 1px; border-radius: 3px; background: #ffe066; color: inherit; }
+        .wt-ml-meta { display: flex; justify-content: space-between; gap: 6px; margin-top: 3px; color: var(--wt-muted); font-size: 10.5px; }
+        .wt-ml-empty { padding: 26px 10px; text-align: center; color: var(--wt-muted); font-size: 12.5px; }
+        .wt-ml-empty i { display: block; margin-bottom: 6px; font-size: 22px; color: #d5dbe6; }
+        .wt-note.found { animation: wt-note-found 1.4s ease 2 !important; }
+        @keyframes wt-note-found { 0%, 100% { box-shadow: 0 1px 1px rgba(0, 0, 0, .12), 0 10px 14px -8px rgba(40, 20, 0, .55); } 50% { box-shadow: 0 0 0 4px rgba(255, 255, 255, .95), 0 0 22px 6px rgba(255, 214, 0, .9); } }
+
+        @media (max-width: 1199.98px) {
+            .wt-memo-list { max-height: 520px; }
+            .wt-main-grid, .wt-main-grid.memo-folded { grid-template-columns: minmax(0, 1fr); }
+            .wt-memo { position: static; }
+            .wt-memo-body { max-height: none; }
+            .wt-cork { max-height: 560px; }
+            .wt-cork-notes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+            .wt-memo.folded .wt-memo-tab { flex-direction: row; justify-content: center; width: 100%; padding: 9px 0; border-radius: 12px; transform: none; }
+            .wt-memo.folded .wt-memo-tab:hover { transform: translateY(-2px); }
+            .wt-memo-tab span { writing-mode: horizontal-tb; }
+        }
+
         /* Mode tanpa animasi: durasi dibuat nyaris nol (bukan none) supaya event animationend tetap jalan */
         html.wt-no-anim *:not(.fa-spin), html.wt-no-anim *::before, html.wt-no-anim *::after {
             animation-duration: .001ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
@@ -685,6 +842,7 @@
             </div>
         </div>
 
+        <div class="wt-main-grid" id="wt-main-grid">
         <div class="wt-card wt-panel">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="wt-tabs" id="wt-tabs">
@@ -735,6 +893,60 @@
             </div>
 
             <div id="wt-view"></div>
+        </div>
+
+        {{-- Memo tempel harian: dilihat bersama satu tim --}}
+        <aside class="wt-memo" id="wt-memo" aria-label="Memo harian">
+            <button type="button" class="wt-memo-tab" id="wt-memo-open" title="Buka memo harian" aria-controls="wt-memo-body" aria-expanded="false">
+                <i class="fa-solid fa-thumbtack"></i><span>Memo</span><b class="wt-memo-tab-count d-none" id="wt-memo-tab-count"></b>
+            </button>
+            <div class="wt-memo-body" id="wt-memo-body">
+                <div class="wt-memo-head">
+                    <h2><i class="fa-solid fa-thumbtack"></i> Memo Harian</h2>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="wt-memo-mode" role="tablist" aria-label="Tampilan memo">
+                            <button type="button" class="active" data-memo-mode="board" role="tab" aria-selected="true"><i class="fa-solid fa-table-cells-large"></i> Papan</button>
+                            <button type="button" data-memo-mode="list" role="tab" aria-selected="false"><i class="fa-solid fa-list"></i> Daftar</button>
+                        </div>
+                        <button type="button" class="wt-memo-fold" id="wt-memo-fold" title="Lipat memo" aria-label="Lipat memo"><i class="fa-solid fa-angles-right"></i></button>
+                    </div>
+                </div>
+
+                <div class="wt-memo-listview d-none" id="wt-memo-listview">
+                    <div class="wt-memo-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" class="form-control" id="wt-ml-q" maxlength="100" placeholder="Cari isi memo..." aria-label="Cari memo"></div>
+                    <div class="wt-memo-ranges" id="wt-ml-ranges">
+                        <button type="button" data-ml-range="7">7 hari</button>
+                        <button type="button" class="active" data-ml-range="30">30 hari</button>
+                        <button type="button" data-ml-range="all">Semua</button>
+                    </div>
+                    <div class="wt-memo-dates">
+                        <input type="date" class="form-control" id="wt-ml-from" aria-label="Dari tanggal" title="Dari tanggal">
+                        <span>s/d</span>
+                        <input type="date" class="form-control" id="wt-ml-to" aria-label="Sampai tanggal" title="Sampai tanggal">
+                    </div>
+                    <select id="wt-ml-author" aria-label="Penulis"><option value="">Semua penulis</option></select>
+                    <div class="wt-memo-summary" id="wt-ml-summary"></div>
+                    <div class="wt-memo-list" id="wt-memo-list"></div>
+                </div>
+
+                <div class="wt-memo-board" id="wt-memo-board">
+                <div class="wt-memo-nav">
+                    <button type="button" class="wt-memo-step" data-memo-step="-1" title="Hari sebelumnya" aria-label="Hari sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                    <label class="wt-memo-date" title="Pilih tanggal">
+                        <span id="wt-memo-date-text">-</span>
+                        <input type="date" id="wt-memo-date" aria-label="Tanggal memo">
+                    </label>
+                    <button type="button" class="wt-memo-step" data-memo-step="1" title="Hari berikutnya" aria-label="Hari berikutnya"><i class="fa-solid fa-chevron-right"></i></button>
+                    <button type="button" class="wt-memo-today d-none" id="wt-memo-today">Hari ini</button>
+                </div>
+                <div class="wt-memo-week" id="wt-memo-week"></div>
+                <div class="wt-cork" id="wt-cork">
+                    <div class="wt-cork-notes" id="wt-cork-notes"></div>
+                </div>
+                <button type="button" class="wt-memo-add" id="wt-memo-add"><i class="fa-solid fa-plus"></i> Tempel memo</button>
+                </div>
+            </div>
+        </aside>
         </div>
     </div>
 
@@ -1069,6 +1281,10 @@
                 remove: @json(route('delete-work-tracker')),
                 programmerStore: @json(route('store-programmer-work-tracker')),
                 programmerDelete: @json(route('delete-programmer-work-tracker')),
+                memo: @json(route('memo-work-tracker')),
+                memoList: @json(route('list-memo-work-tracker')),
+                memoStore: @json(route('store-memo-work-tracker')),
+                memoDelete: @json(route('delete-memo-work-tracker')),
             };
             const COLORS = [
                 '#2f80ed', '#9b51e0', '#f2994a', '#27ae60', '#eb5757', '#00a3a3', '#d6336c', '#5c6ac4',
@@ -3346,6 +3562,349 @@
                     });
                 });
             });
+
+            // ===== Memo harian: papan gabus per tanggal, dilihat bersama satu tim =====
+            const MEMO_COLORS = { kuning: '#ffe76a', pink: '#ffb7d2', biru: '#aad4ff', hijau: '#b5eaa4', ungu: '#d4b9ff', oranye: '#ffc68d' };
+            const MEMO_MAX = {{ \App\Http\Controllers\General\WorkTrackerController::MEMO_MAX_CHARS }};
+            const MEMO_DAY = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+            const memo = { date: isoOf(new Date()), data: null, editing: null, color: 'kuning', seq: 0, fresh: null };
+
+            function memoToday() {
+                return isoOf(new Date());
+            }
+
+            // Kemiringan kertas tetap sama untuk memo yang sama, tidak berubah tiap render
+            function memoTilt(id) {
+                return (((Number(id) * 37) % 9) - 4) * .7;
+            }
+
+            function loadMemos(animate) {
+                const seq = ++memo.seq;
+                if (animate) $('#wt-cork-notes').html('<div class="wt-cork-loading"><i class="fa-solid fa-spinner fa-spin"></i> Memuat memo...</div>');
+                return $.get(ROUTES.memo, { date: memo.date }).done(function (res) {
+                    if (seq !== memo.seq) return;
+                    memo.data = res;
+                    renderMemoNav();
+                    renderNotes(animate);
+                }).fail(function (xhr) {
+                    if (seq !== memo.seq) return;
+                    $('#wt-cork-notes').html('<div class="wt-cork-empty">Memo belum bisa dimuat.</div>');
+                    failed(xhr);
+                });
+            }
+
+            function setMemoDate(iso) {
+                if (!iso || iso === memo.date) return;
+                memo.date = iso;
+                memo.editing = null;
+                renderMemoNav();
+                loadMemos(true);
+            }
+
+            function renderMemoNav() {
+                const today = memoToday();
+                const date = parseDate(memo.date);
+                $('#wt-memo-date-text').text((memo.date === today ? 'Hari ini, ' : '') + date.toLocaleDateString('id-ID', { weekday: memo.date === today ? undefined : 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+                $('#wt-memo-date').val(memo.date);
+                $('#wt-memo-today').toggleClass('d-none', memo.date === today);
+
+                const start = memo.data && memo.data.date === memo.date ? memo.data.week_start : addDays(memo.date, -((date.getDay() + 6) % 7));
+                const week = memo.data && memo.data.date === memo.date ? memo.data.week : {};
+                let html = '';
+                for (let n = 0; n < 7; n++) {
+                    const iso = addDays(start, n);
+                    const total = Number(week[iso] || 0);
+                    const dots = total ? '<i></i>'.repeat(Math.min(total, 3)) + (total > 3 ? '<em>+</em>' : '') : '';
+                    html += '<button type="button" class="wt-memo-day' + (iso === memo.date ? ' active' : '') + (iso === today ? ' today' : '') + '" data-memo-day="' + iso + '" title="' + esc(fmt(iso, true) + (total ? ' · ' + total + ' memo' : '')) + '">' +
+                        MEMO_DAY[parseDate(iso).getDay()] + '<b>' + parseDate(iso).getDate() + '</b><span class="wt-memo-dots">' + dots + '</span></button>';
+                }
+                $('#wt-memo-week').html(html);
+
+                const count = memo.data && memo.data.date === memo.date ? memo.data.memos.length : 0;
+                $('#wt-memo-tab-count').text(count).toggleClass('d-none', !count);
+            }
+
+            function noteHtml(m, i) {
+                const tape = Number(m.id) % 4 === 1;
+                const time = String(m.created_at || '').slice(11, 16);
+                const actions = m.mine
+                    ? '<div class="wt-note-actions"><button type="button" data-memo-edit="' + m.id + '" title="Ubah memo" aria-label="Ubah memo"><i class="fa-solid fa-pen"></i></button>' +
+                      '<button type="button" class="del" data-memo-del="' + m.id + '" title="Cabut memo" aria-label="Cabut memo"><i class="fa-solid fa-xmark"></i></button></div>'
+                    : '';
+                return '<div class="wt-note' + (memo.fresh === Number(m.id) ? ' slap' : '') + '" data-memo="' + m.id + '" data-color="' + esc(m.color) + '" style="--rot:' + memoTilt(m.id) + 'deg; --i:' + i + '"' + (m.mine ? ' title="Klik dua kali untuk mengubah"' : '') + '>' +
+                    (tape ? '<span class="wt-note-tape"></span>' : '<span class="wt-note-pin"></span>') + actions +
+                    '<div class="wt-note-text">' + esc(m.content) + '</div>' +
+                    '<div class="wt-note-foot"><span>' + esc(m.author || '-') + '</span><span>' + esc(time) + (m.updated_at ? ' · diubah' : '') + '</span></div></div>';
+            }
+
+            function composerHtml(m) {
+                const color = m ? m.color : memo.color;
+                const swatches = Object.keys(MEMO_COLORS).map(function (key) {
+                    return '<button type="button" class="wt-note-swatch' + (key === color ? ' active' : '') + '" data-memo-color="' + key + '" style="background:' + MEMO_COLORS[key] + '" title="Kertas ' + key + '" aria-label="Kertas ' + key + '"></button>';
+                }).join('');
+                return '<div class="wt-note editing' + (m ? '' : ' slap') + '" data-color="' + color + '" data-editing="' + (m ? m.id : '') + '" style="--rot:-.6deg">' +
+                    '<span class="wt-note-pin"></span>' +
+                    '<textarea maxlength="' + MEMO_MAX + '" placeholder="Ada kejadian apa hari ini? Contoh: server down jam 10, rapat dengan PPIC, mesin jahit line 3 rusak..." aria-label="Isi memo">' + esc(m ? m.content : '') + '</textarea>' +
+                    '<div class="wt-note-edit-bar">' + swatches + '<span class="wt-note-count"></span></div>' +
+                    '<div class="wt-note-edit-actions"><button type="button" class="cancel" data-memo-cancel>Batal</button><button type="button" class="save" data-memo-save><i class="fa-solid fa-thumbtack"></i> ' + (m ? 'Simpan' : 'Tempel') + '</button></div>' +
+                    '<div class="wt-note-hint">Ctrl+Enter untuk menempel · Esc untuk batal</div></div>';
+            }
+
+            function renderNotes(animate) {
+                const memos = memo.data && memo.data.date === memo.date ? memo.data.memos : [];
+                let html = memos.map(function (m, i) {
+                    return Number(memo.editing) === Number(m.id) ? composerHtml(m) : noteHtml(m, animate ? i : 0);
+                }).join('');
+                if (memo.editing === 'new') html += composerHtml(null);
+                if (!memos.length && memo.editing !== 'new') {
+                    html = '<div class="wt-cork-empty"><span class="wt-note-pin"></span>' + (memo.date === memoToday() ? 'Belum ada memo hari ini.' : 'Tidak ada memo di tanggal ini.') + '<br>Tempel kejadian penting, rapat, atau kendala supaya tim tahu.</div>';
+                }
+
+                const $notes = $('#wt-cork-notes').html(html);
+                // Animasi jatuh hanya saat ganti tanggal; render ulang biasa tidak mengulang animasi
+                if (!animate) $notes.find('.wt-note:not(.slap):not(.editing)').css('animation', 'none');
+                memo.fresh = null;
+
+                const $editor = $notes.find('.wt-note.editing textarea');
+                if ($editor.length) {
+                    updateMemoCount($editor);
+                    const el = $editor[0];
+                    el.focus();
+                    el.setSelectionRange(el.value.length, el.value.length);
+                    el.closest('.wt-note').scrollIntoView({ block: 'nearest', behavior: noAnim() ? 'auto' : 'smooth' });
+                }
+            }
+
+            function updateMemoCount($textarea) {
+                const left = MEMO_MAX - $textarea.val().length;
+                $textarea.closest('.wt-note').find('.wt-note-count').text(left <= 80 ? left + ' karakter lagi' : '').toggleClass('over', left < 0);
+            }
+
+            function openMemoEditor(id) {
+                if (guardDemo()) return;
+                memo.editing = id || 'new';
+                renderNotes(false);
+            }
+
+            function closeMemoEditor() {
+                memo.editing = null;
+                renderNotes(false);
+            }
+
+            function saveMemo() {
+                const $note = $('#wt-cork-notes .wt-note.editing');
+                const content = $.trim($note.find('textarea').val());
+                if (!content) {
+                    toast('Isi memo masih kosong', 'warning');
+                    $note.find('textarea').trigger('focus');
+                    return;
+                }
+                const id = $note.data('editing') || '';
+                const color = $note.attr('data-color');
+                const $btn = $note.find('[data-memo-save]').prop('disabled', true);
+                const req = post(ROUTES.memoStore, { id: id, memo_date: memo.date, content: content, color: color }, function (res) {
+                    memo.color = color;
+                    memo.editing = null;
+                    toast(res.message);
+                    const before = (memo.data.memos || []).map(function (m) { return Number(m.id); });
+                    loadMemos(false).done(function () {
+                        const added = memo.data.memos.find(function (m) { return before.indexOf(Number(m.id)) < 0; });
+                        memo.fresh = added ? Number(added.id) : (id ? Number(id) : null);
+                        renderNotes(false);
+                    });
+                });
+                if (req) req.always(function () { $btn.prop('disabled', false); });
+                else $btn.prop('disabled', false);
+            }
+
+            function setMemoFolded(folded, persist) {
+                $('#wt-memo').toggleClass('folded', folded);
+                $('#wt-main-grid').toggleClass('memo-folded', folded);
+                $('#wt-memo-open').attr('aria-expanded', String(!folded));
+                if (persist) {
+                    try { localStorage.setItem('wt-memo-folded', folded ? '1' : '0'); } catch (e) { /* penyimpanan browser tidak tersedia */ }
+                }
+            }
+
+            $('#wt-memo-fold').on('click', function () { setMemoFolded(true, true); });
+            $('#wt-memo-open').on('click', function () { setMemoFolded(false, true); });
+            $('#wt-memo').on('click', '[data-memo-step]', function () { setMemoDate(addDays(memo.date, Number(this.dataset.memoStep))); });
+            $('#wt-memo').on('click', '[data-memo-day]', function () { setMemoDate(this.dataset.memoDay); });
+            $('#wt-memo-today').on('click', function () { setMemoDate(memoToday()); });
+            $('#wt-memo-date').on('change', function () { setMemoDate(this.value); });
+            $('#wt-memo-add').on('click', function () {
+                if (memo.editing === 'new') {
+                    $('#wt-cork-notes .wt-note.editing textarea').trigger('focus');
+                    return;
+                }
+                openMemoEditor(null);
+            });
+
+            const $cork = $('#wt-cork-notes');
+            $cork.on('click', '[data-memo-edit]', function () { openMemoEditor(Number(this.dataset.memoEdit)); });
+            $cork.on('dblclick', '.wt-note[data-memo]', function (e) {
+                if ($(e.target).closest('.wt-note-actions').length || !$(this).find('[data-memo-edit]').length) return;
+                openMemoEditor(Number(this.dataset.memo));
+            });
+            $cork.on('click', '[data-memo-color]', function () {
+                const $note = $(this).closest('.wt-note');
+                $note.attr('data-color', this.dataset.memoColor).find('.wt-note-swatch').removeClass('active');
+                $(this).addClass('active');
+                $note.find('textarea').trigger('focus');
+            });
+            $cork.on('input', '.wt-note.editing textarea', function () { updateMemoCount($(this)); });
+            $cork.on('keydown', '.wt-note.editing textarea', function (e) {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    saveMemo();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeMemoEditor();
+                }
+            });
+            $cork.on('click', '[data-memo-save]', saveMemo);
+            $cork.on('click', '[data-memo-cancel]', closeMemoEditor);
+            $cork.on('click', '[data-memo-del]', function () {
+                const id = Number(this.dataset.memoDel);
+                if (guardDemo()) return;
+                Swal.fire({ icon: 'question', title: 'Cabut memo ini?', showCancelButton: true, confirmButtonText: 'Cabut', cancelButtonText: 'Batal', confirmButtonColor: '#dc3545' }).then(function (r) {
+                    if (!r.isConfirmed) return;
+                    post(ROUTES.memoDelete, { id: id }, function (res) {
+                        toast(res.message);
+                        const $note = $cork.find('.wt-note[data-memo="' + id + '"]');
+                        // Kertas dicabut dan jatuh dulu, baru papan dimuat ulang
+                        $note.css('animation', '').addClass('tear').one('animationend', function () { loadMemos(false); });
+                        if (!$note.length) loadMemos(false);
+                    });
+                });
+            });
+
+            // ----- Mode Daftar: cari memo, rentang tanggal, penulis -----
+            const mlist = { seq: 0, timer: null };
+
+            function setMemoMode(mode, persist) {
+                const list = mode === 'list';
+                $('#wt-memo [data-memo-mode]').each(function () {
+                    const on = this.dataset.memoMode === mode;
+                    $(this).toggleClass('active', on).attr('aria-selected', String(on));
+                });
+                $('#wt-memo-board').toggleClass('d-none', list);
+                $('#wt-memo-listview').toggleClass('d-none', !list);
+                if (list) loadMemoList();
+                if (persist) {
+                    try { localStorage.setItem('wt-memo-mode', mode); } catch (e) { /* penyimpanan browser tidak tersedia */ }
+                }
+            }
+
+            // Rentang cepat hanya mengisi "dari"; memo di tanggal depan (rencana) tetap ikut tampil
+            function applyMemoRange(range) {
+                $('#wt-ml-ranges button').each(function () { $(this).toggleClass('active', this.dataset.mlRange === range); });
+                $('#wt-ml-from').val(range === 'all' ? '' : addDays(memoToday(), -(Number(range) - 1)));
+                $('#wt-ml-to').val('');
+            }
+
+            function highlightMemo(text, q) {
+                const safe = esc(text);
+                if (!q) return safe;
+                const pattern = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                return safe.replace(new RegExp(pattern, 'gi'), function (m) { return '<mark>' + m + '</mark>'; });
+            }
+
+            function loadMemoList() {
+                const seq = ++mlist.seq;
+                const q = $.trim($('#wt-ml-q').val());
+                const params = { q: q, from: $('#wt-ml-from').val(), to: $('#wt-ml-to').val(), user_id: $('#wt-ml-author').val() };
+                if (!$('#wt-memo-list').children().length) $('#wt-memo-list').html('<div class="wt-ml-empty"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</div>');
+                return $.get(ROUTES.memoList, params).done(function (res) {
+                    if (seq !== mlist.seq) return;
+                    fillMemoAuthors(res.authors || []);
+                    renderMemoList(res, q);
+                }).fail(function (xhr) {
+                    if (seq !== mlist.seq) return;
+                    $('#wt-memo-list').html('<div class="wt-ml-empty"><i class="fa-solid fa-circle-exclamation"></i>Daftar memo belum bisa dimuat.</div>');
+                    $('#wt-ml-summary').text('');
+                    failed(xhr);
+                });
+            }
+
+            function fillMemoAuthors(authors) {
+                const $select = $('#wt-ml-author');
+                const current = $select.val() || '';
+                $select.html('<option value="">Semua penulis</option>' + authors.map(function (a) {
+                    return '<option value="' + a.id + '">' + esc(a.name) + '</option>';
+                }).join(''));
+                $select.val(authors.some(function (a) { return String(a.id) === current; }) ? current : '').trigger('change.select2');
+            }
+
+            function renderMemoList(res, q) {
+                const memos = res.memos || [];
+                const filtered = q || $('#wt-ml-from').val() || $('#wt-ml-to').val() || $('#wt-ml-author').val();
+                $('#wt-ml-summary').html(memos.length
+                    ? '<b>' + memos.length + '</b> memo' + (res.more ? ' · hanya ' + memos.length + ' terbaru yang tampil, persempit pencarian' : '')
+                    : '');
+                if (!memos.length) {
+                    $('#wt-memo-list').html('<div class="wt-ml-empty"><i class="fa-solid fa-note-sticky"></i>' + (filtered ? 'Tidak ada memo yang cocok.' : 'Belum ada memo.') + '</div>');
+                    return;
+                }
+                let html = '', lastDate = null;
+                memos.forEach(function (m, i) {
+                    if (m.memo_date !== lastDate) {
+                        lastDate = m.memo_date;
+                        const label = m.memo_date === memoToday() ? 'Hari ini' : parseDate(m.memo_date).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+                        html += '<div class="wt-ml-day"><span>' + esc(label) + '</span><button type="button" data-ml-open="' + m.memo_date + '">Buka papan</button></div>';
+                    }
+                    html += '<button type="button" class="wt-ml-item" data-color="' + esc(m.color) + '" data-ml-memo="' + m.id + '" data-ml-date="' + m.memo_date + '" style="--i:' + Math.min(i, 20) + '" title="Lihat di papan">' +
+                        '<span class="wt-ml-text">' + highlightMemo(m.content, q) + '</span>' +
+                        '<span class="wt-ml-meta"><span>' + esc(m.author || '-') + '</span><span>' + esc(String(m.created_at || '').slice(11, 16)) + (m.updated_at ? ' · diubah' : '') + '</span></span></button>';
+                });
+                $('#wt-memo-list').html(html);
+            }
+
+            // Dari daftar: pindah ke papan tanggal memo itu, lalu kertasnya berkedip
+            function openMemoOnBoard(date, id) {
+                setMemoMode('board', true);
+                const flash = function () {
+                    if (!id) return;
+                    const $note = $('#wt-cork-notes .wt-note[data-memo="' + id + '"]');
+                    if (!$note.length) return;
+                    $note[0].scrollIntoView({ block: 'nearest', behavior: noAnim() ? 'auto' : 'smooth' });
+                    $note.addClass('found');
+                    setTimeout(function () { $note.removeClass('found'); }, 2900);
+                };
+                if (date === memo.date && memo.data && memo.data.date === date) {
+                    flash();
+                    return;
+                }
+                memo.date = date;
+                memo.editing = null;
+                renderMemoNav();
+                loadMemos(true).done(function () { setTimeout(flash, noAnim() ? 0 : 450); });
+            }
+
+            $('#wt-ml-author').select2({ theme: 'bootstrap4', width: '100%', minimumResultsForSearch: 6 }).on('change', loadMemoList);
+            $('#wt-memo').on('click', '[data-memo-mode]', function () { setMemoMode(this.dataset.memoMode, true); });
+            $('#wt-ml-q').on('input', function () {
+                clearTimeout(mlist.timer);
+                mlist.timer = setTimeout(loadMemoList, 300);
+            });
+            $('#wt-ml-ranges').on('click', '[data-ml-range]', function () {
+                applyMemoRange(this.dataset.mlRange);
+                loadMemoList();
+            });
+            $('#wt-ml-from, #wt-ml-to').on('change', function () {
+                $('#wt-ml-ranges button').removeClass('active');
+                loadMemoList();
+            });
+            $('#wt-memo-list').on('click', '[data-ml-memo]', function () { openMemoOnBoard(this.dataset.mlDate, Number(this.dataset.mlMemo)); });
+            $('#wt-memo-list').on('click', '[data-ml-open]', function () { openMemoOnBoard(this.dataset.mlOpen, null); });
+
+            try { setMemoFolded(localStorage.getItem('wt-memo-folded') === '1', false); } catch (e) { /* penyimpanan browser tidak tersedia */ }
+            applyMemoRange('30');
+            renderMemoNav();
+            loadMemos(true);
+            let memoMode = 'board';
+            try { memoMode = localStorage.getItem('wt-memo-mode') === 'list' ? 'list' : 'board'; } catch (e) { /* penyimpanan browser tidak tersedia */ }
+            if (memoMode === 'list') setMemoMode('list', false);
 
             // Dashboard membuka kerjaan tertentu lewat ?item=ID
             const itemFromLink = Number(new URLSearchParams(window.location.search).get('item'));
