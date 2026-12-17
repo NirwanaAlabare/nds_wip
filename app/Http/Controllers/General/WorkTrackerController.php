@@ -572,7 +572,7 @@ class WorkTrackerController extends Controller
             ->get(['id', 'point_id', 'log_id', 'path', 'original_name', 'mime', 'size', 'created_by', 'created_at'])
             ->map(function ($file) {
                 $private = $this->isPrivatePath($file->path);
-                $file->url = $private ? route('download-attachment-work-tracker', $file->id) : url('storage/' . $file->path);
+                $file->url = $private ? route('download-attachment-work-tracker', $file->id) : asset('storage/' . $file->path);
                 $file->download_only = $private;
                 $file->is_image = !$private && strpos((string) $file->mime, 'image/') === 0;
                 unset($file->path);
