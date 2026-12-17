@@ -286,9 +286,16 @@
                     );
 
                     $.each(response, function(index, item) {
-                        $('#cbworksheet').append(
-                            `<option value="${item.ws}">${item.ws}</option>`
-                        );
+                        // WS Close Order bisa dipilih, tapi ditolak saat klik Tambah
+                        if (item.close_order === 'Y') {
+                            $('#cbworksheet').append(
+                                `<option value="${item.ws}" data-close-order="Y">${item.ws} (Close Order)</option>`
+                            );
+                        } else {
+                            $('#cbworksheet').append(
+                                `<option value="${item.ws}">${item.ws}</option>`
+                            );
+                        }
                     });
                 }
             });
@@ -499,6 +506,14 @@
         function tambah_data() {
             let id_so_det = $('#cbsize option:selected').data('id-so-det');
             let qty_transfer = document.form_h.qty_transfer.value;
+
+            if ($('#cbworksheet option:selected').data('close-order') === 'Y') {
+                iziToast.warning({
+                    message: 'Tidak bisa ditambah karena WS sudah Close Order',
+                    position: 'topCenter'
+                });
+                return;
+            }
 
             $.ajax({
                 type: "post",
