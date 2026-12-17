@@ -9089,7 +9089,7 @@ class ReportCuttingController extends Controller
 
             $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
             $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
-            $partCustomDc = "(CASE WHEN tgl_trans < '2026-10-31' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+            $partCustomDc = "(CASE WHEN tgl_trans < '2026-10-31' OR tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
 
             $query = "
                 WITH
