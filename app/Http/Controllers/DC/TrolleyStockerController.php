@@ -117,12 +117,12 @@ class TrolleyStockerController extends Controller
                         GROUP BY
                                 secondary_in_id
                 ),
-                -- secondary update semua urutan per stocker (dihitung di akhir, sama dengan Stocker::getCurrentQtyAttribute)
+                -- -- secondary update semua urutan per stocker (dihitung di akhir, sama dengan Stocker::getCurrentQtyAttribute)
                 secondary_in_update_stocker as (
                         select
                                 secondary_in_input.id_qr_stocker,
-                                SUM(secondary_in_update.reject) qty_reject,
-                                SUM(secondary_in_update.replace) qty_replace
+                                SUM(secondary_in_update.qty_reject) qty_reject,
+                                SUM(secondary_in_update.qty_replace) qty_replace
                         FROM
                                 secondary_in_update
                                 INNER JOIN secondary_in_input ON secondary_in_input.id = secondary_in_update.secondary_in_id
