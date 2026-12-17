@@ -117,6 +117,18 @@ class TrolleyStockerController extends Controller
                         GROUP BY
                                 secondary_in_id
                 ),
+                -- secondary update semua urutan per stocker (dihitung di akhir, sama dengan Stocker::getCurrentQtyAttribute)
+                secondary_in_update_stocker as (
+                        select
+                                secondary_in_input.id_qr_stocker,
+                                SUM(secondary_in_update.reject) qty_reject,
+                                SUM(secondary_in_update.replace) qty_replace
+                        FROM
+                                secondary_in_update
+                                INNER JOIN secondary_in_input ON secondary_in_input.id = secondary_in_update.secondary_in_id
+                        GROUP BY
+                                secondary_in_input.id_qr_stocker
+                ),
                 trolley_stock_main as  (
                         select
                                 trolley_stocker.trolley_id,
@@ -153,7 +165,7 @@ class TrolleyStockerController extends Controller
                                                                 MAX( part_detail_secondary.urutan ) IS NOT NULL
                                 ) AS multi_secondary
                         on `multi_secondary`.`id_qr_stocker` = `stocker_input`.`id_qr_stocker` left join `secondary_in_input` as `last_in` on `last_in`.`id_qr_stocker` = `stocker_input`.`id_qr_stocker` and `last_in`.`urutan` >= `multi_secondary`.`max_urutan`
-                        LEFT JOIN secondary_in_update last_in_update ON last_in_update.secondary_in_id = last_in.id
+                        LEFT JOIN secondary_in_update_stocker last_in_update ON last_in_update.id_qr_stocker = last_in.id_qr_stocker
                         where `trolley_stocker`.`status` = 'active' and part_detail.part_status = 'main' AND (part_detail.status = 'active' OR part_detail.status IS NULL)
                         group by stocker_input.id_qr_stocker
                 ),
@@ -193,7 +205,7 @@ class TrolleyStockerController extends Controller
                                                                 MAX( part_detail_secondary.urutan ) IS NOT NULL
                                 ) AS multi_secondary
                         on `multi_secondary`.`id_qr_stocker` = `stocker_input`.`id_qr_stocker` left join `secondary_in_input` as `last_in` on `last_in`.`id_qr_stocker` = `stocker_input`.`id_qr_stocker` and `last_in`.`urutan` >= `multi_secondary`.`max_urutan`
-                        LEFT JOIN secondary_in_update last_in_update ON last_in_update.secondary_in_id = last_in.id
+                        LEFT JOIN secondary_in_update_stocker last_in_update ON last_in_update.id_qr_stocker = last_in.id_qr_stocker
                         where `trolley_stocker`.`status` = 'active'  AND (part_detail.part_status != 'main' OR part_detail.part_status IS NULL) AND (part_detail.status = 'active' OR part_detail.status IS NULL)
                         group by stocker_input.id_qr_stocker
                         order by `trolley_stocker`.`updated_at` desc

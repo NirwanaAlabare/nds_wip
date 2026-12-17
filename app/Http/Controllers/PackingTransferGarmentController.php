@@ -1355,10 +1355,18 @@ order by msn.urutan asc
     {
         $data = DB::select("
             SELECT DISTINCT
-                m.ws
+                m.ws,
+                IF(ac.close_order = 'Y', 'Y', 'N') AS close_order
             FROM (" . $this->stok_temporary_subquery() . ") a
             INNER JOIN master_sb_ws m
                 ON a.id_so_det = m.id_so_det
+            LEFT JOIN (
+                SELECT
+                    kpno,
+                    MAX(close_order) AS close_order
+                FROM signalbit_erp.act_costing
+                GROUP BY kpno
+            ) ac ON ac.kpno = m.ws
             WHERE a.stok > 0
             AND m.styleno = ?
             ORDER BY m.ws ASC

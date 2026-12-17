@@ -2602,6 +2602,7 @@ class PartController extends Controller
 
             $previewData = [];
             $errorRows = [];
+            $closingPartCache = [];
 
             // Loop data mulai baris ke-1 (setelah header)
             for ($i = 1; $i < count($data); $i++) {
@@ -2644,6 +2645,25 @@ class PartController extends Controller
                 $currentPart = Part::where("act_costing_ws", $ws)->where("panel", $panel)->first();
                 if (!$currentPart) {
                     $errorRows[] = "Baris " . ($i + 1) . ": Data Part dengan WS '{$ws}' dan Panel '{$panel}' tidak ditemukan.";
+                    continue;
+                }
+
+                // Check closing form per part & color marker (cache agar tidak query berulang)
+                $closingKey = $currentPart->id . '|' . strtolower($color);
+                if (!array_key_exists($closingKey, $closingPartCache)) {
+                    $dataCheckClosing = DB::table("form_cut_input")->selectRaw("form_cut_input.id, form_cut_input.waktu_selesai")
+                        ->join("part_form", "part_form.form_id", "=", "form_cut_input.id")
+                        ->join("marker_input", "marker_input.id", "=", "form_cut_input.marker_id")
+                        ->where("part_form.part_id", $currentPart->id)
+                        ->where("marker_input.color", $color)
+                        ->groupBy("form_cut_input.id", "form_cut_input.waktu_selesai")
+                        ->get();
+
+                    $closingPartCache[$closingKey] = $dataCheckClosing->contains(fn ($data) => checkClosingDate($data->waktu_selesai));
+                }
+
+                if ($closingPartCache[$closingKey]) {
+                    $errorRows[] = "Baris " . ($i + 1) . ": Part dengan WS '{$ws}', Panel '{$panel}' dan Color '{$color}' memiliki form yang periodenya sudah ditutup.";
                     continue;
                 }
 
@@ -2712,6 +2732,31 @@ class PartController extends Controller
         ]);
 
         try {
+            // Check closing form per part & color marker
+            $importItems = collect($request->data);
+            $partIds = $importItems->pluck('part_id')->filter()->unique()->values();
+            $colors = $importItems->pluck('color')->filter()->unique()->values();
+            $importKeys = $importItems->map(fn ($item) => ($item['part_id'] ?? '') . '|' . strtolower(trim($item['color'] ?? '')))->unique()->flip();
+
+            $dataCheckClosing = DB::table("form_cut_input")->selectRaw("form_cut_input.id, form_cut_input.waktu_selesai, part_form.part_id, marker_input.color")
+                ->join("part_form", "part_form.form_id", "=", "form_cut_input.id")
+                ->join("marker_input", "marker_input.id", "=", "form_cut_input.marker_id")
+                ->whereIn("part_form.part_id", $partIds)
+                ->whereIn("marker_input.color", $colors)
+                ->groupBy("form_cut_input.id", "form_cut_input.waktu_selesai", "part_form.part_id", "marker_input.color")
+                ->get();
+
+            foreach ($dataCheckClosing as $data) {
+                $dataKey = $data->part_id . '|' . strtolower(trim($data->color));
+
+                if ($importKeys->has($dataKey) && checkClosingDate($data->waktu_selesai)) {
+                    return response()->json([
+                        'status'  => 400,
+                        'message' => "Data tidak dapat disimpan karena ada form dengan Color '{$data->color}' yang periodenya sudah ditutup."
+                    ]);
+                }
+            }
+
             DB::beginTransaction();
 
             foreach ($request->data as $item) {
@@ -2993,7 +3038,7 @@ class PartController extends Controller
         return response()->json(["status" => 200, "parts" => $parts]);
     }
 
-    public function getPartList(Request $request) 
+    public function getPartList(Request $request)
     {
         $parts = Part::where('created_at', '>', now()->subYear());
 
