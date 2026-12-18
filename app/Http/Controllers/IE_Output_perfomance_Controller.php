@@ -49,6 +49,7 @@ SELECT
     tot_rfts,
 		tot_output,
     eff,
+    ROUND((man_power * jam_kerja_act * 60) / NULLIF(tot_output, 0), 3) AS orang_menit_per_pcs,
 
     CASE
         WHEN ROW_NUMBER() OVER (ORDER BY tot_rfts DESC, eff DESC) = 1
