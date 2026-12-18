@@ -708,6 +708,326 @@ class DcToolsController extends Controller
     }
 
     /**
+     * Batas jumlah ID stocker sekali cek di Check Posisi Stocker.
+     */
+    const STOCKER_POSITION_MAX_IDS = 5000;
+
+    /**
+     * Halaman Check Posisi Stocker : posisi transaksi terakhir tiap stocker
+     * (DC / Secondary Dalam Masuk / Secondary Dalam Keluar / Secondary Masuk / Troli / Line).
+     */
+    public function checkStockerPosition()
+    {
+        return view('dc.tools.check-stocker-position', [
+            'page' => 'dashboard-dc',
+            'maxIds' => self::STOCKER_POSITION_MAX_IDS,
+        ]);
+    }
+
+    public function checkStockerPositionData(Request $request)
+    {
+        $request->validate([
+            'stocker_ids' => 'required|string',
+        ]);
+
+        $ids = $this->parseStockerIds($request->stocker_ids);
+
+        if (count($ids) > self::STOCKER_POSITION_MAX_IDS) {
+            return response()->json([
+                'status' => 400,
+                'message' => 'Maksimal ' . self::STOCKER_POSITION_MAX_IDS . ' stocker sekali cek (input: ' . count($ids) . ').',
+            ], 400);
+        }
+
+        $detail = $this->stockerPositionDetail($ids);
+
+        // Bandingkan tanpa beda huruf besar / kecil (collation MySQL case insensitive)
+        $foundIds = array_map('strtoupper', array_column($detail, 'id_qr_stocker'));
+        $notFound = array_values(array_filter($ids, function ($id) use ($foundIds) {
+            return !in_array(strtoupper($id), $foundIds, true);
+        }));
+
+        return response()->json([
+            'status' => 200,
+            'total_input' => count($ids),
+            'not_found' => $notFound,
+            'summary' => $this->stockerPositionSummary($detail),
+            'summary_proses' => $this->stockerPositionSummaryByProses($detail),
+            'detail' => $detail,
+        ]);
+    }
+
+    public function exportStockerPosition(Request $request)
+    {
+        $request->validate([
+            'stocker_ids' => 'required|string',
+        ]);
+
+        $ids = array_slice($this->parseStockerIds($request->stocker_ids), 0, self::STOCKER_POSITION_MAX_IDS);
+        $detail = $this->stockerPositionDetail($ids);
+        $summary = $this->stockerPositionSummary($detail);
+
+        $border = \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN;
+        $headerStyle = ['font-style' => 'bold', 'border' => 'thin', 'text-align' => 'center', 'vertical-align' => 'center', 'fill-color' => '#CFE2F3'];
+
+        $excel = \avadim\FastExcelLaravel\Excel::create(['Statistik', 'Detail Stocker']);
+
+        // Sheet 1 : Statistik
+        $sheetSummary = $excel->sheet('Statistik');
+        $sheetSummary->writeRow([
+            'WS', 'Color', 'Size', 'Proses', 'Troli / Line', 'Jumlah Stocker', 'Total Qty Stocker', 'Total Qty Terakhir',
+            'Transaksi Terakhir Paling Awal', 'Transaksi Terakhir Paling Akhir',
+        ], $headerStyle);
+
+        foreach ($summary as $row) {
+            $sheetSummary->writeRow([
+                $row['ws'] ?? '-',
+                $row['color'] ?? '-',
+                $row['size'] ?? '-',
+                $row['proses'],
+                $row['lokasi'] ?? '-',
+                $row['jumlah_stocker'],
+                $row['total_qty_stocker'],
+                $row['total_qty_terakhir'],
+                $row['waktu_awal'] ?? '-',
+                $row['waktu_akhir'] ?? '-',
+            ])->applyBorder($border);
+        }
+
+        // Sheet 2 : Detail per stocker
+        $sheetDetail = $excel->sheet('Detail Stocker');
+        $sheetDetail->writeRow([
+            'ID QR Stocker', 'WS', 'Color', 'Size', 'Panel', 'Part', 'Proses', 'Troli / Line',
+            'Waktu Transaksi Terakhir', 'Qty Stocker', 'Qty Terakhir',
+        ], $headerStyle);
+
+        foreach ($detail as $row) {
+            $sheetDetail->writeRow([
+                $row['id_qr_stocker'],
+                $row['ws'] ?? '-',
+                $row['color'] ?? '-',
+                $row['size'] ?? '-',
+                $row['panel'] ?? '-',
+                $row['part'] ?? '-',
+                $row['proses'],
+                $row['lokasi'] ?? '-',
+                $row['waktu'] ?? '-',
+                $row['qty_stocker'],
+                $row['qty_terakhir'],
+            ])->applyBorder($border);
+        }
+
+        return $excel->download('posisi-stocker-' . count($ids) . '-stocker-' . date('Ymd-His') . '.xlsx');
+    }
+
+    /**
+     * Pecah input ID stocker (dipisah baris baru, koma, titik koma, atau spasi) menjadi array unik.
+     */
+    private function parseStockerIds(string $input): array
+    {
+        $ids = preg_split('/[\s,;\'"]+/', $input, -1, PREG_SPLIT_NO_EMPTY);
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Posisi transaksi terakhir per stocker (1 baris per stocker).
+     *
+     * Transaksi terakhir = transaksi dengan waktu scan paling akhir dari :
+     * DC, Secondary Dalam Masuk, Secondary Dalam Keluar, Secondary Masuk, Troli, Line.
+     * Jika waktu sama persis, tahap yang lebih jauh di alur yang dipakai.
+     *
+     * Qty terakhir mengikuti aturan current_qty (App/Models/Stocker/Stocker.php) :
+     * qty dari transaksi ber-qty terakhir, secondary masuk sudah dikurangi / ditambah secondary update,
+     * fallback ke qty stocker jika kosong / < 1.
+     */
+    private function stockerPositionDetail(array $ids): array
+    {
+        if (empty($ids)) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+
+        // Seragamkan collation kolom teks di UNION (tabel transaksi beda collation),
+        // mengikuti collation koneksi (config/database.php)
+        $text = function ($expr) {
+            return "CONVERT({$expr} USING utf8mb4) COLLATE utf8mb4_unicode_ci";
+        };
+
+        // Kunci per stocker di UNION pakai stk.id (angka), bukan id_qr_stocker (teks beda collation)
+        $rows = DB::select("
+            WITH stk AS (
+                SELECT * FROM stocker_input WHERE id_qr_stocker IN ({$placeholders})
+            ),
+            upd AS (
+                SELECT stk.id AS stocker_id, SUM(u.`reject`) AS upd_reject, SUM(u.`replace`) AS upd_replace
+                FROM secondary_in_update u
+                JOIN secondary_in_input x ON x.id = u.secondary_in_id
+                JOIN stk ON stk.id_qr_stocker = x.id_qr_stocker
+                GROUP BY stk.id
+            ),
+            trx AS (
+                SELECT stk.id AS stocker_id, 1 AS tahap,
+                       {$text("'DC'")} AS proses,
+                       {$text('NULL')} AS lokasi,
+                       COALESCE(x.created_at, x.tgl_trans) AS waktu,
+                       (x.qty_awal - x.qty_reject + x.qty_replace) AS qty
+                FROM dc_in_input x
+                JOIN stk ON stk.id_qr_stocker = x.id_qr_stocker
+
+                UNION ALL
+                SELECT stk.id, 2,
+                       {$text("'SECONDARY DALAM MASUK'")},
+                       {$text('NULL')},
+                       COALESCE(x.created_at, x.tgl_trans), x.qty_in
+                FROM secondary_inhouse_in_input x
+                JOIN stk ON stk.id_qr_stocker = x.id_qr_stocker
+
+                UNION ALL
+                SELECT stk.id, 3,
+                       {$text("'SECONDARY DALAM KELUAR'")},
+                       {$text('NULL')},
+                       COALESCE(x.created_at, x.tgl_trans), (x.qty_awal - x.qty_reject + x.qty_replace)
+                FROM secondary_inhouse_input x
+                JOIN stk ON stk.id_qr_stocker = x.id_qr_stocker
+
+                UNION ALL
+                SELECT stk.id, 4,
+                       {$text("'SECONDARY MASUK'")},
+                       {$text('NULL')},
+                       COALESCE(x.created_at, x.tgl_trans),
+                       (x.qty_in - COALESCE(upd.upd_reject, 0) + COALESCE(upd.upd_replace, 0))
+                FROM secondary_in_input x
+                JOIN stk ON stk.id_qr_stocker = x.id_qr_stocker
+                LEFT JOIN upd ON upd.stocker_id = stk.id
+
+                UNION ALL
+                SELECT stk.id, 5,
+                       {$text("'TROLI'")},
+                       {$text('t.nama_trolley')},
+                       ts.created_at, NULL
+                FROM trolley_stocker ts
+                JOIN stk ON stk.id = ts.stocker_id
+                LEFT JOIN trolley t ON t.id = ts.trolley_id
+
+                UNION ALL
+                SELECT stk.id, 6,
+                       {$text("'LINE'")},
+                       {$text('ll.nama_line')},
+                       COALESCE(ll.created_at, ll.tanggal_loading), ll.qty
+                FROM loading_line ll
+                JOIN stk ON stk.id = ll.stocker_id
+            ),
+            trx_akhir AS (
+                SELECT trx.*, ROW_NUMBER() OVER (PARTITION BY stocker_id ORDER BY waktu DESC, tahap DESC) AS rn
+                FROM trx
+            ),
+            qty_akhir AS (
+                SELECT stocker_id, qty, ROW_NUMBER() OVER (PARTITION BY stocker_id ORDER BY waktu DESC, tahap DESC) AS rn
+                FROM trx
+                WHERE qty IS NOT NULL
+            )
+            SELECT
+                stk.id_qr_stocker,
+                msb.ws,
+                msb.color,
+                COALESCE(msb.size, stk.size) AS size,
+                (CASE WHEN COALESCE(pcust.set_part_status, pd.part_status) = 'complement'
+                      THEN COALESCE(p_com.panel, p.panel) ELSE p.panel END) AS panel,
+                mp.nama_part AS part,
+                COALESCE(stk.qty_ply_mod, stk.qty_ply) AS qty_stocker,
+                COALESCE(a.tahap, 0) AS tahap,
+                COALESCE(a.proses, 'BELUM ADA TRANSAKSI') AS proses,
+                a.lokasi,
+                DATE_FORMAT(a.waktu, '%Y-%m-%d %H:%i:%s') AS waktu,
+                (CASE WHEN q.qty IS NULL OR q.qty < 1
+                      THEN COALESCE(stk.qty_ply_mod, stk.qty_ply) ELSE q.qty END) AS qty_terakhir
+            FROM stk
+            LEFT JOIN master_sb_ws msb   ON msb.id_so_det = stk.so_det_id
+            LEFT JOIN part_detail pd     ON pd.id = stk.part_detail_id
+            LEFT JOIN part p             ON p.id = pd.part_id
+            LEFT JOIN master_part mp     ON mp.id = pd.master_part_id
+            LEFT JOIN part_detail pd_com ON pd_com.id = pd.from_part_detail
+            LEFT JOIN part p_com         ON p_com.id = pd_com.part_id
+            LEFT JOIN part_custom pcust  ON pcust.part_id = p.id AND pcust.part_detail_id = pd.id AND pcust.color = msb.color
+                                        AND " . DcService::partCustomCondition('DATE(stk.created_at)', null, 'stk') . "
+            LEFT JOIN trx_akhir a        ON a.stocker_id = stk.id AND a.rn = 1
+            LEFT JOIN qty_akhir q        ON q.stocker_id = stk.id AND q.rn = 1
+            ORDER BY msb.ws, msb.color, msb.size, COALESCE(a.tahap, 0) DESC, stk.id_qr_stocker
+        ", $ids);
+
+        // 1 baris per stocker (jaga-jaga part_custom ganda)
+        return collect($rows)
+            ->unique('id_qr_stocker')
+            ->map(function ($row) {
+                $row = (array) $row;
+                $row['tahap'] = (int) $row['tahap'];
+                $row['qty_stocker'] = (float) $row['qty_stocker'];
+                $row['qty_terakhir'] = (float) $row['qty_terakhir'];
+
+                return $row;
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Statistik per WS, Color, Size, Proses, Troli / Line. Diurutkan per WS, Color, Size lalu jumlah stocker terbanyak.
+     */
+    private function stockerPositionSummary(array $detail): array
+    {
+        return collect($detail)
+            ->groupBy(function ($row) {
+                return implode('|', [$row['ws'], $row['color'], $row['size'], $row['tahap'], $row['proses'], $row['lokasi']]);
+            })
+            ->map(function ($rows) {
+                $first = $rows->first();
+                $waktu = $rows->pluck('waktu')->filter();
+
+                return [
+                    'ws' => $first['ws'],
+                    'color' => $first['color'],
+                    'size' => $first['size'],
+                    'tahap' => $first['tahap'],
+                    'proses' => $first['proses'],
+                    'lokasi' => $first['lokasi'],
+                    'jumlah_stocker' => $rows->count(),
+                    'total_qty_stocker' => $rows->sum('qty_stocker'),
+                    'total_qty_terakhir' => $rows->sum('qty_terakhir'),
+                    'waktu_awal' => $waktu->min(),
+                    'waktu_akhir' => $waktu->max(),
+                ];
+            })
+            ->sort(function ($a, $b) {
+                return [$a['ws'], $a['color'], $a['size'], $b['jumlah_stocker'], $a['tahap']]
+                    <=> [$b['ws'], $b['color'], $b['size'], $a['jumlah_stocker'], $b['tahap']];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Ringkasan global per proses (tanpa WS / Color / Size), urut tahap alur.
+     */
+    private function stockerPositionSummaryByProses(array $detail): array
+    {
+        return collect($detail)
+            ->groupBy('proses')
+            ->map(function ($rows, $proses) {
+                return [
+                    'tahap' => $rows->first()['tahap'],
+                    'proses' => $proses,
+                    'jumlah_stocker' => $rows->count(),
+                    'total_qty_terakhir' => $rows->sum('qty_terakhir'),
+                ];
+            })
+            ->sortBy('tahap')
+            ->values()
+            ->all();
+    }
+
+    /**
      * Halaman Logs DC : log DC In, Secondary Inhouse In / Out, Secondary In, Trolley Stocker & Loading Out
      * dari activity_log_history.
      */
