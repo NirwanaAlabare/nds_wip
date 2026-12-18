@@ -1390,19 +1390,30 @@ class SecondaryInController extends Controller
             left join marker_input mi on a.id_marker = mi.kode
             left join dc_in_input dc on s.id_qr_stocker = dc.id_qr_stocker
             left join secondary_inhouse_input si on s.id_qr_stocker = si.id_qr_stocker
-            left join secondary_in_input sii on s.id_qr_stocker = sii.id_qr_stocker
+            -- Secondary In yang terakhir discan (multi secondary: proses terakhir)
+            left join secondary_in_input sii on sii.id = (
+                select sii_last.id
+                from secondary_in_input sii_last
+                where sii_last.id_qr_stocker = s.id_qr_stocker
+                order by sii_last.created_at desc, sii_last.id desc
+                limit 1
+            )
+            -- Total update dari semua urutan secondary stocker ini (sama dengan validasi di update())
             left join (
                 select
-                    siu.secondary_in_id,
+                    sii_upd.id_qr_stocker,
                     SUM(siu.reject) qty_reject,
                     SUM(siu.replace) qty_replace
                 from
                     secondary_in_update siu
+                    inner join secondary_in_input sii_upd on sii_upd.id = siu.secondary_in_id
+                where
+                    sii_upd.id_qr_stocker = ?
                 group by
-                    siu.secondary_in_id
-            ) siu on siu.secondary_in_id = sii.id
-            where s.id_qr_stocker = '" . $request->txtqrstocker . "'
-        ");
+                    sii_upd.id_qr_stocker
+            ) siu on siu.id_qr_stocker = s.id_qr_stocker
+            where s.id_qr_stocker = ?
+        ", [$request->txtqrstocker, $request->txtqrstocker]);
 
         return $cekdata && $cekdata[0] ? json_encode( $cekdata[0]) : null;
     }
@@ -1862,18 +1873,28 @@ class SecondaryInController extends Controller
         ]);
 
         $dataStocker = Stocker::where("id_qr_stocker", $request['edit_no_stocker'])->first();
-        $dataSecondaryIn = SecondaryIn::where("id_qr_stocker", $request['edit_no_stocker'])->first();
-        $dataSecondaryInUpdate = $dataSecondaryIn->secondaryInUpdate;
-        $dataCheckLoading = DB::table("loading_line")->where("stocker_id", $dataStocker->id)->first();
 
-        // Check Secondary In record
-        if (!$dataSecondaryIn) {
+        // Secondary In yang terakhir discan (multi secondary: proses terakhir)
+        $dataSecondaryIn = SecondaryIn::where("id_qr_stocker", $request['edit_no_stocker'])
+            ->orderBy("created_at", "desc")
+            ->orderBy("id", "desc")
+            ->first();
+
+        // Check Stocker & Secondary In record
+        if (!$dataStocker || !$dataSecondaryIn) {
             return array(
                 "status" => 400,
                 "message" => "Data Secondary In tidak ditemukan.",
                 "table" => "datatable-input",
             );
         }
+
+        // Update dari semua urutan secondary stocker ini, sama dengan perhitungan current_qty
+        // di 'App/Models/Stocker/Stocker.php' (update di urutan sebelumnya ikut dihitung di akhir)
+        $dataSecondaryInUpdate = DB::table("secondary_in_update")
+            ->whereIn("secondary_in_id", SecondaryIn::where("id_qr_stocker", $request['edit_no_stocker'])->select("id"))
+            ->get();
+        $dataCheckLoading = DB::table("loading_line")->where("stocker_id", $dataStocker->id)->first();
 
         // Check Loading In record
         if ($dataCheckLoading) {

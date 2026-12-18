@@ -50,7 +50,7 @@
         .bg-sec-inhouse { background-color: #fff3e0; color: #e65100; }
         .bg-sec-in { background-color: #e8f5e9; color: #1b5e20; }
         .bg-sec-update { background-color: #ffebee; color: #b71c1c; }
-        
+
         .stat-box {
             background-color: #f8f9fa;
             border-radius: 6px;
@@ -84,10 +84,19 @@
     <div class="card card-sb mb-3">
         <div class="card-body py-3">
             <div class="row align-items-end">
-                <div class="col-md-9">
+                <div class="col-md-2">
+                    <label class="form-label font-weight-bold">Mode Cek</label>
+                    <select class="form-select" id="check_mode">
+                        <option value="bundle" selected>Per Bundle</option>
+                        <option value="single">Single Stocker</option>
+                    </select>
+                </div>
+
+                <!-- Mode Per Bundle: 1 ID QR Stocker -->
+                <div class="col-md-7" id="bundle-method">
                     <label class="form-label font-weight-bold">ID QR Stocker</label>
                     <div class="input-group">
-                        <input type="text" class="form-control" id="id_qr_stocker" placeholder="Ketik ID QR Stocker lalu tekan Enter atau Cari (Contoh: STK-2605284)">
+                        <input type="text" class="form-control" id="id_qr_stocker" placeholder="Ketik ID QR Stocker lalu tekan Enter atau Cari (Contoh: STK-2605284)" autocomplete="off">
                         <div class="input-group-append">
                             <button class="btn btn-primary" type="button" onclick="loadStockerCards()">
                                 <i class="fas fa-search"></i> Cari Data
@@ -95,6 +104,9 @@
                         </div>
                     </div>
                 </div>
+                <!-- Spacer saat mode single (input pindah ke baris bawah) -->
+                <div class="col-md-7 d-none" id="single-method-spacer"></div>
+
                 <div class="col-md-3 d-flex align-items-end pt-2">
                     <div class="d-flex w-100" style="gap: 8px;">
                         <button class="btn btn-secondary flex-fill" type="button" onclick="resetFilter()">
@@ -104,6 +116,21 @@
                             <i class="fas fa-file-excel"></i> Export Excel
                         </button>
                     </div>
+                </div>
+            </div>
+
+            <!-- Mode Single Stocker: list ID QR Stocker (1 per baris) -->
+            <div class="row justify-content-between align-items-start g-3 mt-1 d-none" id="single-method">
+                <div class="col-md-12">
+                    <label class="form-label font-weight-bold">List ID QR Stocker</label>
+                    <textarea class="form-control" id="id_qr_stocker_list" rows="5" spellcheck="false" placeholder="Ketik / scan ID QR Stocker, 1 ID per baris"></textarea>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-text">Contoh : <br>&nbsp;&nbsp;&nbsp;<b> STK-2605284</b><br>&nbsp;&nbsp;&nbsp;<b> STK-2605285</b><br>&nbsp;&nbsp;&nbsp;<b> STK-2605286</b></div>
+                </div>
+                <div class="col-md-6">
+                    <button class="btn btn-block btn-primary w-100 mt-1" type="button" onclick="loadStockerCards()"><i class="fa fa-search"></i> Cari Data</button>
+                    <div class="form-text text-end">Ctrl + Enter untuk mencari</div>
                 </div>
             </div>
         </div>
@@ -354,11 +381,35 @@
         window.currentStockerData = [];
 
         document.addEventListener("DOMContentLoaded", () => {
+            // Mode bundle: Enter = cari
             $('#id_qr_stocker').on('keyup', function (e) {
                 if (e.key === 'Enter' || e.keyCode === 13) {
                     loadStockerCards();
                 }
             });
+
+            // Mode single: Enter = baris baru (scan berikutnya), Ctrl + Enter = cari
+            $('#id_qr_stocker_list').on('keydown', function (e) {
+                if ((e.key === 'Enter' || e.keyCode === 13) && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    loadStockerCards();
+                }
+            });
+
+            // Muat ulang data saat mode cek diganti (jika ID sudah diisi)
+            $('#check_mode').on('change', function () {
+                applyCheckModeUi();
+
+                if (getStockerInput()) {
+                    loadStockerCards();
+                } else {
+                    window.currentStockerData = [];
+                    $('#export-stocker-process').prop('disabled', true);
+                    showEmptyState();
+                }
+            });
+
+            applyCheckModeUi();
 
             $('#transaksiTab a').on('click', function (e) {
                 e.preventDefault();
@@ -371,7 +422,7 @@
         });
 
         function loadStockerCards() {
-            let filterQuery = $('#id_qr_stocker').val().trim();
+            let filterQuery = getStockerInput();
 
             if (!filterQuery) {
                 window.currentStockerData = [];
@@ -388,7 +439,7 @@
             $.ajax({
                 url: "{{ route('get-stocker-process') }}",
                 type: "GET",
-                data: { id_qr_stocker: filterQuery },
+                data: { id_qr_stocker: filterQuery, mode: getCheckMode() },
                 dataType: "json",
                 success: function (response) {
                     $('#loading-spinner').hide();
@@ -400,13 +451,27 @@
                         $('#stocker-cards-container').html(`
                             <div class="col-12 text-center my-5 text-muted">
                                 <i class="fas fa-box-open fa-3x mb-2"></i>
-                                <p>Tidak ada data transaksi stocker ditemukan untuk ID: <strong>"${filterQuery}"</strong></p>
+                                <p>Tidak ada data transaksi stocker ditemukan untuk ID: <strong>"${escapeHtml(filterQuery.replace(/[\s,;]+$/, ''))}"</strong></p>
                             </div>
                         `);
                         return;
                     }
 
                     let html = '';
+
+                    // Info jumlah stocker & ID yang tidak ditemukan (mode single, multi input)
+                    const notFound = response.not_found || [];
+                    if (getCheckMode() === 'single') {
+                        html += `
+                            <div class="col-12 mb-3">
+                                <div class="alert ${notFound.length ? 'alert-warning' : 'alert-info'} py-2 mb-0">
+                                    <i class="fas fa-layer-group mr-1"></i> Menampilkan <strong>${window.currentStockerData.length}</strong> stocker.
+                                    ${notFound.length ? `<br><i class="fas fa-exclamation-triangle mr-1"></i> ID tidak ditemukan: <strong>${notFound.map(escapeHtml).join(', ')}</strong>` : ''}
+                                </div>
+                            </div>
+                        `;
+                    }
+
                     window.currentStockerData.forEach((item, index) => {
                         html += renderCardHtml(item, index);
                     });
@@ -433,7 +498,8 @@
                 return;
             }
 
-            const stockerId = $('#id_qr_stocker').val().trim();
+            const stockerId = getStockerInput();
+            const mode = getCheckMode();
             Swal.fire({
                 title: "Exporting",
                 html: "Please Wait...",
@@ -444,9 +510,9 @@
             $.ajax({
                 url: "{{ route('export-stocker-process') }}",
                 type: "GET",
-                data: { id_qr_stocker: stockerId },
+                data: { id_qr_stocker: stockerId, mode: mode },
                 xhrFields: { responseType: 'blob' },
-                success: function (response) {
+                success: function (response, textStatus, xhr) {
                     Swal.close();
 
                     const blob = new Blob([response], {
@@ -454,10 +520,13 @@
                     });
                     const url = window.URL.createObjectURL(blob);
                     const link = document.createElement('a');
-                    const safeStockerId = stockerId.replace(/[^a-zA-Z0-9_-]/g, '_');
+                    // Pakai nama file dari server, fallback jika header tidak tersedia
+                    const disposition = xhr.getResponseHeader('Content-Disposition') || '';
+                    const fileNameMatch = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+                    const fallbackName = 'stocker-process-' + stockerId.replace(/[^a-zA-Z0-9_-]/g, '_') + '.xlsx';
 
                     link.href = url;
-                    link.download = 'stocker-process-' + safeStockerId + '.xlsx';
+                    link.download = fileNameMatch ? decodeURIComponent(fileNameMatch[1]) : fallbackName;
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
@@ -481,6 +550,43 @@
             });
         }
 
+        function getCheckMode() {
+            return $('#check_mode').val() === 'single' ? 'single' : 'bundle';
+        }
+
+        function applyCheckModeUi() {
+            const isSingle = getCheckMode() === 'single';
+
+            $('#bundle-method').toggleClass('d-none', isSingle);
+            $('#single-method-spacer').toggleClass('d-none', !isSingle);
+            $('#single-method').toggleClass('d-none', !isSingle);
+
+            // Bawa ID yang sudah diisi saat pindah mode (jika input tujuan masih kosong)
+            if (isSingle) {
+                if (!$('#id_qr_stocker_list').val().trim() && $('#id_qr_stocker').val().trim()) {
+                    $('#id_qr_stocker_list').val($('#id_qr_stocker').val().trim());
+                }
+                $('#id_qr_stocker_list').trigger('focus');
+            } else {
+                if (!$('#id_qr_stocker').val().trim()) {
+                    const firstId = $('#id_qr_stocker_list').val().split(/[\s,;]+/).filter(Boolean)[0] || '';
+                    $('#id_qr_stocker').val(firstId);
+                }
+                $('#id_qr_stocker').trigger('focus');
+            }
+        }
+
+        // Nilai input sesuai mode: bundle = 1 ID, single = list ID (1 per baris)
+        function getStockerInput() {
+            return getCheckMode() === 'single'
+                ? $('#id_qr_stocker_list').val().trim()
+                : $('#id_qr_stocker').val().trim();
+        }
+
+        function escapeHtml(text) {
+            return $('<div>').text(text ?? '').html();
+        }
+
         function showEmptyState() {
             $('#stocker-cards-container').html(`
                 <div class="col-12 text-center my-5 text-muted">
@@ -492,17 +598,17 @@
         }
 
         function renderCardHtml(item, index) {
-            let secInhouseLastQty = (item.sec_inhouse_qty_hasil && item.sec_inhouse_qty_hasil !== 0) 
-                ? item.sec_inhouse_qty_hasil 
+            let secInhouseLastQty = (item.sec_inhouse_qty_hasil && item.sec_inhouse_qty_hasil !== 0)
+                ? item.sec_inhouse_qty_hasil
                 : (item.qty_sec_inhouse_in || 0);
 
             // Flag Badge HTML
-            let isRejectBadge = (item.stocker_reject > 0) 
-                ? `<span class="badge badge-danger font-weight-bold px-2 py-2" style="font-size: 12px;"><i class="fas fa-exclamation-triangle mr-1"></i>STOCKER REJECT</span>` 
+            let isRejectBadge = (item.stocker_reject > 0)
+                ? `<span class="badge badge-danger font-weight-bold px-2 py-2" style="font-size: 12px;"><i class="fas fa-exclamation-triangle mr-1"></i>STOCKER REJECT</span>`
                 : '';
 
-            let sourceQrBadge = item.stocker_source_qr 
-                ? `<span class="badge badge-warning text-dark font-weight-bold px-2 py-2" style="font-size: 12px;">Sumber : ${item.stocker_source_qr}</span>` 
+            let sourceQrBadge = item.stocker_source_qr
+                ? `<span class="badge badge-warning text-dark font-weight-bold px-2 py-2" style="font-size: 12px;">Sumber : ${item.stocker_source_qr}</span>`
                 : '';
 
             return `
@@ -784,6 +890,7 @@
 
         function resetFilter() {
             $('#id_qr_stocker').val('');
+            $('#id_qr_stocker_list').val('');
             window.currentStockerData = [];
             $('#export-stocker-process').prop('disabled', true);
             showEmptyState();

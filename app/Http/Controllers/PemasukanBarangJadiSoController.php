@@ -194,7 +194,8 @@ class PemasukanBarangJadiSoController extends Controller
                 max(a.unit) as unit,
                 max(a.grade) as grade,
                 max(a.username) as username,
-                max(a.dateinput) as dateinput
+                max(a.dateinput) as dateinput,
+                max(a.cancel) as cancel
             from bpb a
             left join mastersupplier s on s.id_supplier = a.id_supplier
             left join laravel_nds.master_sb_ws ws on ws.id_so_det = a.id_so_det
@@ -233,6 +234,7 @@ class PemasukanBarangJadiSoController extends Controller
             left join mastersupplier s on s.id_supplier = a.id_supplier
             left join laravel_nds.master_sb_ws ws on ws.id_so_det = a.id_so_det 
             where left(a.bpbno, 2) = 'FG'
+                and a.cancel != 'Y'
                 and a.bpbdate >= ? and a.bpbdate <= ?
             order by a.dateinput desc, a.bpbdate desc, a.bpbno desc, a.id
         ", [$from, $to]);
@@ -418,6 +420,7 @@ class PemasukanBarangJadiSoController extends Controller
                     and o.id_so_det = b.id_so_det
                 where b.bppbno_int like 'FG/RO%'
                     and b.status_retur = 'Y'
+                    and b.cancel != 'Y'
                     and b.id_so_det in (select id_so_det from master_sb_ws where id_act_cost in ($idCost))
                 group by b.id_so_det, o.po
             ) fgret on fgret.id_so_det = pl.id_so_det
@@ -480,13 +483,14 @@ class PemasukanBarangJadiSoController extends Controller
 
         // Sisa per so_det dihitung ulang dari data terbaru, dikelompokkan sama seperti tampilan (PO + WS + color + size)
         $detail = collect($this->getDetailNag($idCost))
-            ->groupBy(fn ($r) => $r->po . '|' . $r->id_cost . '|' . $r->color . '|' . $r->size);
+            // trim: input request di-trim (TrimStrings), sedangkan data DB bisa ada spasi (mis. PO "165322 OG ")
+            ->groupBy(fn ($r) => trim($r->po) . '|' . $r->id_cost . '|' . trim($r->color) . '|' . trim($r->size));
 
         // Qty per baris tampilan dibagi ke so_det-nya, urut sesuai sisa masing-masing so_det
         $alloc = [];
         $errors = [];
         foreach ($lines as $l) {
-            $key = $l['po'] . '|' . $l['id_cost'] . '|' . $l['color'] . '|' . $l['size'];
+            $key = trim($l['po']) . '|' . $l['id_cost'] . '|' . trim($l['color']) . '|' . trim($l['size']);
             $rows = $detail->get($key, collect());
             $sisa = (int) $rows->sum(fn ($r) => max(0, $r->qty_scan - $r->qty_masuk));
             $qty = (int) $l['qty'];
@@ -715,7 +719,7 @@ class PemasukanBarangJadiSoController extends Controller
                 inner join so_det sd on bpb.id_so_det = sd.id
                 inner join so on sd.id_so = so.id
                 where bpbdate >= '2022-10-01' and bpbdate <= ?
-                    and bpbno like 'FG%' and so.id_cost in ($idCost)
+                    and bpbno like 'FG%' and bpb.cancel != 'Y' and so.id_cost in ($idCost)
                 group by id_item, id_so_det
                 union
                 select id_item, id_so_det, '0' as saldo_awal, '0' as penerimaan, sum(bppb.qty) as pengeluaran
@@ -723,7 +727,7 @@ class PemasukanBarangJadiSoController extends Controller
                 inner join so_det sd on bppb.id_so_det = sd.id
                 inner join so on sd.id_so = so.id
                 where bppbdate >= '2022-10-01' and bppbdate <= ?
-                    and bppbno like 'SJ-FG%' and so.id_cost in ($idCost)
+                    and bppbno like 'SJ-FG%' and bppb.cancel != 'Y' and so.id_cost in ($idCost)
                 group by id_item, id_so_det
             ) mutasi on mutasi.id_so_det = sd.id
             where so.id_cost in ($idCost)

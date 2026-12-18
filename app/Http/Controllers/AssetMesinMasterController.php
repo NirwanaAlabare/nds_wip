@@ -466,7 +466,8 @@ class AssetMesinMasterController extends Controller
             INNER JOIN asset_master_kd_merk k ON m.kd_merk = k.kd_merk
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             LEFT JOIN signalbit_erp.mastersupplier ms ON bpb.id_supplier = ms.Id_Supplier
-            LEFT JOIN signalbit_erp.masteritem mi ON bpb.id_item = mi.id_item
+            -- id_item unit dulu: unit input manual (INJ/...) tidak punya id_bpb, jadi bpb.id_item kosong
+            LEFT JOIN signalbit_erp.masteritem mi ON mi.id_item = COALESCE(a.id_item, bpb.id_item)
             LEFT JOIN asset_master_lokasi_det lok_det ON lok_det.id = a.id_lokasi
             LEFT JOIN asset_master_main_lokasi lok_main ON lok_main.id = lok_det.id_main_lokasi
             LEFT JOIN (" . self::SQL_TGL_KELUAR_BELI . ") px ON px.id_penerimaan = a.id
@@ -494,7 +495,8 @@ class AssetMesinMasterController extends Controller
             FROM asset_penerimaan_mesin_sewa a
             LEFT JOIN signalbit_erp.bpb bpb ON a.id_bpb = bpb.id
             LEFT JOIN signalbit_erp.mastersupplier ms ON bpb.id_supplier = ms.Id_Supplier
-            LEFT JOIN signalbit_erp.masteritem mi ON bpb.id_item = mi.id_item
+            -- id_item unit dulu: unit input manual (INJ/...) tidak punya id_bpb, jadi bpb.id_item kosong
+            LEFT JOIN signalbit_erp.masteritem mi ON mi.id_item = COALESCE(a.id_item, bpb.id_item)
             LEFT JOIN asset_master_lokasi_det lok_det ON lok_det.id = a.id_lokasi
             LEFT JOIN asset_master_main_lokasi lok_main ON lok_main.id = lok_det.id_main_lokasi
             LEFT JOIN (" . self::SQL_TGL_KELUAR_SEWA . ") px ON px.id_penerimaan_sewa = a.id

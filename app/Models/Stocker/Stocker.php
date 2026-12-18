@@ -189,7 +189,9 @@ class Stocker extends Model
                 $secondaryIn = $this->secondaryIns->firstWhere('urutan', $lastSecondary->urutan);
 
                 if ($secondaryIn) {
-                    $updates = $secondaryIn->secondaryInUpdate;
+                    // Secondary update dihitung di akhir untuk semua urutan, karena reject / replace
+                    // update di urutan sebelumnya tidak ikut terbawa ke qty urutan berikutnya
+                    $updates = $this->secondaryIns->flatMap->secondaryInUpdate;
                     $qty = $secondaryIn->qty_in - $updates->sum('reject') + $updates->sum('replace');
                 }
             } else if ($this->dcIn) {

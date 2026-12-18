@@ -23,6 +23,8 @@ class WorkTrackerController extends Controller
     // File yang bisa menjalankan script kalau dibuka di browser: disimpan di luar folder publik dan hanya bisa diunduh
     const PRIVATE_TYPES = ['html', 'htm'];
     const PRIVATE_FOLDER = 'private/work_tracker';
+    // Lampiran yang dibuka di tab browser; jenis lain langsung diunduh
+    const INLINE_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif'];
 
     protected $tracker;
 
@@ -568,13 +570,17 @@ class WorkTrackerController extends Controller
     // Isi modal detail: riwayat, poin, dan semua lampiran (kerjaan, poin, update progress)
     public function detail($id)
     {
+        // Thumbnail gambar langsung dari folder storage (url() ikut membawa "index.php", asset() mengikuti ASSET_URL; base path selalu .../public)
+        $storageUrl = request()->getSchemeAndHttpHost() . request()->getBasePath() . '/storage/';
         $attachments = DB::table('work_item_attachments')->where('work_item_id', $id)->whereNull('deleted_at')->orderBy('id')
             ->get(['id', 'point_id', 'log_id', 'path', 'original_name', 'mime', 'size', 'created_by', 'created_at'])
-            ->map(function ($file) {
+            ->map(function ($file) use ($storageUrl) {
                 $private = $this->isPrivatePath($file->path);
-                $file->url = $private ? route('download-attachment-work-tracker', $file->id) : url('storage/' . $file->path);
-                $file->download_only = $private;
+                // Semua lampiran dibuka lewat route supaya nama file yang diunduh tetap nama aslinya
+                $file->url = route('download-attachment-work-tracker', $file->id);
+                $file->download_only = !$this->isInlineAttachment($file->path);
                 $file->is_image = !$private && strpos((string) $file->mime, 'image/') === 0;
+                $file->thumb = $file->is_image ? $storageUrl . $file->path : null;
                 unset($file->path);
                 return $file;
             });
@@ -689,20 +695,31 @@ class WorkTrackerController extends Controller
         return response()->json(['status' => 200, 'message' => "{$count} lampiran diunggah"]);
     }
 
-    // Lampiran HTML selalu diunduh sebagai file, tidak pernah ditampilkan di browser
+    // Lampiran dikirim dengan nama aslinya. PDF dan gambar dibuka di browser, sisanya (termasuk HTML) selalu diunduh.
     public function downloadAttachment($id)
     {
         $file = DB::table('work_item_attachments')->where('id', $id)->whereNull('deleted_at')->first();
-        abort_if(!$file || !$this->isPrivatePath($file->path), 404, 'Lampiran tidak ditemukan');
+        abort_if(!$file || strpos((string) $file->path, '..') !== false, 404, 'Lampiran tidak ditemukan');
 
-        $fullPath = storage_path('app/' . $file->path);
+        $fullPath = storage_path('app/' . ($this->isPrivatePath($file->path) ? '' : 'public/') . $file->path);
         abort_if(!is_file($fullPath), 404, 'File lampiran tidak ditemukan');
 
-        return response()->download($fullPath, $file->original_name, [
+        $name = $file->original_name ?: basename($file->path);
+        if ($this->isInlineAttachment($file->path)) {
+            return response()->download($fullPath, $name, ['X-Content-Type-Options' => 'nosniff'], 'inline');
+        }
+
+        return response()->download($fullPath, $name, [
             'Content-Type' => 'application/octet-stream',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => 'sandbox',
         ]);
+    }
+
+    // Hanya PDF dan gambar yang aman ditampilkan langsung di browser
+    protected function isInlineAttachment($path)
+    {
+        return !$this->isPrivatePath($path) && in_array(strtolower(pathinfo((string) $path, PATHINFO_EXTENSION)), self::INLINE_TYPES, true);
     }
 
     protected function isPrivatePath($path)
@@ -876,6 +893,164 @@ class WorkTrackerController extends Controller
         }
 
         return $lastId;
+    }
+
+    // Memo tempel per hari: dilihat bersama satu tim, hanya penulisnya yang bisa mengubah/menghapus
+    const MEMO_COLORS = ['kuning', 'pink', 'biru', 'hijau', 'ungu', 'oranye'];
+    const MEMO_MAX_CHARS = 500;
+
+    // Memo pada satu tanggal, plus jumlah memo per hari di minggu tanggal itu (Senin-Minggu)
+    public function memos(Request $request)
+    {
+        $validated = $request->validate(['date' => 'required|date_format:Y-m-d']);
+        $date = Carbon::createFromFormat('Y-m-d', $validated['date']);
+        $weekStart = $date->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+        $weekEnd = $date->copy()->endOfWeek(Carbon::SUNDAY)->toDateString();
+
+        $memos = DB::select(
+            "SELECT m.id, m.memo_date, m.content, m.color, m.user_id, m.created_at, m.updated_at, u.name AS author
+            FROM work_memos m
+            LEFT JOIN users u ON u.id = m.user_id
+            WHERE m.memo_date = ? AND m.deleted_at IS NULL
+            ORDER BY m.created_at, m.id",
+            [$date->toDateString()]
+        );
+
+        $week = [];
+        foreach (DB::select(
+            "SELECT memo_date, COUNT(*) AS total FROM work_memos
+            WHERE memo_date BETWEEN ? AND ? AND deleted_at IS NULL
+            GROUP BY memo_date",
+            [$weekStart, $weekEnd]
+        ) as $row) {
+            $week[$row->memo_date] = (int) $row->total;
+        }
+
+        $me = (int) auth()->id();
+        foreach ($memos as $memo) {
+            $memo->mine = (int) $memo->user_id === $me;
+            unset($memo->user_id);
+        }
+
+        return response()->json(['date' => $date->toDateString(), 'week_start' => $weekStart, 'week' => (object) $week, 'memos' => $memos]);
+    }
+
+    const MEMO_LIST_LIMIT = 300;
+
+    // Daftar memo terbaru dulu: cari teks, rentang tanggal, dan penulis. Daftar penulis untuk filter ikut dikirim.
+    public function memoList(Request $request)
+    {
+        $validated = $request->validate([
+            'q' => 'nullable|string|max:100',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d',
+            'user_id' => 'nullable|integer',
+        ]);
+
+        $where = ['m.deleted_at IS NULL'];
+        $bindings = [];
+        $q = trim((string) ($validated['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = "m.content LIKE ? ESCAPE '!'";
+            $bindings[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $q) . '%';
+        }
+        if (!empty($validated['from'])) {
+            $where[] = 'm.memo_date >= ?';
+            $bindings[] = $validated['from'];
+        }
+        if (!empty($validated['to'])) {
+            $where[] = 'm.memo_date <= ?';
+            $bindings[] = $validated['to'];
+        }
+        if (!empty($validated['user_id'])) {
+            $where[] = 'm.user_id = ?';
+            $bindings[] = $validated['user_id'];
+        }
+
+        // Ambil satu lebih dari batas untuk tahu apakah hasilnya terpotong
+        $memos = DB::select(
+            "SELECT m.id, m.memo_date, m.content, m.color, m.user_id, m.created_at, m.updated_at, u.name AS author
+            FROM work_memos m
+            LEFT JOIN users u ON u.id = m.user_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY m.memo_date DESC, m.created_at DESC, m.id DESC
+            LIMIT " . (self::MEMO_LIST_LIMIT + 1),
+            $bindings
+        );
+        $more = count($memos) > self::MEMO_LIST_LIMIT;
+        $memos = array_slice($memos, 0, self::MEMO_LIST_LIMIT);
+
+        $me = (int) auth()->id();
+        foreach ($memos as $memo) {
+            $memo->mine = (int) $memo->user_id === $me;
+        }
+
+        $authors = DB::select(
+            "SELECT DISTINCT u.id, u.name FROM work_memos m
+            JOIN users u ON u.id = m.user_id
+            WHERE m.deleted_at IS NULL
+            ORDER BY u.name"
+        );
+
+        return response()->json(['memos' => $memos, 'more' => $more, 'authors' => $authors]);
+    }
+
+    // Tempel memo baru, atau ubah memo sendiri kalau id dikirim
+    public function storeMemo(Request $request)
+    {
+        $validated = $request->validate([
+            'id' => 'nullable|integer',
+            'memo_date' => 'required|date_format:Y-m-d',
+            'content' => 'required|string|max:' . self::MEMO_MAX_CHARS,
+            'color' => ['required', Rule::in(self::MEMO_COLORS)],
+        ], [
+            'content.required' => 'Isi memo masih kosong',
+            'content.max' => 'Memo maksimal ' . self::MEMO_MAX_CHARS . ' karakter',
+        ]);
+
+        $content = trim($validated['content']);
+        abort_if($content === '', 422, 'Isi memo masih kosong');
+        $user = auth()->user();
+
+        if (!empty($validated['id'])) {
+            $this->findOwnMemo($validated['id']);
+            DB::update(
+                "UPDATE work_memos SET memo_date = ?, content = ?, color = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+                [$validated['memo_date'], $content, $validated['color'], $user->username, now(), $validated['id']]
+            );
+
+            return response()->json(['status' => 200, 'message' => 'Memo diubah']);
+        }
+
+        DB::insert(
+            "INSERT INTO work_memos (memo_date, content, color, user_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [$validated['memo_date'], $content, $validated['color'], $user->id, $user->username, now()]
+        );
+
+        return response()->json(['status' => 200, 'message' => 'Memo ditempel']);
+    }
+
+    // Memo hanya ditandai terhapus
+    public function deleteMemo(Request $request)
+    {
+        $validated = $request->validate(['id' => 'required|integer']);
+        $this->findOwnMemo($validated['id']);
+
+        DB::update(
+            "UPDATE work_memos SET deleted_at = ?, updated_by = ? WHERE id = ?",
+            [now(), auth()->user()->username, $validated['id']]
+        );
+
+        return response()->json(['status' => 200, 'message' => 'Memo dicabut']);
+    }
+
+    protected function findOwnMemo($id)
+    {
+        $memo = DB::selectOne("SELECT id, user_id FROM work_memos WHERE id = ? AND deleted_at IS NULL", [$id]);
+        abort_if(!$memo, 404, 'Memo tidak ditemukan');
+        abort_if((int) $memo->user_id !== (int) auth()->id(), 403, 'Hanya penulis memo yang bisa mengubah atau mencabutnya');
+
+        return $memo;
     }
 
     protected function findItem($id)

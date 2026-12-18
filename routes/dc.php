@@ -288,6 +288,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/check-orphan-transaction-list', 'checkOrphanTransactionList')->name('check-orphan-transaction-list');
         Route::delete('/delete-orphan-transaction', 'deleteOrphanTransaction')->name('delete-orphan-transaction');
 
+        // Check Posisi Stocker
+        Route::get('/check-stocker-position', 'checkStockerPosition')->name('check-stocker-position');
+        Route::post('/check-stocker-position-data', 'checkStockerPositionData')->name('check-stocker-position-data');
+        Route::post('/export-stocker-position', 'exportStockerPosition')->name('export-stocker-position');
+
         // Logs DC
         Route::get('/logs-dc', 'logsDc')->name('logs-dc');
         Route::get('/get-logs-dc', 'getLogsDc')->name('get-logs-dc');
