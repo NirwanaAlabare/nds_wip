@@ -483,13 +483,14 @@ class PemasukanBarangJadiSoController extends Controller
 
         // Sisa per so_det dihitung ulang dari data terbaru, dikelompokkan sama seperti tampilan (PO + WS + color + size)
         $detail = collect($this->getDetailNag($idCost))
-            ->groupBy(fn ($r) => $r->po . '|' . $r->id_cost . '|' . $r->color . '|' . $r->size);
+            // trim: input request di-trim (TrimStrings), sedangkan data DB bisa ada spasi (mis. PO "165322 OG ")
+            ->groupBy(fn ($r) => trim($r->po) . '|' . $r->id_cost . '|' . trim($r->color) . '|' . trim($r->size));
 
         // Qty per baris tampilan dibagi ke so_det-nya, urut sesuai sisa masing-masing so_det
         $alloc = [];
         $errors = [];
         foreach ($lines as $l) {
-            $key = $l['po'] . '|' . $l['id_cost'] . '|' . $l['color'] . '|' . $l['size'];
+            $key = trim($l['po']) . '|' . $l['id_cost'] . '|' . trim($l['color']) . '|' . trim($l['size']);
             $rows = $detail->get($key, collect());
             $sisa = (int) $rows->sum(fn ($r) => max(0, $r->qty_scan - $r->qty_masuk));
             $qty = (int) $l['qty'];
