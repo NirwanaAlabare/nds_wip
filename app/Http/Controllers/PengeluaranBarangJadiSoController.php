@@ -968,7 +968,7 @@ class PengeluaranBarangJadiSoController extends Controller
                 inner join so_det sd on bpb.id_so_det = sd.id
                 inner join so on sd.id_so = so.id
                 where bpbdate >= '2022-10-01' and bpbdate <= ?
-                    and bpbno like 'FG%' and so.id_cost in ($idCost)
+                    and bpbno like 'FG%' and bpb.cancel != 'Y' and so.id_cost in ($idCost)
                 group by id_item, id_so_det
                 union
                 select id_item, id_so_det, '0' as saldo_awal, '0' as penerimaan, sum(bppb.qty) as pengeluaran
@@ -976,7 +976,7 @@ class PengeluaranBarangJadiSoController extends Controller
                 inner join so_det sd on bppb.id_so_det = sd.id
                 inner join so on sd.id_so = so.id
                 where bppbdate >= '2022-10-01' and bppbdate <= ?
-                    and bppbno like 'SJ-FG%' and so.id_cost in ($idCost)
+                    and bppbno like 'SJ-FG%' and bppb.cancel != 'Y' and so.id_cost in ($idCost)
                 group by id_item, id_so_det
             ) mutasi on master_so.id = mutasi.id_so_det
             -- Masuk per grade = bpb FG tanpa PO (bpb nds ber-po_fg milik detailPerPo, tidak digabung).
@@ -990,7 +990,7 @@ class PengeluaranBarangJadiSoController extends Controller
                 inner join so_det sd on bpb.id_so_det = sd.id
                 inner join so on sd.id_so = so.id
                 where bpbdate >= '2022-10-01' and bpbdate <= ?
-                    and bpbno like 'FG%' and so.id_cost in ($idCost)
+                    and bpbno like 'FG%' and bpb.cancel != 'Y' and so.id_cost in ($idCost)
                     and not (coalesce(bpb.status_input, '') = 'nds' and coalesce(bpb.po_fg, '') <> '')
                 group by bpb.id_so_det
             ) bpbg on master_so.id = bpbg.id_so_det
@@ -1004,7 +1004,7 @@ class PengeluaranBarangJadiSoController extends Controller
                 inner join so_det sd on bppb.id_so_det = sd.id
                 inner join so on sd.id_so = so.id
                 where bppbdate >= '2022-10-01' and bppbdate <= ?
-                    and bppbno like 'SJ-FG%' and so.id_cost in ($idCost)
+                    and bppbno like 'SJ-FG%' and bppb.cancel != 'Y' and so.id_cost in ($idCost)
                     and not exists (
                         select 1 from laravel_nds.fg_fg_out o
                         where o.no_sb = bppb.bppbno_int and o.id_so_det = bppb.id_so_det
@@ -1074,7 +1074,7 @@ class PengeluaranBarangJadiSoController extends Controller
                     sum(case when bpb.grade = 'GRADE C' then bpb.qty else 0 end) qty_c
                 from bpb
                 where bpbdate >= '2022-10-01' and bpbdate <= ?
-                    and bpbno like 'FG%' and bpb.status_input = 'nds'
+                    and bpbno like 'FG%' and bpb.status_input = 'nds' and bpb.cancel != 'Y'
                     and bpb.id_so_det in ($soDetWs)
                 group by bpb.id_so_det, bpb.po_fg
             ) bpbg on bpbg.id_so_det = ppo.id_so_det and bpbg.po = ppo.po
@@ -1095,7 +1095,7 @@ class PengeluaranBarangJadiSoController extends Controller
                     where id_so_det in ($soDetWs)
                 ) o on o.no_sb = bppb.bppbno_int and o.id_so_det = bppb.id_so_det
                 where bppbdate >= '2022-10-01' and bppbdate <= ?
-                    and bppbno like 'SJ-FG%'
+                    and bppbno like 'SJ-FG%' and bppb.cancel != 'Y'
                 group by bppb.id_so_det, o.po
             ) bppbg on bppbg.id_so_det = ppo.id_so_det and bppbg.po = ppo.po
             order by m.kpno, m.color, m.id, ppo.po
