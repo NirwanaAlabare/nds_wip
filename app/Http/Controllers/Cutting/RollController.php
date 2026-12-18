@@ -1150,14 +1150,31 @@ class RollController extends Controller
                 ? (float) $item->qty_roll
                 : (float) $latestQty;
 
-            $currentShortRoll = round(
-                ($currentTotalPemakaian + (float) $item->sisa_kain) - $baseQty,
-                2
-            );
+            // $currentShortRoll = round(
+            //     ($currentTotalPemakaian + (float) $item->sisa_kain) - $baseQty,
+            //     2
+            // );
 
-            $currentShortRollPercentage = $baseQty > 0
-                ? round(($currentShortRoll / $baseQty) * 100, 2)
-                : 0;
+            // $currentShortRollPercentage = $baseQty > 0
+            //     ? round(($currentShortRoll / $baseQty) * 100, 2)
+            //     : 0;
+
+            // Baris biasa: pakai short roll dari SQL (dihitung dari total pemakaian mentah),
+            // supaya sama dengan tabel lap_pemakaian & Mutasi Fabric Barcode.
+            // Baris setelah 'extension complete' tetap dihitung ulang karena pemakaiannya diakumulasi.
+            if ($latestStatus !== 'extension complete') {
+                $currentShortRoll = (float) $item->short_roll;
+                $currentShortRollPercentage = (float) $item->short_roll_percentage;
+            } else {
+                $currentShortRoll = round(
+                    ($currentTotalPemakaian + (float) $item->sisa_kain) - $baseQty,
+                    2
+                );
+
+                $currentShortRollPercentage = $baseQty > 0
+                    ? round(($currentShortRoll / $baseQty) * 100, 2)
+                    : 0;
+            }
 
             // =======================
             // BUILD EXCEL ROW
