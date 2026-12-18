@@ -379,6 +379,10 @@
                             <span class="value2 rft">{{ $firstJamKerjaAct }} jam ({{ $firstJamKerjaActMenit }}
                                 menit)</span>
                         </div>
+                        <div class="oppa-hero-row2">
+                            <span class="left"><span class="icon rft"><i class="fas fa-stopwatch"></i></span>AMV</span>
+                            <span class="value2 rft">{{ $first->orang_menit_per_pcs ?? 0 }}</span>
+                        </div>
                     </div>
                 </div>
                 <div class="col-md-4 mb-3">
@@ -421,6 +425,10 @@
                             <span class="value2 out">{{ $outputJamKerjaAct }} jam ({{ $outputJamKerjaActMenit }}
                                 menit)</span>
                         </div>
+                        <div class="oppa-hero-row2">
+                            <span class="left"><span class="icon out"><i class="fas fa-stopwatch"></i></span>AMV</span>
+                            <span class="value2 out">{{ $outputRow->orang_menit_per_pcs ?? 0 }}</span>
+                        </div>
                     </div>
                 </div>
                 <div class="col-md-4 mb-3">
@@ -444,7 +452,8 @@
                             <span class="value2">{{ $d['date_short'] }}</span>
                         </div>
                         <div class="oppa-hero-row2">
-                            <span class="left"><span class="icon eff"><i class="fas fa-users"></i></span>Operator</span>
+                            <span class="left"><span class="icon eff"><i
+                                        class="fas fa-users"></i></span>Operator</span>
                             <span class="value2 eff">{{ $manPower }} Orang</span>
                         </div>
                         <div class="oppa-hero-row2">
@@ -462,6 +471,10 @@
                                 Act</span>
                             <span class="value2 eff">{{ $effJamKerjaAct }} jam ({{ $effJamKerjaActMenit }}
                                 menit)</span>
+                        </div>
+                        <div class="oppa-hero-row2">
+                            <span class="left"><span class="icon eff"><i class="fas fa-stopwatch"></i></span>AMV</span>
+                            <span class="value2 eff">{{ $effRow->orang_menit_per_pcs ?? 0 }}</span>
                         </div>
                     </div>
                 </div>
@@ -544,6 +557,11 @@
                 },
                 cache: true
             }
+        });
+
+        // Langsung submit (Analisa) begitu style dipilih dari dropdown
+        $('#styleno').on('select2:select', function() {
+            $(this).closest('form').trigger('submit');
         });
 
         // Now set height and font-size on the Select2 container after init
