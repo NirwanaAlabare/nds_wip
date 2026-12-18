@@ -35,12 +35,11 @@
             <div class="row justify-content-between align-items-start g-3">
                 <div class="col-md-12">
                     <label class="form-label">ID QR Stocker</label>
-                    <textarea class="form-control" id="stocker_ids" rows="6" spellcheck="false" placeholder="Ketik / scan / tempel ID QR Stocker, 1 ID per baris"></textarea>
+                    <textarea class="form-control" id="stocker_ids" rows="6" spellcheck="false" placeholder="STK-123456"></textarea>
                 </div>
                 <div class="col-md-6">
                     <div class="form-text">
                         Contoh : <br>&nbsp;&nbsp;&nbsp;<b> STK-2605284</b><br>&nbsp;&nbsp;&nbsp;<b> STK-2605285</b><br>&nbsp;&nbsp;&nbsp;<b> STK-2605286</b>
-                        <br>Boleh juga dipisah koma / spasi, atau tempel langsung format <b>'STK-1', 'STK-2'</b>. Maksimal <b>{{ number_format($maxIds) }}</b> stocker. Ctrl + Enter untuk cek.
                     </div>
                 </div>
                 <div class="col-md-6">
