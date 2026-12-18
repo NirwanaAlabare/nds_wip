@@ -91,6 +91,15 @@
                     </a>
                 </div>
                 <div class="col-md-4">
+                    <a href="{{ route('check-stocker-position') }}" class="home-item" data-keywords="cek check posisi stocker statistik proses transaksi terakhir dc secondary troli trolley line loading" target="_blank">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-location-dot"></i> Check Posisi Stocker</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+                <div class="col-md-4">
                     <a href="{{ route('logs-dc') }}" class="home-item" data-keywords="log logs riwayat history dc in scan simpan hapus rescan saldo secondary inhouse in out trolley loading" target="_blank">
                         <div class="card">
                             <div class="card-body">
