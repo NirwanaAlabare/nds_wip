@@ -255,7 +255,7 @@
                         let isAdmin =  "{{ Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() }}";
 
                         let btnEdit = "<a href='{{ route('edit-penerimaan-cutting') }}/"+data+"' class='btn btn-primary btn-sm'><i class='fa fa-edit'></i></button>";
-                        let btnDelete = `<a class='btn btn-danger btn-sm' data='`+JSON.stringify(row)+`' data-url='{{ route('destroy-penerimaan-cutting') }}/`+data+`' onclick='deleteData(this)'><i class='fa fa-trash'></i></a>`;
+                        let btnDelete = `<a class='btn btn-danger btn-sm' data='`+JSON.stringify(row)+`' data-url='{{ route('destroy-penerimaan-cutting') }}/`+data+`' onclick='deletePenerimaanCutting(this)'><i class='fa fa-trash'></i></a>`;
 
                         console.log(isAdmin);
 
@@ -319,6 +319,90 @@
             });
 
             Swal.close();
+        }
+
+        // Hapus penerimaan cutting, dengan opsi bypass jika roll sudah digunakan (superadmin)
+        function deletePenerimaanCutting(element) {
+            const row = parseData(element.getAttribute('data'));
+            const url = element.getAttribute('data-url');
+            const rollInfo = row && row.barcode ? `<br>Roll : <b>${$('<div>').text(row.barcode).html()}</b>` : '';
+
+            Swal.fire({
+                icon: 'error',
+                title: 'Hapus data?',
+                html: 'Yakin akan menghapus data penerimaan ini?' + rollInfo,
+                showCancelButton: true,
+                confirmButtonText: 'Hapus',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#fa4456',
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    sendDeletePenerimaanCutting(url, false, rollInfo);
+                }
+            });
+        }
+
+        function sendDeletePenerimaanCutting(url, bypass, rollInfo = '') {
+            Swal.fire({
+                title: 'Please Wait...',
+                html: 'Menghapus data...',
+                didOpen: () => { Swal.showLoading(); },
+                allowOutsideClick: false,
+            });
+
+            $.ajax({
+                url: url,
+                type: 'POST',
+                data: {
+                    _method: 'DELETE',
+                    bypass: bypass ? 1 : 0,
+                },
+                dataType: 'json',
+                success: function (res) {
+                    Swal.close();
+
+                    // Roll sudah digunakan : tawarkan bypass
+                    if (res.status != 200 && res.need_bypass && !bypass) {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Roll sudah digunakan',
+                            html: '<span class="text-danger"><b>Perhatian</b></span><br>Roll ini sudah dipakai di form cutting / piping / reject.' + rollInfo +
+                                '<br><br>Tetap hapus data penerimaan? <b>(Bypass)</b>',
+                            showCancelButton: true,
+                            confirmButtonText: 'Tetap Hapus',
+                            cancelButtonText: 'Batal',
+                            confirmButtonColor: '#fa4456',
+                        }).then((result) => {
+                            if (result.isConfirmed) {
+                                sendDeletePenerimaanCutting(url, true, rollInfo);
+                            }
+                        });
+
+                        return;
+                    }
+
+                    if (res.status == 200) {
+                        iziToast.success({ title: 'Success', message: res.message, position: 'topCenter' });
+                    } else {
+                        Swal.fire({
+                            icon: 'error',
+                            title: res.additional === 'Closing' ? 'Periode Sudah Ditutup' : 'Gagal',
+                            html: res.message,
+                            confirmButtonColor: '#082149',
+                        });
+                    }
+
+                    datatable.ajax.reload(null, false);
+                },
+                error: function (jqXHR) {
+                    Swal.close();
+                    iziToast.error({
+                        title: 'Error',
+                        message: 'Terjadi kesalahan. ' + ((jqXHR.responseJSON && jqXHR.responseJSON.message) || ''),
+                        position: 'topCenter'
+                    });
+                }
+            });
         }
     </script>
 @endsection
