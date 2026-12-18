@@ -333,19 +333,24 @@ ORDER BY a.po ASC, m.buyer ASC, a.no_carton ASC;
 
             /* ================= PACKING LINE SALDO AWAL KELUAR (HISTORY TRF GARMENT) ================= */
                 SELECT
-                    pms.id_so_det AS so_det_id,
+                    COALESCE(pms.id_so_det, tg.id_so_det) AS so_det_id,
                     0 AS pl_saldo_awal_masuk,
                     SUM( tg.qty ) AS pl_saldo_awal_keluar,
                     0, 0, 0, 0, 0, 0, 0, 0, 0
                 FROM
                     laravel_nds.packing_trf_garment tg
-                    JOIN ppic_master_so pms ON pms.id = tg.id_ppic_master_so
+                    LEFT JOIN ppic_master_so pms ON pms.id = tg.id_ppic_master_so
                 WHERE
-                    pms.id_so_det IS NOT NULL
+                    (
+                        /* punya ppic_master_so: seperti dulu, mulai 2026-12-01 Temporary Packing tidak dihitung */
+                        ( pms.id_so_det IS NOT NULL AND ( tg.tgl_trans < '2026-12-01 00:00:00' OR COALESCE(tg.po, '') != 'Temporary Packing' ) )
+                        /* id_ppic_master_so NULL: dihitung mulai 2026-12-01, kecuali Temporary Packing */
+                        OR ( tg.id_ppic_master_so IS NULL AND tg.id_so_det IS NOT NULL AND tg.tgl_trans >= '2026-12-01 00:00:00' AND COALESCE(tg.po, '') != 'Temporary Packing' )
+                    )
                     AND tg.tgl_trans >= '{$tanggal_saldo_awal} 00:00:00'
                     AND tg.tgl_trans < '{$tgl_awal} 00:00:00'
                 GROUP BY
-                    pms.id_so_det
+                    so_det_id
 
                 UNION ALL
 
@@ -384,18 +389,23 @@ ORDER BY a.po ASC, m.buyer ASC, a.no_carton ASC;
 
             /* ================= PACKING LINE PERIODE KELUAR (TRF GARMENT) ================= */
                 SELECT
-                    pms.id_so_det AS so_det_id,
+                    COALESCE(pms.id_so_det, tg.id_so_det) AS so_det_id,
                     0, 0, 0, 0, 0,
                     SUM( tg.qty ) AS pl_keluar,
                     0, 0, 0, 0, 0
                 FROM
                     laravel_nds.packing_trf_garment tg
-                    JOIN ppic_master_so pms ON pms.id = tg.id_ppic_master_so
+                    LEFT JOIN ppic_master_so pms ON pms.id = tg.id_ppic_master_so
                 WHERE
-                    pms.id_so_det IS NOT NULL
+                    (
+                        /* punya ppic_master_so: seperti dulu, mulai 2026-12-01 Temporary Packing tidak dihitung */
+                        ( pms.id_so_det IS NOT NULL AND ( tg.tgl_trans < '2026-12-01 00:00:00' OR COALESCE(tg.po, '') != 'Temporary Packing' ) )
+                        /* id_ppic_master_so NULL: dihitung mulai 2026-12-01, kecuali Temporary Packing */
+                        OR ( tg.id_ppic_master_so IS NULL AND tg.id_so_det IS NOT NULL AND tg.tgl_trans >= '2026-12-01 00:00:00' AND COALESCE(tg.po, '') != 'Temporary Packing' )
+                    )
                     AND tg.tgl_trans BETWEEN '{$tgl_awal} 00:00:00' AND '{$tgl_akhir} 23:59:59'
                 GROUP BY
-                    pms.id_so_det
+                    so_det_id
 
                 UNION ALL
 
