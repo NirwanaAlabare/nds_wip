@@ -216,6 +216,221 @@ class StockerService
         return ["notes" => "Form tidak ditemukan"];
     }
 
+    /**
+     * Data stocker per form + size + part detail untuk part (WS, color, panel) form ini,
+     * dari form ini sampai form-form sebelumnya (no_cut <=). Termasuk data inject_stocker_range.
+     *
+     * Dipakai untuk hitung range stocker dan cek urutan print (lihat findStockerBefore).
+     *
+     * $dataSpreading butuh : ws, color, panel, no_cut, waktu_selesai, part_id
+     */
+    public function getStockerSequence($dataSpreading)
+    {
+        $dataStockerProcess = MarkerDetail::selectRaw("
+                form_cut_input.waktu_selesai,
+                MAX(stocker_input.id_qr_stocker) id_qr_stocker,
+                UPPER(TRIM(marker_input.color)) color,
+                marker_input_detail.so_det_id,
+                marker_input_detail.size,
+                COALESCE(stocker_input.ratio, marker_input_detail.ratio) ratio,
+                MAX(form_cut_input.no_form) no_form,
+                form_cut_input.no_cut,
+                MAX(stocker_input.id) stocker_id,
+                MAX(stocker_input.shade) shade,
+                MAX(stocker_input.group_stocker) group_stocker,
+                MAX(stocker_input.qty_ply) qty_ply,
+                MIN(CAST(stocker_input.range_awal as UNSIGNED)) range_awal,
+                MAX(CAST(stocker_input.range_akhir as UNSIGNED)) range_akhir,
+                modify_size_qty.modified_qty,
+                modify_size_qty.difference_qty,
+                stocker_input.part_detail_id
+            ")->
+            leftJoin("marker_input", "marker_input_detail.marker_id", "=", "marker_input.id")->
+            leftJoin("form_cut_input", "form_cut_input.id_marker", "=", "marker_input.kode")->
+            leftJoin("part_form", "part_form.form_id", "=", "form_cut_input.id")->
+            leftJoin("stocker_input", function ($join) {
+                $join->on("stocker_input.form_cut_id", "=", "form_cut_input.id");
+                $join->on("stocker_input.so_det_id", "=", "marker_input_detail.so_det_id");
+                // Filter stocker di ON (bukan WHERE) supaya cutting yang belum punya stocker tetap ikut
+                // (stocker_id null) -> cutting berikutnya tidak bisa print sebelum yang ini di-print
+                $join->whereRaw("(stocker_input.cancel != 'Y' OR stocker_input.cancel is null OR stocker_input.cancel = '') AND stocker_input.id_qr_stocker IS NOT NULL AND stocker_input.stocker_reject IS NULL");
+            })->
+            leftJoin("modify_size_qty", function ($join) {
+                $join->on("modify_size_qty.form_cut_id", "=", "form_cut_input.id");
+                $join->on("modify_size_qty.so_det_id", "=", "marker_input_detail.so_det_id");
+            })->
+            where("marker_input.act_costing_ws", $dataSpreading->ws)->
+            whereRaw("UPPER(TRIM(marker_input.color)) = '".strtoupper(trim($dataSpreading->color))."'")->
+            where("marker_input.panel", $dataSpreading->panel)->
+            where("form_cut_input.no_cut", "<=", $dataSpreading->no_cut)->
+            where("form_cut_input.waktu_selesai", "<=", $dataSpreading->waktu_selesai)->
+            where("part_form.part_id", $dataSpreading->part_id)->
+            // where("marker_input_detail.ratio", ">", "0")->
+            // Per part detail : range stocker tiap part bisa berbeda (output per part)
+            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id", "stocker_input.part_detail_id")->
+            orderBy("form_cut_input.waktu_selesai", "desc")->
+            orderBy("form_cut_input.no_cut", "desc")->
+            orderBy("form_cut_input.no_form", "desc");
+
+        $dataStockerInject = DB::table("inject_stocker_range")->selectRaw("
+                waktu_selesai,
+                '' as id_qr_stocker,
+                UPPER(TRIM(color)) color,
+                so_det_id,
+                size,
+                ratio,
+                '' no_form,
+                '' no_cut,
+                '' stocker_id,
+                MAX(shade) shade,
+                MAX(group_stocker) group_stocker,
+                MAX(qty_ply) qty_ply,
+                MIN(CAST(range_awal as UNSIGNED)) range_awal,
+                MAX(CAST(range_akhir as UNSIGNED)) range_akhir,
+                null modified_qty,
+                null difference_qty,
+                null part_detail_id
+            ")->
+            where("act_costing_ws", $dataSpreading->ws)->
+            whereRaw("UPPER(TRIM(color)) = '".strtoupper($dataSpreading->color)."'")->
+            where("panel", $dataSpreading->panel)->
+            where("no_cut", "<=", $dataSpreading->no_cut)->
+            where("waktu_selesai", "<=", $dataSpreading->waktu_selesai)->
+            where("part_id", $dataSpreading->part_id)->
+            groupBy("no_form", "no_cut", "so_det_id");
+
+        return $dataStockerProcess
+            ->unionAll($dataStockerInject)   // atau ->union()
+            ->orderBy('waktu_selesai', 'desc')
+            ->orderBy('no_cut', 'desc')
+            ->get();
+    }
+
+    /**
+     * Stocker form sebelumnya (no_cut lebih kecil) untuk size + part detail ini, dari hasil getStockerSequence.
+     *
+     * stocker_id null pada hasil = form sebelumnya belum print -> form ini belum boleh print (range "-").
+     *
+     * Selain form yang belum print sama sekali, juga form terdekat sebelumnya yang baru print sebagian part :
+     * kalau part detail ini belum di-print di form itu, hasilnya baris form itu dengan stocker_id null.
+     * Kecuali part detail dibuat setelah form itu selesai (form itu memang belum punya part ini).
+     */
+    public static function findStockerBefore($dataStocker, $soDetId, $partDetailId, $noCut, $partDetailCreatedAt = null)
+    {
+        if (!$dataStocker) {
+            return null;
+        }
+
+        $counted = function ($item) {
+            return ($item->ratio > 0 && ($item->difference_qty > 0 || $item->difference_qty == null)) || ($item->difference_qty > 0);
+        };
+
+        $dataBefore = $dataStocker->where("so_det_id", $soDetId)->where("no_cut", "<", $noCut);
+
+        // Baris part detail ini, atau baris form yang belum punya stocker sama sekali (part_detail_id null)
+        $stockerBefore = $dataBefore->whereIn("part_detail_id", [$partDetailId, null])->sortBy([['no_cut', 'desc'], ['range_akhir', 'desc']])->filter($counted)->first();
+
+        // Form terdekat sebelumnya, part apa pun (tanpa data inject)
+        $formBefore = $dataBefore->filter(function ($item) { return $item->no_form != ""; })->sortBy([['no_cut', 'desc'], ['range_akhir', 'desc']])->filter($counted)->first();
+
+        if (!$formBefore) {
+            return $stockerBefore;
+        }
+
+        // Form terdekat sudah punya baris part ini (sudah print / belum print sama sekali) -> pakai hasil biasa
+        $formHasPart = $dataBefore->where("no_form", $formBefore->no_form)->whereIn("part_detail_id", [$partDetailId, null])->isNotEmpty();
+        if ($formHasPart) {
+            return $stockerBefore;
+        }
+
+        // Part detail baru (dibuat setelah form sebelumnya selesai) -> form itu memang tidak punya part ini
+        $partCreatedAt = $partDetailCreatedAt ? strtotime((string) $partDetailCreatedAt) : null;
+        $formFinishedAt = $formBefore->waktu_selesai ? strtotime((string) $formBefore->waktu_selesai) : null;
+        if ($partCreatedAt && $formFinishedAt && $partCreatedAt > $formFinishedAt) {
+            return $stockerBefore;
+        }
+
+        // Form sebelumnya sudah print part lain, tapi part ini belum
+        $missingBefore = clone $formBefore;
+        $missingBefore->stocker_id = null;
+        $missingBefore->part_detail_id = $partDetailId;
+        $missingBefore->range_awal = null;
+        $missingBefore->range_akhir = null;
+
+        return $missingBefore;
+    }
+
+    /**
+     * Validasi urutan print stocker di server : form sebelumnya harus sudah print size + part detail yang sama.
+     *
+     * $items : [["so_det_id" => .., "part_detail_id" => .., "size" => .., "range_awal" => .., "range_akhir" => ..], ...]
+     *
+     * Return pesan error (string), atau null kalau boleh print.
+     */
+    public function checkStockerBeforePrinted($formCutId, array $items)
+    {
+        if (count($items) < 1) {
+            return null;
+        }
+
+        $dataSpreading = FormCutInput::selectRaw("
+                form_cut_input.id,
+                form_cut_input.no_cut,
+                form_cut_input.waktu_selesai,
+                marker_input.act_costing_ws ws,
+                UPPER(TRIM(marker_input.color)) color,
+                marker_input.panel,
+                part_form.part_id
+            ")->
+            leftJoin("marker_input", "marker_input.kode", "=", "form_cut_input.id_marker")->
+            leftJoin("part_form", "part_form.form_id", "=", "form_cut_input.id")->
+            where("form_cut_input.id", $formCutId)->
+            first();
+
+        if (!$dataSpreading) {
+            return "Form cutting tidak ditemukan.";
+        }
+
+        // Sama dengan kondisi tombol print di halaman stocker (stocker-detail-part)
+        $checkBefore = $dataSpreading->no_cut > 1 || $dataSpreading->part_id == '3383' || $dataSpreading->part_id == '3401';
+
+        $partDetails = PartDetail::selectRaw("part_detail.id, part_detail.created_at, master_part.nama_part, master_part.bag")->
+            leftJoin("master_part", "master_part.id", "=", "part_detail.master_part_id")->
+            whereIn("part_detail.id", collect($items)->pluck("part_detail_id")->unique()->values()->all())->
+            get()->
+            keyBy("id");
+
+        $dataStocker = $checkBefore ? $this->getStockerSequence($dataSpreading) : null;
+
+        $errors = [];
+        foreach (collect($items)->unique(function ($item) { return $item["part_detail_id"]."-".$item["so_det_id"]; }) as $item) {
+            $partDetail = $partDetails->get($item["part_detail_id"]);
+            $partName = $partDetail ? $partDetail->nama_part." - ".$partDetail->bag : $item["part_detail_id"];
+
+            // Range "-" : halaman dibuka saat form sebelumnya belum print, harus refresh dulu
+            if (!is_numeric($item["range_awal"]) || !is_numeric($item["range_akhir"])) {
+                $errors[] = $partName." size ".$item["size"]." : range belum valid, refresh halaman.";
+                continue;
+            }
+
+            if (!$checkBefore) {
+                continue;
+            }
+
+            $stockerBefore = self::findStockerBefore($dataStocker, $item["so_det_id"], $item["part_detail_id"], $dataSpreading->no_cut, $partDetail ? $partDetail->created_at : null);
+
+            if ($stockerBefore && $stockerBefore->stocker_id === null) {
+                $errors[] = $partName." size ".$item["size"]." : form ".$stockerBefore->no_form." (cut ".$stockerBefore->no_cut.") belum print.";
+            }
+        }
+
+        if (count($errors) > 0) {
+            return "Stocker belum bisa di-print :\n".implode("\n", array_unique($errors));
+        }
+
+        return null;
+    }
+
     public function getStockerGenerate($formCutId)
     {
         $dataSpreading = FormCutInput::selectRaw("

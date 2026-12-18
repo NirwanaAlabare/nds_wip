@@ -90,7 +90,8 @@
 
                                         if ($qty > 0) :
                                             $stockerThis = $dataStocker ? $dataStocker->where("so_det_id", $ratio->so_det_id)->whereIn("part_detail_id", [$partDetail->id, null])->where("no_cut", $dataSpreading->no_cut)->where('ratio', '>', '0')->first() : null;
-                                            $stockerBefore = $dataStocker ? $dataStocker->where("so_det_id", $ratio->so_det_id)->whereIn("part_detail_id", [$partDetail->id, null])->where("no_cut", "<", $dataSpreading->no_cut)->sortBy([['no_cut', 'desc'],['range_akhir', 'desc']])->filter(function ($item) { return ($item->ratio > 0 && ($item->difference_qty > 0 || $item->difference_qty == null)) || ($item->difference_qty > 0); })->first() : null;
+                                            // Form sebelumnya (part detail ini). stocker_id null = belum print, termasuk form yang baru print sebagian part
+                                            $stockerBefore = \App\Services\StockerService::findStockerBefore($dataStocker, $ratio->so_det_id, $partDetail->id, $dataSpreading->no_cut, $partDetail->created_at);
 
                                             $rangeAwal = ($dataSpreading->no_cut > 1 ? ($stockerBefore ? ($stockerBefore->stocker_id != null ? $stockerBefore->range_akhir + 1 + ($qtyBefore) : "-") : 1 + ($qtyBefore)) : 1 + ($qtyBefore));
                                             if (isset($partQtyBefore)) {

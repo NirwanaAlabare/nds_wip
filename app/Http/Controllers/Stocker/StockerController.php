@@ -268,6 +268,7 @@ class StockerController extends Controller
                 master_part.bag,
                 COALESCE(part_cust.set_part_status, part_detail.part_status) part_status,
                 part_detail.from_part_detail,
+                part_detail.created_at,
                 part_com.panel panel_com,
                 GROUP_CONCAT(DISTINCT COALESCE(master_secondary_new.tujuan, master_secondary.tujuan, '-') SEPARATOR ' | ') tujuan,
                 GROUP_CONCAT(COALESCE(master_secondary_new.proses, master_secondary.proses, '-') SEPARATOR ' | ') proses,
@@ -361,84 +362,8 @@ class StockerController extends Controller
             orderBy("form_cut_input.no_form", "desc")->
             get();
 
-        $dataStockerProcess = MarkerDetail::selectRaw("
-                form_cut_input.waktu_selesai,
-                MAX(stocker_input.id_qr_stocker) id_qr_stocker,
-                UPPER(TRIM(marker_input.color)) color,
-                marker_input_detail.so_det_id,
-                marker_input_detail.size,
-                COALESCE(stocker_input.ratio, marker_input_detail.ratio) ratio,
-                MAX(form_cut_input.no_form) no_form,
-                form_cut_input.no_cut,
-                MAX(stocker_input.id) stocker_id,
-                MAX(stocker_input.shade) shade,
-                MAX(stocker_input.group_stocker) group_stocker,
-                MAX(stocker_input.qty_ply) qty_ply,
-                MIN(CAST(stocker_input.range_awal as UNSIGNED)) range_awal,
-                MAX(CAST(stocker_input.range_akhir as UNSIGNED)) range_akhir,
-                modify_size_qty.modified_qty,
-                modify_size_qty.difference_qty,
-                stocker_input.part_detail_id
-            ")->
-            leftJoin("marker_input", "marker_input_detail.marker_id", "=", "marker_input.id")->
-            leftJoin("form_cut_input", "form_cut_input.id_marker", "=", "marker_input.kode")->
-            leftJoin("part_form", "part_form.form_id", "=", "form_cut_input.id")->
-            leftJoin("stocker_input", function ($join) {
-                $join->on("stocker_input.form_cut_id", "=", "form_cut_input.id");
-                $join->on("stocker_input.so_det_id", "=", "marker_input_detail.so_det_id");
-                // Filter stocker di ON (bukan WHERE) supaya cutting yang belum punya stocker tetap ikut
-                // (stocker_id null) -> cutting berikutnya tidak bisa print sebelum yang ini di-print
-                $join->whereRaw("(stocker_input.cancel != 'Y' OR stocker_input.cancel is null OR stocker_input.cancel = '') AND stocker_input.id_qr_stocker IS NOT NULL AND stocker_input.stocker_reject IS NULL");
-            })->
-            leftJoin("modify_size_qty", function ($join) {
-                $join->on("modify_size_qty.form_cut_id", "=", "form_cut_input.id");
-                $join->on("modify_size_qty.so_det_id", "=", "marker_input_detail.so_det_id");
-            })->
-            where("marker_input.act_costing_ws", $dataSpreading->ws)->
-            whereRaw("UPPER(TRIM(marker_input.color)) = '".strtoupper(trim($dataSpreading->color))."'")->
-            where("marker_input.panel", $dataSpreading->panel)->
-            where("form_cut_input.no_cut", "<=", $dataSpreading->no_cut)->
-            where("form_cut_input.waktu_selesai", "<=", $dataSpreading->waktu_selesai)->
-            where("part_form.part_id", $dataSpreading->part_id)->
-            // where("marker_input_detail.ratio", ">", "0")->
-            // Per part detail : range stocker tiap part bisa berbeda (output per part)
-            groupBy("form_cut_input.no_form", "form_cut_input.no_cut", "marker_input_detail.so_det_id", "stocker_input.part_detail_id")->
-            orderBy("form_cut_input.waktu_selesai", "desc")->
-            orderBy("form_cut_input.no_cut", "desc")->
-            orderBy("form_cut_input.no_form", "desc");
-
-        $dataStockerInject = DB::table("inject_stocker_range")->selectRaw("
-                waktu_selesai,
-                '' as id_qr_stocker,
-                UPPER(TRIM(color)) color,
-                so_det_id,
-                size,
-                ratio,
-                '' no_form,
-                '' no_cut,
-                '' stocker_id,
-                MAX(shade) shade,
-                MAX(group_stocker) group_stocker,
-                MAX(qty_ply) qty_ply,
-                MIN(CAST(range_awal as UNSIGNED)) range_awal,
-                MAX(CAST(range_akhir as UNSIGNED)) range_akhir,
-                null modified_qty,
-                null difference_qty,
-                null part_detail_id
-            ")->
-            where("act_costing_ws", $dataSpreading->ws)->
-            whereRaw("UPPER(TRIM(color)) = '".strtoupper($dataSpreading->color)."'")->
-            where("panel", $dataSpreading->panel)->
-            where("no_cut", "<=", $dataSpreading->no_cut)->
-            where("waktu_selesai", "<=", $dataSpreading->waktu_selesai)->
-            where("part_id", $dataSpreading->part_id)->
-            groupBy("no_form", "no_cut", "so_det_id");
-
-        $dataStocker = $dataStockerProcess
-            ->unionAll($dataStockerInject)   // atau ->union()
-            ->orderBy('waktu_selesai', 'desc')
-            ->orderBy('no_cut', 'desc')
-            ->get();
+        // Stocker per form + size + part detail (range & urutan print)
+        $dataStocker = $stockerService->getStockerSequence($dataSpreading);
 
         $dataNumbering = MarkerDetail::selectRaw("
                 UPPER(TRIM(marker_input.color)) color,
@@ -1313,8 +1238,35 @@ class StockerController extends Controller
         }
     }
 
+    /**
+     * Validasi urutan print : form sebelumnya harus sudah print size + part detail yang sama.
+     * Return response error (422) kalau belum boleh print, null kalau boleh.
+     */
+    private function checkPrintOrder(Request $request, StockerService $stockerService, $indexes)
+    {
+        $items = [];
+        foreach ($indexes as $index) {
+            $items[] = [
+                "so_det_id" => $request['so_det_id'][$index] ?? null,
+                "part_detail_id" => $request['part_detail_id'][$index] ?? null,
+                "size" => $request['size'][$index] ?? null,
+                "range_awal" => $request['range_awal'][$index] ?? null,
+                "range_akhir" => $request['range_akhir'][$index] ?? null,
+            ];
+        }
+
+        $message = $stockerService->checkStockerBeforePrinted($request['form_cut_id'], $items);
+
+        return $message ? response()->json(["message" => $message], 422) : null;
+    }
+
     public function printStocker(Request $request, StockerService $stockerService, $index)
     {
+        // Form sebelumnya harus sudah print
+        if ($printOrderError = $this->checkPrintOrder($request, $stockerService, [$index])) {
+            return $printOrderError;
+        }
+
         $data = [
             "formCutId" => $request['form_cut_id'],
             "soDetId" => $request['so_det_id'][$index],
@@ -1389,6 +1341,15 @@ class StockerController extends Controller
 
     public function printStockerAllSize(Request $request, StockerService $stockerService, $partDetailId = 0)
     {
+        // Form sebelumnya harus sudah print (baris part detail ini)
+        $printIndexes = collect($request['part_detail_id'])->filter(function ($requestPartDetailId, $i) use ($request, $partDetailId) {
+            return $requestPartDetailId == $partDetailId && isset($request['so_det_id'][$i]);
+        })->keys()->all();
+
+        if ($printOrderError = $this->checkPrintOrder($request, $stockerService, $printIndexes)) {
+            return $printOrderError;
+        }
+
         // Form
         $formData = FormCutInput::where("id", $request['form_cut_id'])->first();
 
@@ -1487,6 +1448,11 @@ class StockerController extends Controller
 
         // Part Detail Keys
         $partDetailKeys = $partDetail->intersect($request['generate_stocker'])->keys();
+
+        // Form sebelumnya harus sudah print
+        if ($printOrderError = $this->checkPrintOrder($request, $stockerService, $partDetailKeys->all())) {
+            return $printOrderError;
+        }
 
         // Loop over part detail
         $i = 0;

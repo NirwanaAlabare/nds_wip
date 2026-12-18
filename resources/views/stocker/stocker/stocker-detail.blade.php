@@ -2962,10 +2962,16 @@
 
                     generating = false;
                 },
-                error: function(jqXHR) {
+                error: async function(jqXHR) {
                     console.log(jqXHR);
 
                     generating = false;
+
+                    // 422 : ditolak validasi (mis. form sebelumnya belum print), tidak perlu coba lagi
+                    if (jqXHR.status == 422) {
+                        showPrintRejected(await readBlobErrorMessage(jqXHR));
+                        return;
+                    }
 
                     Swal.fire({
                         icon: 'error',
@@ -3045,10 +3051,16 @@
                     }
                     generating = false;
                 },
-                error: function(jqXHR) {
+                error: async function(jqXHR) {
                     console.log(jqXHR);
 
                     generating = false;
+
+                    // 422 : ditolak validasi (mis. form sebelumnya belum print), tidak perlu coba lagi
+                    if (jqXHR.status == 422) {
+                        showPrintRejected(await readBlobErrorMessage(jqXHR));
+                        return;
+                    }
 
                     Swal.fire({
                         icon: 'error',
@@ -3154,10 +3166,16 @@
 
                         generating = false;
                     },
-                    error: function(jqXHR) {
+                    error: async function(jqXHR) {
                         console.log(jqXHR);
 
                         generating = false;
+
+                        // 422 : ditolak validasi (mis. form sebelumnya belum print), tidak perlu coba lagi
+                        if (jqXHR.status == 422) {
+                            showPrintRejected(await readBlobErrorMessage(jqXHR));
+                            return;
+                        }
 
                         Swal.fire({
                             icon: 'error',
@@ -3180,6 +3198,22 @@
                     html: 'Harap ceklis stocker yang akan di print',
                 });
             }
+        }
+
+        // Print ditolak server (422) : tampilkan pesan, lalu reload supaya status & range ter-update
+        function showPrintRejected(message) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Tidak Bisa Print',
+                html: '<div class="text-start" style="white-space: pre-line;">' + $('<div>').text(message).html() + '</div>',
+                confirmButtonText: 'Refresh Halaman',
+                showCancelButton: true,
+                cancelButtonText: 'Tutup',
+            }).then(result => {
+                if (result.isConfirmed) {
+                    window.location.reload();
+                }
+            });
         }
 
         // Baca pesan error dari response blob (request print memakai responseType blob)
