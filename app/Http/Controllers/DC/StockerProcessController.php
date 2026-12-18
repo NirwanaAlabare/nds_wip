@@ -25,6 +25,9 @@ class StockerProcessController extends Controller
     {
         $idStockerInput = trim($request->input('id_qr_stocker'));
 
+        // Mode cek: 'bundle' (default, semua stocker dalam 1 bundle) atau 'single' (hanya stocker yang dicari)
+        $mode = $request->input('mode') === 'single' ? 'single' : 'bundle';
+
         // 1. Validasi input
         if (empty($idStockerInput)) {
             return response()->json([
@@ -33,44 +36,74 @@ class StockerProcessController extends Controller
             ]);
         }
 
-        // 2. Cari data stocker acuan
-        $stockerData = Stocker::where("id", $idStockerInput)
-            ->orWhere("id_qr_stocker", $idStockerInput)
-            ->first();
+        $notFound = [];
 
-        if (!$stockerData) {
-            return response()->json([
-                'status' => 'success',
-                'data'   => []
-            ]);
+        if ($mode === 'single') {
+            // 2-4. Mode single: bisa lebih dari 1 stocker (pisah koma / spasi / titik koma / baris baru)
+            $inputIds = self::parseStockerIds($idStockerInput);
+
+            $stockers = Stocker::select('id', 'id_qr_stocker')
+                ->where(function ($query) use ($inputIds) {
+                    $query->whereIn('id_qr_stocker', $inputIds)
+                        ->orWhereIn('id', array_values(array_filter($inputIds, 'ctype_digit')));
+                })
+                ->get();
+
+            // Urutkan sesuai urutan input & catat ID yang tidak ditemukan
+            $similarStockers = [];
+            foreach ($inputIds as $inputId) {
+                $match = $stockers->first(function ($stocker) use ($inputId) {
+                    return $stocker->id_qr_stocker === $inputId || (string) $stocker->id === $inputId;
+                });
+
+                if ($match) {
+                    $similarStockers[] = $match->id_qr_stocker;
+                } else {
+                    $notFound[] = $inputId;
+                }
+            }
+            $similarStockers = array_values(array_unique($similarStockers));
+        } else {
+            // 2. Cari data stocker acuan
+            $stockerData = Stocker::where("id", $idStockerInput)
+                ->orWhere("id_qr_stocker", $idStockerInput)
+                ->first();
+
+            if (!$stockerData) {
+                return response()->json([
+                    'status' => 'success',
+                    'data'   => []
+                ]);
+            }
+
+            // 3. Tentukan kolom dan nilai form yang digunakan
+            $formColumn =$stockerData->form_piece_id > 0
+                ? "form_piece_id"
+                : ($stockerData->form_reject_id > 0 ? "form_reject_id" : "form_cut_id");
+
+            $formValue =$stockerData->form_piece_id > 0
+                ? $stockerData->form_piece_id
+                : ($stockerData->form_reject_id > 0 ? $stockerData->form_reject_id :$stockerData->form_cut_id);
+
+            // 4. Ambil daftar ID QR Stocker yang similar (1 bundle)
+            $similarStockers = DB::table('stocker_input')
+                ->leftJoin('part_detail', 'part_detail.id', '=', 'stocker_input.part_detail_id')
+                ->where("stocker_input.{$formColumn}", $formValue)
+                ->where("stocker_input.so_det_id", $stockerData->so_det_id)
+                ->where("stocker_input.size", $stockerData->size)
+                ->where("stocker_input.group_stocker", $stockerData->group_stocker)
+                ->where("stocker_input.ratio", $stockerData->ratio)
+                ->where("stocker_input.stocker_reject", $stockerData->stocker_reject)
+                ->whereRaw("(part_detail.status IS NULL OR part_detail.status = 'active')")
+                ->pluck('stocker_input.id_qr_stocker')
+                ->toArray();
         }
-
-        // 3. Tentukan kolom dan nilai form yang digunakan
-        $formColumn =$stockerData->form_piece_id > 0
-            ? "form_piece_id"
-            : ($stockerData->form_reject_id > 0 ? "form_reject_id" : "form_cut_id");
-
-        $formValue =$stockerData->form_piece_id > 0
-            ? $stockerData->form_piece_id
-            : ($stockerData->form_reject_id > 0 ? $stockerData->form_reject_id :$stockerData->form_cut_id);
-
-        // 4. Ambil daftar ID QR Stocker yang similar
-        $similarStockers = DB::table('stocker_input')
-            ->leftJoin('part_detail', 'part_detail.id', '=', 'stocker_input.part_detail_id')
-            ->where("stocker_input.{$formColumn}", $formValue)
-            ->where("stocker_input.so_det_id", $stockerData->so_det_id)
-            ->where("stocker_input.size", $stockerData->size)
-            ->where("stocker_input.group_stocker", $stockerData->group_stocker)
-            ->where("stocker_input.ratio", $stockerData->ratio)
-            ->where("stocker_input.stocker_reject", $stockerData->stocker_reject)
-            ->whereRaw("(part_detail.status IS NULL OR part_detail.status = 'active')")
-            ->pluck('stocker_input.id_qr_stocker')
-            ->toArray();
 
         if (empty($similarStockers)) {
             return response()->json([
-                'status' => 'success',
-                'data'   => []
+                'status'    => 'success',
+                'data'      => [],
+                'not_found' => $notFound,
             ]);
         }
 
@@ -330,16 +363,36 @@ class StockerProcessController extends Controller
             $row->current_qty = $currentQtys->get($row->id_qr_stocker);
         }
 
+        // Mode single: tampilkan sesuai urutan ID yang diinput
+        if ($mode === 'single') {
+            $orderMap = array_flip($similarStockers);
+            usort($data, function ($a, $b) use ($orderMap) {
+                return ($orderMap[$a->id_qr_stocker] ?? PHP_INT_MAX) <=> ($orderMap[$b->id_qr_stocker] ?? PHP_INT_MAX);
+            });
+        }
+
         return response()->json([
-            'status' => 'success',
-            'data'   => $data
+            'status'    => 'success',
+            'data'      => $data,
+            'not_found' => $notFound,
         ]);
+    }
+
+    /**
+     * Pecah input ID stocker (dipisah koma, titik koma, spasi, atau baris baru) menjadi array unik.
+     */
+    private static function parseStockerIds(string $input): array
+    {
+        $ids = preg_split('/[\s,;]+/', $input, -1, PREG_SPLIT_NO_EMPTY);
+
+        return array_values(array_unique(array_map('trim', $ids)));
     }
 
     public function exportExcel(Request $request)
     {
         $validatedRequest = $request->validate([
-            'id_qr_stocker' => 'required|string|max:255',
+            'id_qr_stocker' => 'required|string|max:10000',
+            'mode' => 'nullable|in:bundle,single',
         ]);
 
         $dataResponse = $this->getData($request)->getData(true);
@@ -450,9 +503,16 @@ class StockerProcessController extends Controller
             ])->applyBorder(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
         }
 
-        $stockerId = preg_replace('/[^A-Za-z0-9_-]/', '_', $validatedRequest['id_qr_stocker']);
+        if (($validatedRequest['mode'] ?? 'bundle') === 'single') {
+            $inputIds = self::parseStockerIds($validatedRequest['id_qr_stocker']);
+            $fileName = count($inputIds) > 1
+                ? 'single-' . count($inputIds) . '-stocker'
+                : preg_replace('/[^A-Za-z0-9_-]/', '_', $inputIds[0] ?? 'stocker') . '-single';
+        } else {
+            $fileName = preg_replace('/[^A-Za-z0-9_-]/', '_', $validatedRequest['id_qr_stocker']);
+        }
 
-        return $excel->download('stocker-process-' . $stockerId . '.xlsx');
+        return $excel->download('stocker-process-' . $fileName . '.xlsx');
     }
 
     /**

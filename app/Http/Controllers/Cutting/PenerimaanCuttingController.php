@@ -485,35 +485,166 @@ class PenerimaanCuttingController extends Controller
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
-    public function destroy($id){
+    public function destroy(Request $request, $id = null){
         $data = PenerimaanCutting::find($id);
 
-        $cuttingService = new CuttingService();
-        if ($cuttingService->isRollUsed($data->id_roll)) {
+        if (!$data) {
             return [
                 "status" => 400,
-                "message" => "Roll sudah digunakan.",
+                "message" => "Data tidak ditemukan.",
                 "table" => "datatable",
                 "additional" => [],
             ];
         }
 
-        if ($data) {
-            $data->delete();
-
+        // Check Closing (tidak bisa di-bypass)
+        if (checkClosingDate($data->tanggal_terima)) {
             return [
-                "status" => 200,
-                "message" => "Data berhasil dihapus.",
+                "status" => 400,
+                "message" => "Data tidak dapat dihapus karena periode sudah ditutup (" . $data->tanggal_terima . ").",
+                "table" => "datatable",
+                "additional" => "Closing",
+            ];
+        }
+
+        $cuttingService = new CuttingService();
+        $isRollUsed = $cuttingService->isRollUsed($data->id_roll);
+
+        // Validasi yang tidak bisa di-bypass, dicek sebelum menawarkan bypass
+        if ($isRollUsed) {
+            // Pemakaian yang dihitung ulang oleh fixChainedQty, urut sesuai rantai qty
+            $pemakaian = $this->getPemakaianRoll($data->id_roll);
+
+            if ($pemakaian->isNotEmpty()) {
+                $firstPemakaian = $pemakaian->first();
+
+                // Penerimaan yang menjadi qty awal pemakaian pertama (logika sama dengan fixChainedQty index 0) :
+                // semua penerimaan s/d pemakaian pertama, jika tidak ada pakai 1 penerimaan setelahnya
+                $penerimaanAwal = PenerimaanCutting::where("id_roll", $data->id_roll)
+                    ->where("created_at", "<=", $firstPemakaian->ts)
+                    ->pluck("id");
+
+                if ($penerimaanAwal->isEmpty()) {
+                    $penerimaanAwal = PenerimaanCutting::where("id_roll", $data->id_roll)
+                        ->where("created_at", ">", $firstPemakaian->ts)
+                        ->orderBy("created_at", "asc")
+                        ->limit(1)
+                        ->pluck("id");
+                }
+
+                $isPenerimaanAwal = $penerimaanAwal->contains($data->id);
+
+                // Satu-satunya penerimaan untuk pemakaian pertama : qty pemakaian tidak bisa dihitung ulang
+                if ($isPenerimaanAwal && $penerimaanAwal->count() <= 1) {
+                    return [
+                        "status" => 400,
+                        "message" => "Data tidak dapat dihapus karena merupakan satu-satunya penerimaan untuk pemakaian pertama roll ini (" . date("Y-m-d H:i:s", strtotime($firstPemakaian->ts)) . ").<br>Qty pemakaian tidak bisa dihitung ulang tanpa penerimaan ini.",
+                        "table" => "datatable",
+                        "additional" => [],
+                    ];
+                }
+
+                // Pemakaian yang qty-nya berubah : semua (jika penerimaan awal) atau mulai dari pemakaian setelah penerimaan ini
+                $pemakaianTerdampak = $isPenerimaanAwal
+                    ? $pemakaian
+                    : $pemakaian->filter(fn ($p) => strtotime($p->ts) >= strtotime($data->created_at));
+
+                $firstClosingDate = $pemakaianTerdampak->pluck("closing_date")->filter()->sortBy(fn ($tgl) => strtotime($tgl))->first();
+
+                if (checkClosingDate($firstClosingDate)) {
+                    return [
+                        "status" => 400,
+                        "message" => "Data tidak dapat dihapus karena ada pemakaian roll yang masuk ke periode yang sudah ditutup (" . date("Y-m-d", strtotime($firstClosingDate)) . ").",
+                        "table" => "datatable",
+                        "additional" => "Closing",
+                    ];
+                }
+            }
+        }
+
+        // Check Roll sudah digunakan (superadmin boleh bypass)
+        $isSuperAdmin = Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0;
+        $isAllowedBypass = $request->boolean("bypass") && $isSuperAdmin;
+
+        if ($isRollUsed && !$isAllowedBypass) {
+            return [
+                "status" => 400,
+                "message" => "Roll sudah digunakan.",
+                "table" => "datatable",
+                "additional" => [],
+                // Penanda untuk frontend menawarkan bypass (hanya superadmin)
+                "need_bypass" => $isSuperAdmin,
+            ];
+        }
+
+        $deletedData = $data->toArray();
+
+        // Hapus + hitung ulang + log dalam satu transaksi : jika hitung ulang gagal, hapus ikut dibatalkan
+        try {
+            DB::transaction(function () use ($data, $cuttingService, $deletedData, $id, $isRollUsed, $isAllowedBypass) {
+                $data->delete();
+
+                // Recalculate fix chained qty
+                $cuttingService->fixChainedQty($data->id_roll, null);
+
+                logHistory($deletedData["id"] ?? $id, [
+                    "bypass_roll_used" => $isRollUsed && $isAllowedBypass,
+                    "roll_used" => $isRollUsed,
+                    "penerimaan_cutting" => $deletedData,
+                ]);
+            });
+        } catch (\Throwable $th) {
+            return [
+                "status" => 500,
+                "message" => "Gagal menghapus data penerimaan. " . $th->getMessage(),
                 "table" => "datatable",
                 "additional" => [],
             ];
         }
 
         return [
-            "status" => 400,
-            "message" => "Data tidak ditemukan.",
+            "status" => 200,
+            "message" => $isRollUsed
+                ? "Data berhasil dihapus (bypass roll sudah digunakan)."
+                : "Data berhasil dihapus.",
+            "table" => "datatable",
             "additional" => [],
         ];
+    }
+
+    /**
+     * Daftar pemakaian roll yang dihitung ulang oleh CuttingService::fixChainedQty, urut sesuai rantai qty.
+     * ts           : waktu urutan pemakaian (sama dengan fixChainedQty)
+     * closing_date : tanggal yang dicek closing oleh fixChainedQty (form cut = waktu_selesai, lainnya = created_at)
+     */
+    private function getPemakaianRoll($idRoll)
+    {
+        $formCut = DB::table("form_cut_input_detail")
+            ->leftJoin("form_cut_input", "form_cut_input.id", "=", "form_cut_input_detail.form_cut_id")
+            ->selectRaw("COALESCE(form_cut_input_detail.created_at, form_cut_input_detail.updated_at) AS ts, form_cut_input.waktu_selesai AS closing_date")
+            ->where("form_cut_input_detail.id_roll", $idRoll);
+
+        $piping = DB::table("form_cut_piping")
+            ->selectRaw("created_at AS ts, created_at AS closing_date")
+            ->where("id_roll", $idRoll);
+
+        $alokasiGrPanel = DB::table("form_cut_alokasi_gr_panel_barcode")
+            ->selectRaw("created_at AS ts, created_at AS closing_date")
+            ->where("barcode", $idRoll);
+
+        $formReject = DB::table("form_cut_reject_barcode")
+            ->selectRaw("created_at AS ts, created_at AS closing_date")
+            ->where("barcode", $idRoll)
+            ->where("created_at", "!=", "0");
+
+        return $formCut
+            ->unionAll($piping)
+            ->unionAll($alokasiGrPanel)
+            ->unionAll($formReject)
+            ->get()
+            ->filter(fn ($p) => !empty($p->ts) && strtotime($p->ts))
+            ->sortBy(fn ($p) => strtotime($p->ts))
+            ->values();
     }
 
     public function getBarcodeFabric($id){

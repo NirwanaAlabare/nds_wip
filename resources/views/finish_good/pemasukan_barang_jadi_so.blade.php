@@ -71,6 +71,7 @@
                             <th>Grade</th>
                             <th>User</th>
                             <th>Tgl. Input</th>
+                            <th>Status</th>
                             <th>Aksi</th>
                         </tr>
                     </thead>
@@ -79,7 +80,7 @@
                             <th colspan="10"></th>
                             <th></th>
                             <th>PCS</th>
-                            <th colspan="4"></th>
+                            <th colspan="5"></th>
                         </tr>
                     </tfoot>
                 </table>
@@ -101,7 +102,7 @@
 
         $('#datatable thead tr').clone(true).appendTo('#datatable thead');
         $('#datatable thead tr:eq(1) th').each(function(i) {
-            if (i === 15) { $(this).html(''); return; } // kolom Aksi tanpa filter
+            if (i === 16) { $(this).html(''); return; } // kolom Aksi tanpa filter
             $(this).html('<input type="text" class="form-control form-control-sm"/>');
             $('input', this).on('keyup change', function() {
                 if (datatable.column(i).search() !== this.value) {
@@ -171,9 +172,16 @@
                 {data: 'username'},
                 {data: 'dateinput'},
                 {
+                    data: 'cancel',
+                    render: function(data) {
+                        return data === 'Y' ? 'Cancelled' : '-';
+                    }
+                },
+                {
                     data: null,
                     // Aksi: cetak Bukti Penerimaan Barang per BPB (sama dengan cetak ERP)
                     render: function(data, type, row) {
+                        if (row.cancel === 'Y') return 'Cancelled';
                         let url = '{{ route('pbj_so_export_pdf') }}?bpbno=' + encodeURIComponent(row.bpbno);
                         return `<a href="${url}" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf fa-sm"></i></a>`;
                     }
@@ -187,7 +195,7 @@
                 targets: [10]
             }, {
                 className: "text-center",
-                targets: [15]
+                targets: [16]
             }]
         });
 
