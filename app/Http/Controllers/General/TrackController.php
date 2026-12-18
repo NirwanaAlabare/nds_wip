@@ -39,153 +39,193 @@ class TrackController extends Controller
                 $year = $request->year;
             }
 
+            // Range tanggal kirim (tanpa fungsi MONTH/YEAR supaya index tgl_kirim bisa dipakai)
+            $startDate = date("Y-m-d", mktime(0, 0, 0, (int) $month, 1, (int) $year));
+            $endDate = date("Y-m-d", strtotime($startDate . " +1 month"));
+
+            // Semua subquery dibatasi ke so_det/marker/form milik ws bulan ini (sebelumnya dihitung untuk seluruh data)
             $worksheet = DB::select("
+                WITH ws AS (
+                    SELECT
+                        master_sb_ws.tgl_kirim,
+                        master_sb_ws.id_act_cost,
+                        master_sb_ws.ws,
+                        master_sb_ws.styleno,
+                        master_sb_ws.color,
+                        master_sb_ws.id_so_det,
+                        master_sb_ws.size,
+                        master_sb_ws.dest,
+                        master_sb_ws.qty
+                    FROM
+                        master_sb_ws
+                    WHERE
+                        master_sb_ws.tgl_kirim >= ?
+                        AND master_sb_ws.tgl_kirim < ?
+                ),
+                marker_detail AS (
+                    SELECT
+                        marker_input_detail.marker_id,
+                        marker_input_detail.so_det_id,
+                        SUM( marker_input_detail.ratio ) ratio,
+                        SUM( marker_input_detail.cut_qty ) cut_qty
+                    FROM
+                        marker_input_detail
+                    WHERE
+                        marker_input_detail.ratio > 0
+                        AND marker_input_detail.so_det_id IN ( SELECT id_so_det FROM ws )
+                    GROUP BY
+                        marker_input_detail.marker_id,
+                        marker_input_detail.so_det_id
+                ),
+                marker AS (
+                    SELECT
+                        marker_input.id,
+                        marker_input.act_costing_id,
+                        marker_input.kode,
+                        marker_input.panel
+                    FROM
+                        marker_input
+                    WHERE
+                        ( marker_input.cancel IS NULL OR marker_input.cancel != 'Y' )
+                        AND marker_input.id IN ( SELECT marker_id FROM marker_detail )
+                ),
+                form_cut AS (
+                    SELECT
+                        form_cut_input.id,
+                        form_cut_input.id_marker,
+                        form_cut_input.total_lembar qty_ply
+                    FROM
+                        form_cut_input
+                    WHERE
+                        ( form_cut_input.cancel IS NULL OR form_cut_input.cancel != 'Y' )
+                        AND form_cut_input.qty_ply IS NOT NULL
+                        AND form_cut_input.id_marker IN ( SELECT kode FROM marker )
+                ),
+                stocker_part AS (
+                    SELECT
+                        stocker_input.form_cut_id,
+                        stocker_input.part_detail_id,
+                        stocker_input.so_det_id,
+                        SUM( COALESCE ( stocker_input.qty_ply_mod, stocker_input.qty_ply ) ) qty_ply,
+                        SUM( dc_in_input.qty_awal - dc_in_input.qty_reject + dc_in_input.qty_replace ) dc_qty_ply,
+                        SUM( secondary_in_input.qty_in ) sec_qty_ply,
+                        SUM( secondary_inhouse_input.qty_in ) sec_in_qty_ply
+                    FROM
+                        stocker_input
+                        LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = stocker_input.id_qr_stocker
+                        LEFT JOIN secondary_in_input ON secondary_in_input.id_qr_stocker = dc_in_input.id_qr_stocker
+                        LEFT JOIN secondary_inhouse_input ON secondary_inhouse_input.id_qr_stocker = secondary_in_input.id_qr_stocker
+                    WHERE
+                        stocker_input.form_cut_id IN ( SELECT id FROM form_cut )
+                        AND stocker_input.so_det_id IN ( SELECT id_so_det FROM ws )
+                    GROUP BY
+                        stocker_input.form_cut_id,
+                        stocker_input.part_detail_id,
+                        stocker_input.so_det_id
+                ),
+                stocker AS (
+                    -- 1 part per form & so_det (query lama mengambil part sembarang lewat GROUP BY, sekarang part_detail_id terkecil)
+                    SELECT
+                        form_cut_id,
+                        so_det_id,
+                        qty_ply,
+                        dc_qty_ply,
+                        sec_qty_ply,
+                        sec_in_qty_ply
+                    FROM (
+                        SELECT
+                            stocker_part.*,
+                            ROW_NUMBER() OVER ( PARTITION BY stocker_part.form_cut_id, stocker_part.so_det_id ORDER BY stocker_part.part_detail_id ) rn
+                        FROM
+                            stocker_part
+                    ) stocker_rn
+                    WHERE
+                        rn = 1
+                ),
+                marker_track AS (
+                    SELECT
+                        marker.id,
+                        marker.act_costing_id,
+                        marker.kode,
+                        marker.panel,
+                        marker_detail.so_det_id,
+                        MAX( marker_detail.cut_qty ) total_cut_marker,
+                        SUM( marker_detail.ratio * form_cut.qty_ply ) total_cut_form,
+                        SUM( stocker.qty_ply ) total_stocker,
+                        SUM( stocker.dc_qty_ply ) total_dc,
+                        SUM( stocker.sec_qty_ply ) total_sec,
+                        SUM( stocker.sec_in_qty_ply ) total_sec_in
+                    FROM
+                        marker
+                        INNER JOIN marker_detail ON marker_detail.marker_id = marker.id
+                        LEFT JOIN form_cut ON form_cut.id_marker = marker.kode
+                        LEFT JOIN stocker ON stocker.form_cut_id = form_cut.id
+                            AND stocker.so_det_id = marker_detail.so_det_id
+                    GROUP BY
+                        marker.id,
+                        marker_detail.so_det_id
+                )
                 SELECT
-                    DATE ( master_sb_ws.tgl_kirim ) tgl_kirim,
-                    master_sb_ws.id_act_cost,
-                    master_sb_ws.ws,
-                    master_sb_ws.styleno,
-                    master_sb_ws.color,
-                    master_sb_ws.id_so_det,
-                    master_sb_ws.size,
-                    master_sb_ws.dest,
-                    master_sb_ws.qty,
+                    DATE ( ws.tgl_kirim ) tgl_kirim,
+                    ws.id_act_cost,
+                    ws.ws,
+                    ws.styleno,
+                    ws.color,
+                    ws.id_so_det,
+                    ws.size,
+                    ws.dest,
+                    ws.qty,
                     marker_track.kode,
                     marker_track.panel,
-                    sum( marker_track.total_cut_marker ) total_cut_marker,
-                    sum( marker_track.total_cut_form ) total_cut_form,
-                    sum( marker_track.total_stocker ) total_stocker,
-                    sum( marker_track.total_dc ) total_dc,
-                    sum( marker_track.total_sec ) total_sec,
-                    sum( marker_track.total_sec_in ) total_sec_in
+                    SUM( marker_track.total_cut_marker ) total_cut_marker,
+                    SUM( marker_track.total_cut_form ) total_cut_form,
+                    SUM( marker_track.total_stocker ) total_stocker,
+                    SUM( marker_track.total_dc ) total_dc,
+                    SUM( marker_track.total_sec ) total_sec,
+                    SUM( marker_track.total_sec_in ) total_sec_in
                 FROM
-                    master_sb_ws
-                    LEFT JOIN (
-                        SELECT
-                            marker.id,
-                            marker.act_costing_id,
-                            marker.kode,
-                            marker.panel,
-                            marker_detail.so_det_id,
-                            marker.gelar_qty total_gelar_marker,
-                            marker_detail.ratio total_ratio_marker,
-                            marker_detail.cut_qty total_cut_marker,
-                            form_cut.qty_ply total_lembar_form,
-                            sum( marker_detail.ratio * form_cut.qty_ply ) total_cut_form,
-                            sum( stocker.qty_ply ) total_stocker,
-                            sum( stocker.dc_qty_ply ) total_dc,
-                            sum( stocker.sec_qty_ply ) total_sec,
-                            sum( stocker.sec_in_qty_ply ) total_sec_in
-                        FROM
-                            marker_input marker
-                            LEFT JOIN (
-                                SELECT
-                                    marker_input_detail.marker_id,
-                                    marker_input_detail.so_det_id,
-                                    COALESCE(master_sb_ws.size, marker_input_detail.size) size,
-                                    sum( marker_input_detail.ratio ) ratio,
-                                    sum( marker_input_detail.cut_qty ) cut_qty
-                                FROM
-                                    marker_input_detail
-                                    LEFT JOIN master_sb_ws ON master_sb_ws.id_so_det = marker_input_detail.so_det_id
-                                WHERE
-                                    marker_input_detail.ratio > 0
-                                GROUP BY
-                                    marker_id,
-                                    so_det_id
-                            ) marker_detail ON marker_detail.marker_id = marker.id
-                            LEFT JOIN (
-                                SELECT
-                                    form_cut_input.id,
-                                    form_cut_input.id_marker,
-                                    form_cut_input.no_form,
-                                    COALESCE ( form_cut_input.total_lembar ) qty_ply
-                                FROM
-                                    form_cut_input
-                                WHERE
-                                    (form_cut_input.cancel IS NULL OR form_cut_input.cancel != 'Y')
-                                    AND form_cut_input.qty_ply IS NOT NULL
-                                    AND form_cut_input.id_marker IS NOT NULL
-                            ) form_cut ON form_cut.id_marker = marker.kode
-                            LEFT JOIN (
-                                SELECT
-                                    *
-                                FROM
-                                    (
-                                        SELECT
-                                            stocker_input.form_cut_id,
-                                            stocker_input.part_detail_id,
-                                            stocker_input.so_det_id,
-                                            sum( COALESCE ( stocker_input.qty_ply_mod, stocker_input.qty_ply ) ) qty_ply,
-                                            sum( (dc_in_input.qty_awal - dc_in_input.qty_reject + dc_in_input.qty_replace) ) dc_qty_ply,
-                                            sum( secondary_in_input.qty_in ) sec_qty_ply,
-                                            sum( secondary_inhouse_input.qty_in ) sec_in_qty_ply
-                                        FROM
-                                            stocker_input
-                                            LEFT JOIN dc_in_input ON dc_in_input.id_qr_stocker = stocker_input.id_qr_stocker
-                                            LEFT JOIN secondary_in_input ON secondary_in_input.id_qr_stocker = dc_in_input.id_qr_stocker
-                                            LEFT JOIN secondary_inhouse_input ON secondary_inhouse_input.id_qr_stocker = secondary_in_input.id_qr_stocker
-                                        GROUP BY
-                                            stocker_input.form_cut_id,
-                                            stocker_input.part_detail_id,
-                                            stocker_input.so_det_id
-                                    ) stocker
-                                GROUP BY
-                                    stocker.form_cut_id,
-                                    stocker.so_det_id
-                            ) stocker ON stocker.form_cut_id = form_cut.id
-                            AND stocker.so_det_id = marker_detail.so_det_id
-                        WHERE
-                            (marker.cancel IS NULL OR marker.cancel != 'Y')
-                        GROUP BY
-                            marker.id,
-                            marker_detail.so_det_id
-                    ) marker_track ON marker_track.act_costing_id = master_sb_ws.id_act_cost
-                    AND marker_track.so_det_id = master_sb_ws.id_so_det
-                WHERE
-                    MONTH ( master_sb_ws.tgl_kirim ) = '".$month."'
-                    AND YEAR ( master_sb_ws.tgl_kirim ) = '".$year."'
+                    ws
+                    LEFT JOIN marker_track ON marker_track.act_costing_id = ws.id_act_cost
+                        AND marker_track.so_det_id = ws.id_so_det
                 GROUP BY
-                    master_sb_ws.id_so_det,
+                    ws.id_so_det,
                     marker_track.panel
                 ORDER BY
-                    master_sb_ws.id_act_cost,
-                    master_sb_ws.color,
+                    ws.id_act_cost,
+                    ws.color,
                     marker_track.panel,
-                    master_sb_ws.id_so_det
-            ");
+                    ws.id_so_det
+            ", [$startDate, $endDate]);
+
+            // Output sewing & packing : 1 query per tabel untuk semua so_det (sebelumnya 2 query per baris)
+            $soDetIds = collect($worksheet)->pluck("id_so_det")->filter()->unique()->values();
+            $outputSewing = collect();
+            $outputPacking = collect();
+
+            foreach ($soDetIds->chunk(1000) as $soDetChunk) {
+                $outputSewing = $outputSewing->union(
+                    DB::connection("mysql_sb")->table("output_rfts")
+                        ->selectRaw("so_det_id, COUNT(id) total_output")
+                        ->whereIn("so_det_id", $soDetChunk->all())
+                        ->groupBy("so_det_id")
+                        ->pluck("total_output", "so_det_id")
+                );
+
+                $outputPacking = $outputPacking->union(
+                    DB::connection("mysql_sb")->table("output_rfts_packing")
+                        ->selectRaw("so_det_id, COUNT(id) total_output")
+                        ->whereIn("so_det_id", $soDetChunk->all())
+                        ->groupBy("so_det_id")
+                        ->pluck("total_output", "so_det_id")
+                );
+            }
 
             return DataTables::of($worksheet)
-                ->addColumn('output_sewing', function ($row) {
-                    $outputData = DB::connection("mysql_sb")->select("
-                        SELECT
-                            COUNT( output_rfts.id ) total_output
-                        FROM
-                            output_rfts
-                        WHERE
-                            so_det_id = '".$row->id_so_det."'
-                        GROUP BY
-                            so_det_id
-                    ");
-
-                    $output = $outputData && count($outputData) > 0 ? $outputData[0]->total_output : 0;
-
-                    return $output;
+                ->addColumn('output_sewing', function ($row) use ($outputSewing) {
+                    return $outputSewing[$row->id_so_det] ?? 0;
                 })
-                ->addColumn('output_packing', function ($row) {
-                    $outputData = DB::connection("mysql_sb")->select("
-                        SELECT
-                            COUNT( output_rfts_packing.id ) total_output
-                        FROM
-                            output_rfts_packing
-                        WHERE
-                            so_det_id = '".$row->id_so_det."'
-                        GROUP BY
-                            so_det_id
-                    ");
-                    $output = $outputData && count($outputData) > 0 ? $outputData[0]->total_output : 0;
-
-                    return $output;
+                ->addColumn('output_packing', function ($row) use ($outputPacking) {
+                    return $outputPacking[$row->id_so_det] ?? 0;
                 })->
                 toJson();
         }
@@ -735,6 +775,7 @@ class TrackController extends Controller
                     COALESCE ( b.group_roll, '-' ) group_roll,
                     COALESCE ( b.lot, '-' ) lot,
                     COALESCE ( b.roll, '-' ) roll,
+                    b.form_cut_id,
                     b.no_form_cut_input,
                     SUM( b.qty ) qty_item,
                     MAX( b.unit ) unit_item,
@@ -918,6 +959,7 @@ class TrackController extends Controller
         $stockerSql = Stocker::selectRaw("
                 COALESCE(marker_input.color, form_cut_reject.color, form_cut_piece.color) color,
                 COALESCE(marker_input.panel, form_cut_reject.panel, form_cut_piece.panel) panel,
+                COALESCE(form_cut_input.id, form_cut_reject.id, form_cut_piece.id) form_cut_id,
                 COALESCE(form_cut_input.no_form, form_cut_reject.no_form, form_cut_piece.no_form) no_form,
                 COALESCE(form_cut_input.no_cut, form_cut_piece.no_cut, '-') no_cut,
                 stocker_input.id stocker_id,

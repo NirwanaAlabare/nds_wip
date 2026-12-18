@@ -383,12 +383,6 @@
     {{-- Menu Grid --}}
     <div class="menu-grid" id="menu-grid">
 
-        {{-- @role('admin')
-        <a href="{{ route('track-ws') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/master_data.jpg') }}" alt="Worksheet"></div>
-            <span class="menu-label">Worksheet</span>
-        </a>
-        @endrole --}}
 
         @role('admin')
         <a href="{{ route('dashboard-marketing') }}" class="menu-card">
@@ -584,6 +578,13 @@
         <a href="{{ route('manage-user') }}" class="menu-card">
             <div class="menu-img-wrap"><img src="{{ asset('dist/img/manage_user.png') }}" alt="manage users"></div>
             <span class="menu-label">Manage User</span>
+        </a>
+        @endrole
+
+        @role('superadmin')
+        <a href="{{ route('track-ws') }}" class="menu-card">
+            <div class="menu-img-wrap"><img src="{{ asset('dist/img/master_data.jpg') }}" alt="Worksheet"></div>
+            <span class="menu-label">Worksheet</span>
         </a>
         @endrole
 
