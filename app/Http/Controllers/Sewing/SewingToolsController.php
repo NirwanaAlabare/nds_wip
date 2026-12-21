@@ -35,11 +35,12 @@ use App\Models\SignalBit\Undo;
 use App\Models\SignalBit\UndoPacking;
 use App\Models\SignalBit\UndoPackingPo;
 use App\Models\SignalBit\UndoPackingPoReturn;
-use App\Models\SignalBit\UndoGudangStok;
 use App\Models\SignalBit\UserLine;
 use App\Models\SignalBit\UserSbWip;
 use App\Models\Stocker\YearSequence;
+use App\Services\OutputDateFilter;
 use App\Services\SewingService;
+use App\Services\UndoHistoryService;
 use Carbon\Carbon;
 use DB;
 use Excel;
@@ -54,6 +55,9 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SewingToolsController extends Controller
 {
+    // Semua log dalam satu request = satu batch (satu kali undo), dipakai Riwayat Undo untuk restore
+    private $modifyBatchId = null;
+
     public function index() {
         return view('sewing.tools.tools', [
             "page" => "dashboard-sewing-eff"
@@ -3071,6 +3075,9 @@ class SewingToolsController extends Controller
                 );
 
                 $result = [];
+
+                DB::connection("mysql_sb")->beginTransaction();
+
                 foreach ($kodeNumberingOutput as $output) {
                     switch ($output->status) {
                         case 'rft' :
@@ -3081,15 +3088,18 @@ class SewingToolsController extends Controller
                                 $deleteRft = DB::connection("mysql_sb")->table("output_rfts".$department)->where('id', $rft->id)->delete();
 
                                 if ($deleteRft) {
+                                    $this->logModifyRows("rft_qr", "undo", "output_rfts".$department, $department, [$rft]);
+
                                     if ($department == "_packing_po") {
-                                        DB::connection("mysql_sb")->table("output_undo".$department)->insert(['master_plan_id' => $rft ? $rft->master_plan_id : null, 'so_det_id' => $rft ? $rft->so_det_id : null, 'po_id' => $rft ? $rft->po_id : null, 'output_rft_id' => $rft ? $rft->id : null, 'kode_numbering' => $rft ? $rft->kode_numbering : null, 'keterangan' => 'rft', 'alokasi' => $rft ? $rft->alokasi : null, 'created_by' => $rft ? $rft->created_by : null, 'created_by_username' => $rft ? $rft->created_by_username : null, 'created_by_line' => $rft ? $rft->created_by_line : null, 'created_at' => $rft ? $rft->created_at : null, 'updated_at' => $rft ? $rft->updated_at : null, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]);
+                                        $this->insertUndoRows("rft_qr", "output_undo".$department, $department, [['master_plan_id' => $rft ? $rft->master_plan_id : null, 'so_det_id' => $rft ? $rft->so_det_id : null, 'po_id' => $rft ? $rft->po_id : null, 'output_rft_id' => $rft ? $rft->id : null, 'kode_numbering' => $rft ? $rft->kode_numbering : null, 'keterangan' => 'rft', 'alokasi' => $rft ? $rft->alokasi : null, 'created_by' => $rft ? $rft->created_by : null, 'created_by_username' => $rft ? $rft->created_by_username : null, 'created_by_line' => $rft ? $rft->created_by_line : null, 'created_at' => $rft ? $rft->created_at : null, 'updated_at' => $rft ? $rft->updated_at : null, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]]);
 
                                         // Delete Gudang Stok on Packing Po GudangStok
                                         if ($rft->alokasi == "gudang stok") {
+                                            $this->logModifyRows("rft_qr", "undo", "output_gudang_stok", $department, DB::connection("mysql_sb")->table("output_gudang_stok")->where('packing_po_id', $rft->id)->get());
                                             DB::connection("mysql_sb")->table("output_gudang_stok")->where('packing_po_id', $rft->id)->delete();
                                         }
                                     } else {
-                                        DB::connection("mysql_sb")->table("output_undo".$department)->insert(['master_plan_id' => $rft->master_plan_id, 'so_det_id' => $rft->so_det_id, 'output_rft_id' => $rft->id, 'kode_numbering' => $rft->kode_numbering, 'keterangan' => 'rft', 'created_by' => $rft->created_by, 'created_at' => $rft->created_at, 'updated_at' => $rft->updated_at, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]);
+                                        $this->insertUndoRows("rft_qr", "output_undo".$department, $department, [['master_plan_id' => $rft->master_plan_id, 'so_det_id' => $rft->so_det_id, 'output_rft_id' => $rft->id, 'kode_numbering' => $rft->kode_numbering, 'keterangan' => 'rft', 'created_by' => $rft->created_by, 'created_at' => $rft->created_at, 'updated_at' => $rft->updated_at, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]]);
                                     }
 
                                     array_push($result, "RFT '".$rft->kode_numbering."' -> DELETED");
@@ -3105,7 +3115,8 @@ class SewingToolsController extends Controller
                                 $deleteDefect = DB::connection("mysql_sb")->table("output_defects".$department)->where('id', $defect->id)->delete();
 
                                 if ($deleteDefect) {
-                                    DB::connection("mysql_sb")->table("output_undo".$department)->insert(['master_plan_id' => $defect->master_plan_id, 'so_det_id' => $defect->so_det_id, 'output_defect_id' => $defect->id, 'kode_numbering' => $defect->kode_numbering, 'keterangan' => 'defect', 'defect_type_id' => $defect->defect_type_id, 'defect_area_id' => $defect->defect_area_id, 'defect_area_x' => $defect->defect_area_x, 'defect_area_y' => $defect->defect_area_y,'created_by' => $defect->created_by, 'created_at' => $defect->created_at, 'updated_at' => $defect->updated_at, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]);
+                                    $this->logModifyRows("defect_qr", "undo", "output_defects".$department, $department, [$defect]);
+                                    $this->insertUndoRows("defect_qr", "output_undo".$department, $department, [['master_plan_id' => $defect->master_plan_id, 'so_det_id' => $defect->so_det_id, 'output_defect_id' => $defect->id, 'kode_numbering' => $defect->kode_numbering, 'keterangan' => 'defect', 'defect_type_id' => $defect->defect_type_id, 'defect_area_id' => $defect->defect_area_id, 'defect_area_x' => $defect->defect_area_x, 'defect_area_y' => $defect->defect_area_y,'created_by' => $defect->created_by, 'created_at' => $defect->created_at, 'updated_at' => $defect->updated_at, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]]);
 
                                     array_push($result, "DEFECT '".$defect->kode_numbering."' -> DELETED");
                                 }
@@ -3123,9 +3134,11 @@ class SewingToolsController extends Controller
                                     $deleteReject = DB::connection("mysql_sb")->table("output_rejects".$department)->where("id", $reject->id)->delete();
 
                                     if ($deleteReject) {
-                                        DB::connection("mysql_sb")->table("output_undo".$department)->insert(['master_plan_id' => $reject ? $reject->master_plan_id : null, 'so_det_id' => $reject ? $reject->so_det_id : null, 'output_defect_id' => $defect ? $defect->id : null, 'output_reject_id' => $reject ? $reject->id : null, 'kode_numbering' => $reject ? $reject->kode_numbering : null, 'defect_type_id' => $reject ? $reject->reject_type_id : null, 'defect_area_id' => $reject ? $reject->reject_area_id : null, 'defect_area_x' => $reject ? $reject->reject_area_x : null, 'defect_area_y' => $reject ? $reject->reject_area_y : null, 'keterangan' => 'defect-reject', 'created_by' => $reject ? $reject->created_by : null, 'created_at' => $reject ? $reject->created_at : null, 'updated_at' => $reject ? $reject->updated_at : null, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]);
+                                        $this->logModifyRows("reject_qr", "undo", "output_rejects".$department, $department, [$reject]);
+                                        $this->insertUndoRows("reject_qr", "output_undo".$department, $department, [['master_plan_id' => $reject ? $reject->master_plan_id : null, 'so_det_id' => $reject ? $reject->so_det_id : null, 'output_defect_id' => $defect ? $defect->id : null, 'output_reject_id' => $reject ? $reject->id : null, 'kode_numbering' => $reject ? $reject->kode_numbering : null, 'defect_type_id' => $reject ? $reject->reject_type_id : null, 'defect_area_id' => $reject ? $reject->reject_area_id : null, 'defect_area_x' => $reject ? $reject->reject_area_x : null, 'defect_area_y' => $reject ? $reject->reject_area_y : null, 'keterangan' => 'defect-reject', 'created_by' => $reject ? $reject->created_by : null, 'created_at' => $reject ? $reject->created_at : null, 'updated_at' => $reject ? $reject->updated_at : null, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()]]);
 
                                         if ($defect && $defect->id) {
+                                            $this->logUndoUpdate("reject_qr", "output_defects".$department, $department, [$defect], ["defect_status" => "defect"]);
                                             DB::connection("mysql_sb")->table("output_defects".$department)->where('id', $defect->id)->update([
                                                 "defect_status" => "defect"
                                             ]);
@@ -3139,36 +3152,33 @@ class SewingToolsController extends Controller
                             break;
                         case 'reworked' :
                             // Undo REWORK
-                            $defect = DB::connection("mysql_sb")->table("output_defects".$department)->where('id', $output->id)->first();
+                            $connection = DB::connection("mysql_sb");
+                            $defect = $connection->table("output_defects".$department)->where('id', $output->id)->first();
 
-                            $rework = null;
-                            if ($defect && $defect->id) {
-                                $rework = DB::connection("mysql_sb")->table("output_reworks".$department)->where('defect_id', $defect->id)->first();
-                            }
+                            if ($defect) {
+                                $connection->transaction(function () use ($connection, $defect, $department) {
+                                    $rework = $connection->table("output_reworks".$department)->where('defect_id', $defect->id)->first();
 
-                            $rft = null;
-                            if ($rework && $rework->id) {
-                                $rft = DB::connection("mysql_sb")->table("output_rfts".$department)->where('rework_id', $rework->id)->first();
-                            }
+                                    if ($rework) {
+                                        $rfts = $connection->table("output_rfts".$department)->where('rework_id', $rework->id)->get();
 
-                            // Delete Rework
-                            $deleteRework = null;
-                            if ($rework && $rework->id) {
-                                $deleteRework = DB::connection("mysql_sb")->table("output_reworks".$department)->where('id', $rework->id)->delete();
-                            }
+                                        // Log
+                                        $this->insertUndoRows("rework_qr", "output_undo".$department, $department, [$this->reworkUndoRow($defect, $rework, $rfts->first())]);
+                                        $this->logModifyRows("rework_qr", "undo", "output_reworks".$department, $department, [$rework]);
+                                        $this->logModifyRows("rework_qr", "undo", "output_rfts".$department, $department, $rfts);
 
-                            // Update Defect
-                            if ($defect && $defect->id) {
-                                DB::connection("mysql_sb")->table("output_defects".$department)->where('id', $defect->id)->update([
-                                    "defect_status" => "defect"
-                                ]);
+                                        // Delete Rework & Rft
+                                        $connection->table("output_reworks".$department)->where('id', $rework->id)->delete();
+                                        $connection->table("output_rfts".$department)->where("rework_id", $rework->id)->delete();
+                                    }
+
+                                    // Update Defect
+                                    $after = ["defect_status" => "defect"];
+                                    $this->logUndoUpdate("rework_qr", "output_defects".$department, $department, [$defect], $after);
+                                    $connection->table("output_defects".$department)->where('id', $defect->id)->update($after);
+                                });
 
                                 array_push($result, "REWORK '".$defect->kode_numbering."' -> DEFECT");
-                            }
-
-                            // Delete Rft
-                            if ($rework && $rework->id) {
-                                DB::connection("mysql_sb")->table("output_rfts".$department)->where("rework_id", $rework->id)->delete();
                             }
 
                             break;
@@ -3192,7 +3202,8 @@ class SewingToolsController extends Controller
                                     $insertArr = ['master_plan_id' => $reject->master_plan_id, 'so_det_id' => $reject->so_det_id, 'po_id' => $reject->po_id, 'output_reject_id' => $reject->id, 'rft_id' => $reject->rft_id, 'reject_id' => $reject->reject_id, 'kode_numbering' => $reject->kode_numbering, 'keterangan' => 'reject', 'alokasi' => $reject->alokasi, 'created_by' => $reject->created_by, 'created_by_username' => $reject->created_by_username, 'created_by_line' => $reject->created_by_line, 'created_at' => $reject->created_at, 'updated_at' => $reject->updated_at, 'undo_by_nds' => Auth::user()->id, 'undo_at' => Carbon::now()];
                                 }
 
-                                DB::connection("mysql_sb")->table("output_undo".$department)->insert($insertArr);
+                                $this->logModifyRows("reject_qr", "undo", $tableName, $department, [$reject]);
+                                $this->insertUndoRows("reject_qr", "output_undo".$department, $department, [$insertArr]);
 
                                 array_push($result, "REJECT '".$reject->kode_numbering."' -> DELETED");
                             }
@@ -3200,6 +3211,8 @@ class SewingToolsController extends Controller
                             break;
                     }
                 }
+
+                DB::connection("mysql_sb")->commit();
 
                 return $result;
             }
@@ -3444,18 +3457,21 @@ class SewingToolsController extends Controller
     }
 
     // Status secondary per garment (output_secondary_in) berdasarkan output_secondary_out
-    private function secondaryInOutStatusCondition($type) {
+    // $date (opsional) : tanggal output, WIP -> tanggal secondary in, lainnya -> tanggal secondary out
+    private function secondaryInOutStatusCondition($type, $date = null) {
+        $outDate = " AND ".OutputDateFilter::on("output_secondary_out.created_at", $date);
+
         switch ($type) {
             case "wip_":
-                return "output_secondary_out.id IS NULL";
+                return "output_secondary_out.id IS NULL AND ".OutputDateFilter::on("output_secondary_in.created_at", $date);
             case "rft_":
-                return "output_secondary_out.status = 'rft'";
+                return "output_secondary_out.status = 'rft'".$outDate;
             case "defect_":
-                return "output_secondary_out.status = 'defect'";
+                return "output_secondary_out.status = 'defect'".$outDate;
             case "rework_":
-                return "output_secondary_out.status = 'rework'";
+                return "output_secondary_out.status = 'rework'".$outDate;
             case "reject_":
-                return "output_secondary_out.status = 'reject'";
+                return "output_secondary_out.status = 'reject'".$outDate;
         }
 
         return null;
@@ -3466,7 +3482,7 @@ class SewingToolsController extends Controller
         $query = DB::connection("mysql_sb")->table("output_secondary_in")
             ->join("output_rfts", "output_rfts.id", "=", "output_secondary_in.rft_id")
             ->leftJoin("output_secondary_out", "output_secondary_out.secondary_in_id", "=", "output_secondary_in.id")
-            ->where("output_rfts.master_plan_id", $masterPlanId)
+            ->when($masterPlanId, fn ($query) => $query->where("output_rfts.master_plan_id", $masterPlanId))
             // Hanya data tanpa QR (kode_numbering null)
             ->whereNull("output_secondary_in.kode_numbering")
             ->whereNull("output_rfts.kode_numbering");
@@ -3496,11 +3512,11 @@ class SewingToolsController extends Controller
                 so_det.size,
                 so_det.dest,
                 output_rfts.so_det_id,
-                COUNT(DISTINCT CASE WHEN output_secondary_out.id IS NULL THEN output_secondary_in.id END) as wip,
-                COUNT(DISTINCT CASE WHEN output_secondary_out.status = 'rft' THEN output_secondary_in.id END) as rft,
-                COUNT(DISTINCT CASE WHEN output_secondary_out.status = 'defect' THEN output_secondary_in.id END) as defect,
-                COUNT(DISTINCT CASE WHEN output_secondary_out.status = 'rework' THEN output_secondary_in.id END) as rework,
-                COUNT(DISTINCT CASE WHEN output_secondary_out.status = 'reject' THEN output_secondary_in.id END) as reject
+                COUNT(DISTINCT CASE WHEN ".$this->secondaryInOutStatusCondition("wip_", $request->tanggal)." THEN output_secondary_in.id END) as wip,
+                COUNT(DISTINCT CASE WHEN ".$this->secondaryInOutStatusCondition("rft_", $request->tanggal)." THEN output_secondary_in.id END) as rft,
+                COUNT(DISTINCT CASE WHEN ".$this->secondaryInOutStatusCondition("defect_", $request->tanggal)." THEN output_secondary_in.id END) as defect,
+                COUNT(DISTINCT CASE WHEN ".$this->secondaryInOutStatusCondition("rework_", $request->tanggal)." THEN output_secondary_in.id END) as rework,
+                COUNT(DISTINCT CASE WHEN ".$this->secondaryInOutStatusCondition("reject_", $request->tanggal)." THEN output_secondary_in.id END) as reject
             ")
             ->groupBy("output_rfts.so_det_id")
             ->orderBy("so_det.id", "asc")
@@ -3592,7 +3608,7 @@ class SewingToolsController extends Controller
                     output_secondary_out.created_at as out_created_at,
                     output_rfts.created_at as rft_created_at
                 ")
-                ->whereRaw($this->secondaryInOutStatusCondition($type))
+                ->whereRaw($this->secondaryInOutStatusCondition($type, $request->tanggal))
                 ->where("output_rfts.so_det_id", $request->so_det_id)
                 ->orderBy("output_secondary_in.id", "desc")
                 ->limit($qty)
@@ -3750,9 +3766,9 @@ class SewingToolsController extends Controller
                         return $fail(400, "Size tujuan tidak ditemukan.");
                     }
 
-                    // Master plan tujuan (tanggal & line yang sama)
+                    // Master plan tujuan (tanggal plan asal & line yang sama)
                     $modMasterPlan = MasterPlan::select("master_plan.id")
-                        ->where("tgl_plan", $request->tanggal)
+                        ->where("tgl_plan", $this->masterPlanDate($request->master_plan_id))
                         ->where("id_ws", $modSoDet->id_ws)
                         ->where("color", $modSoDet->color)
                         ->where("sewing_line", $request->line)
@@ -3961,6 +3977,81 @@ class SewingToolsController extends Controller
         return $result;
     }
 
+    // Master plan yang punya output di tanggal tersebut (berdasarkan tanggal output, bukan tgl_plan)
+    // source : output (Modify Output) / defect_in_out / secondary_in_out / reject_in_out
+    public function getMasterPlanByOutputDate(Request $request) {
+        if (!$request->tanggal || !$request->line) {
+            return [];
+        }
+
+        $date = $request->tanggal;
+        $queries = [];
+
+        switch ($request->source) {
+            case "output":
+                $dept = in_array($request->department, ["_packing", "_packing_po"]) ? $request->department : "";
+
+                foreach ($dept == "_packing_po" ? ["output_rfts"] : ["output_rfts", "output_defects", "output_rejects"] as $table) {
+                    $queries[] = [DB::connection("mysql_sb")->table($table.$dept." as output")->whereRaw(OutputDateFilter::on("output.created_at", $date)), "output.master_plan_id"];
+                }
+
+                if ($dept != "_packing_po") {
+                    $queries[] = [
+                        DB::connection("mysql_sb")->table("output_reworks".$dept." as output_reworks")
+                            ->join("output_defects".$dept." as output", "output.id", "=", "output_reworks.defect_id")
+                            ->whereRaw(OutputDateFilter::on("output_reworks.created_at", $date)),
+                        "output.master_plan_id"
+                    ];
+                }
+
+                break;
+            case "defect_in_out":
+                $planColumn = str_replace("so_det_id", "master_plan_id", $this->defectInOutSoDetColumn($request->department));
+
+                foreach (["in_", "out_"] as $type) {
+                    $queries[] = [$this->defectInOutBaseQuery($request->department, null)->whereRaw($this->defectInOutTypeCondition($type, $date)), $planColumn];
+                }
+
+                break;
+            case "secondary_in_out":
+                foreach (["wip_", "rft_", "defect_", "rework_", "reject_"] as $type) {
+                    $queries[] = [$this->secondaryInOutBaseQuery(null)->whereRaw($this->secondaryInOutStatusCondition($type, $date)), "output_rfts.master_plan_id"];
+                }
+
+                break;
+            case "reject_in_out":
+                foreach (["in_", "out_", "reworked_"] as $type) {
+                    $queries[] = [$this->rejectInOutBaseQuery($request->department, null)->whereRaw($this->rejectInOutStatusCondition($type, $date)), "output_reject_in.master_plan_id"];
+                }
+
+                break;
+        }
+
+        $masterPlanIds = collect($queries)
+            ->flatMap(fn ($query) => $query[0]
+                ->join("master_plan as plan_line", "plan_line.id", "=", $query[1])
+                ->where("plan_line.sewing_line", $request->line)
+                ->distinct()
+                ->pluck("plan_line.id"))
+            ->unique()
+            ->values();
+
+        return MasterPlan::selectRaw("
+                master_plan.id,
+                master_plan.tgl_plan as tanggal,
+                master_plan.id_ws,
+                act_costing.kpno as no_ws,
+                act_costing.styleno as style,
+                master_plan.color,
+                master_plan.cancel
+            ")
+            ->leftJoin("act_costing", "act_costing.id", "=", "master_plan.id_ws")
+            ->whereIn("master_plan.id", $masterPlanIds)
+            ->orderBy("master_plan.tgl_plan", "desc")
+            ->orderBy("act_costing.kpno", "asc")
+            ->get();
+    }
+
     // Modify Reject In Out (Undo & Ubah SO Det)
     public function modifyRejectInOut(Request $request) {
         $lines = UserLine::select('line_id', "username")->where('Groupp', 'SEWING')->whereRaw("(Locked != 1 || Locked IS NULL)")->orderBy('line_id', 'asc')->get();
@@ -3988,14 +4079,15 @@ class SewingToolsController extends Controller
     }
 
     // Status reject in berdasarkan output_reject_out_detail & status
-    private function rejectInOutStatusCondition($type) {
+    // $date (opsional) : tanggal output, IN -> tanggal reject in, OUT -> tanggal reject out, REWORKED -> tanggal rework (updated_at)
+    private function rejectInOutStatusCondition($type, $date = null) {
         switch ($type) {
             case "in_":
-                return "output_reject_out_detail.id IS NULL AND output_reject_in.status = 'rejected'";
+                return "output_reject_out_detail.id IS NULL AND output_reject_in.status = 'rejected' AND ".OutputDateFilter::on("output_reject_in.created_at", $date);
             case "out_":
-                return "output_reject_out_detail.id IS NOT NULL";
+                return "output_reject_out_detail.id IS NOT NULL AND ".OutputDateFilter::on("output_reject_out_detail.created_at", $date);
             case "reworked_":
-                return "output_reject_out_detail.id IS NULL AND output_reject_in.status = 'reworked'";
+                return "output_reject_out_detail.id IS NULL AND output_reject_in.status = 'reworked' AND ".OutputDateFilter::on("output_reject_in.updated_at", $date);
         }
 
         return null;
@@ -4008,7 +4100,7 @@ class SewingToolsController extends Controller
         $query = DB::connection("mysql_sb")->table("output_reject_in")
             ->leftJoin("output_reject_out_detail", "output_reject_out_detail.reject_in_id", "=", "output_reject_in.id")
             ->where("output_reject_in.output_type", $outputType)
-            ->where("output_reject_in.master_plan_id", $masterPlanId)
+            ->when($masterPlanId, fn ($query) => $query->where("output_reject_in.master_plan_id", $masterPlanId))
             // Hanya data tanpa QR (kode_numbering null)
             ->whereNull("output_reject_in.kode_numbering");
 
@@ -4050,9 +4142,9 @@ class SewingToolsController extends Controller
                 so_det.size,
                 so_det.dest,
                 output_reject_in.so_det_id,
-                COUNT(DISTINCT CASE WHEN ".$this->rejectInOutStatusCondition("in_")." THEN output_reject_in.id END) as reject_in,
-                COUNT(DISTINCT CASE WHEN ".$this->rejectInOutStatusCondition("out_")." THEN output_reject_in.id END) as reject_out,
-                COUNT(DISTINCT CASE WHEN ".$this->rejectInOutStatusCondition("reworked_")." THEN output_reject_in.id END) as reject_reworked
+                COUNT(DISTINCT CASE WHEN ".$this->rejectInOutStatusCondition("in_", $request->tanggal)." THEN output_reject_in.id END) as reject_in,
+                COUNT(DISTINCT CASE WHEN ".$this->rejectInOutStatusCondition("out_", $request->tanggal)." THEN output_reject_in.id END) as reject_out,
+                COUNT(DISTINCT CASE WHEN ".$this->rejectInOutStatusCondition("reworked_", $request->tanggal)." THEN output_reject_in.id END) as reject_reworked
             ")
             ->groupBy("output_reject_in.so_det_id")
             ->orderBy("so_det.id", "asc")
@@ -4128,7 +4220,7 @@ class SewingToolsController extends Controller
                 ->selectRaw("output_reject_in.*, output_reject_out_detail.id as reject_out_detail_id, output_reject_out_detail.created_at as out_created_at".
                     // source_created_at : tanggal reject asal (untuk validasi tanggal tujuan REJECT IN)
                     ($isFinishingProses ? ", output_secondary_in.rft_id as fp_rft_id, output_rfts.created_at as fp_rft_created_at, output_secondary_out_reject.created_at as source_created_at" : ", (SELECT src.created_at FROM ".$rejectTable." src WHERE src.id = output_reject_in.reject_id) as source_created_at"))
-                ->whereRaw($this->rejectInOutStatusCondition($type))
+                ->whereRaw($this->rejectInOutStatusCondition($type, $request->tanggal))
                 ->where("output_reject_in.so_det_id", $request->so_det_id)
                 ->orderBy("output_reject_in.id", "desc")
                 ->limit($qty)
@@ -4223,9 +4315,9 @@ class SewingToolsController extends Controller
                         return $fail(400, "Size tujuan tidak ditemukan.");
                     }
 
-                    // Master plan tujuan (tanggal & line yang sama)
+                    // Master plan tujuan (tanggal plan asal & line yang sama)
                     $modMasterPlan = MasterPlan::select("master_plan.id")
-                        ->where("tgl_plan", $request->tanggal)
+                        ->where("tgl_plan", $this->masterPlanDate($request->master_plan_id))
                         ->where("id_ws", $modSoDet->id_ws)
                         ->where("color", $modSoDet->color)
                         ->where("sewing_line", $request->line)
@@ -4454,7 +4546,7 @@ class SewingToolsController extends Controller
             $this->logModifyRows($logType, "undo", "output_gudang_stok", $dept, $gudangStoks);
 
             // Catat ke output_undo_gudang_stok (sama seperti undo gudang stok di tools lain)
-            $connection->table("output_undo_gudang_stok")->insert($gudangStoks->map(function ($gudangStok) {
+            $this->insertUndoRows($logType, "output_undo_gudang_stok", $dept, $gudangStoks->map(function ($gudangStok) {
                 return [
                     "kode_numbering" => $gudangStok->kode_numbering,
                     "output_id" => $gudangStok->id,
@@ -4513,6 +4605,44 @@ class SewingToolsController extends Controller
         }
     }
 
+    // Catat ke tabel output_undo* + log id-nya, supaya baris undo ikut dihapus saat direstore dari Riwayat Undo
+    private function insertUndoRows($type, $undoTable, $dept, $undoRows) {
+        foreach ($undoRows as $undoRow) {
+            $undoId = DB::connection("mysql_sb")->table($undoTable)->insertGetId($undoRow);
+
+            $this->saveModifyLog($type, "insert", $undoTable, $undoId, $dept, null, $undoRow);
+        }
+    }
+
+    // Log baris yang diubah saat undo (belum di-update)
+    private function logUndoUpdate($type, $tableName, $dept, $rows, $after) {
+        foreach ($rows as $row) {
+            $this->saveModifyLog($type, "undo", $tableName, $row->id, $dept, $row, array_merge((array) $row, $after));
+        }
+    }
+
+    // Baris output_undo untuk undo rework. output_defect_id wajib ada supaya restore memakai defect aslinya, bukan membuat defect baru
+    private function reworkUndoRow($defect, $rework, $rft) {
+        return [
+            "master_plan_id" => $rft->master_plan_id ?? $defect->master_plan_id,
+            "so_det_id" => $rft->so_det_id ?? $defect->so_det_id,
+            "output_rft_id" => $rft->id ?? null,
+            "output_defect_id" => $defect->id,
+            "output_rework_id" => $rework->id,
+            "kode_numbering" => $rft->kode_numbering ?? $defect->kode_numbering,
+            "keterangan" => "defect-rework",
+            "defect_type_id" => $defect->defect_type_id,
+            "defect_area_id" => $defect->defect_area_id,
+            "defect_area_x" => $defect->defect_area_x,
+            "defect_area_y" => $defect->defect_area_y,
+            "created_by" => $rft->created_by ?? $rework->created_by ?? $defect->created_by,
+            "undo_by_nds" => Auth::user()->id,
+            "undo_at" => Carbon::now(),
+            "created_at" => $rework->created_at,
+            "updated_at" => $rework->updated_at,
+        ];
+    }
+
     // Department (qc / packing / finishing_proses) -> [output_type di output_defect_in_out, suffix tabel output_defects/reworks/rfts]
     private function defectInOutDepartment($dept) {
         switch ($dept) {
@@ -4531,6 +4661,13 @@ class SewingToolsController extends Controller
     }
 
     // Base query output_defect_in_out + defect asal, filter master plan & type (output_defect_types.allocation)
+    // Status defect in out. $date (opsional) : tanggal output, IN -> tanggal defect in, OUT -> tanggal defect out (reworked_at)
+    private function defectInOutTypeCondition($type, $date = null) {
+        return $type == "in_"
+            ? "output_defect_in_out.status = 'defect' AND ".OutputDateFilter::on("output_defect_in_out.created_at", $date)
+            : "output_defect_in_out.status = 'reworked' AND ".OutputDateFilter::on("output_defect_in_out.reworked_at", $date);
+    }
+
     private function defectInOutBaseQuery($dept, $masterPlanId, $allocation = null) {
         [$outputType, $suffix] = $this->defectInOutDepartment($dept);
 
@@ -4545,7 +4682,7 @@ class SewingToolsController extends Controller
                 ->join("output_secondary_out", "output_secondary_out.id", "=", "output_secondary_out_defect.secondary_out_id")
                 ->join("output_secondary_in", "output_secondary_in.id", "=", "output_secondary_out.secondary_in_id")
                 ->join("output_rfts", "output_rfts.id", "=", "output_secondary_in.rft_id")
-                ->where("output_rfts.master_plan_id", $masterPlanId)
+                ->when($masterPlanId, fn ($query) => $query->where("output_rfts.master_plan_id", $masterPlanId))
                 ->whereNull("output_secondary_out_defect.kode_numbering")
                 ->whereNull("output_secondary_in.kode_numbering")
                 ->whereNull("output_rfts.kode_numbering");
@@ -4553,7 +4690,7 @@ class SewingToolsController extends Controller
             $defectTypeColumn = "output_secondary_out_defect.defect_type_id";
         } else {
             $query->join("output_defects".$suffix." as output_defects", "output_defects.id", "=", "output_defect_in_out.defect_id")
-                ->where("output_defects.master_plan_id", $masterPlanId)
+                ->when($masterPlanId, fn ($query) => $query->where("output_defects.master_plan_id", $masterPlanId))
                 ->whereNull("output_defects.kode_numbering");
 
             $defectTypeColumn = "output_defects.defect_type_id";
@@ -4627,8 +4764,8 @@ class SewingToolsController extends Controller
                 so_det.size,
                 so_det.dest,
                 ".$soDetColumn." as so_det_id,
-                SUM(CASE WHEN output_defect_in_out.status = 'defect' THEN 1 ELSE 0 END) as defect_in,
-                SUM(CASE WHEN output_defect_in_out.status = 'reworked' THEN 1 ELSE 0 END) as defect_out
+                SUM(CASE WHEN ".$this->defectInOutTypeCondition("in_", $request->tanggal)." THEN 1 ELSE 0 END) as defect_in,
+                SUM(CASE WHEN ".$this->defectInOutTypeCondition("out_", $request->tanggal)." THEN 1 ELSE 0 END) as defect_out
             ")
             ->groupBy($soDetColumn)
             ->orderBy("so_det.id", "asc")
@@ -4688,7 +4825,7 @@ class SewingToolsController extends Controller
         try {
             $rows = $this->defectInOutBaseQuery($request->dept, $request->master_plan_id, $request->allocation)
                 ->selectRaw("output_defect_in_out.*".($isFinishingProses ? ", output_secondary_in.rft_id as fp_rft_id, output_rfts.created_at as fp_rft_created_at, output_secondary_out_defect.created_at as source_created_at" : ", output_defects.created_at as source_created_at"))
-                ->where("output_defect_in_out.status", $status)
+                ->whereRaw($this->defectInOutTypeCondition($request->type, $request->tanggal))
                 ->where($this->defectInOutSoDetColumn($request->dept), $request->so_det_id)
                 ->orderBy("output_defect_in_out.id", "desc")
                 ->limit($qty)
@@ -4768,9 +4905,9 @@ class SewingToolsController extends Controller
                         return $fail(400, "Size tujuan tidak ditemukan.");
                     }
 
-                    // Master plan tujuan (tanggal & line yang sama)
+                    // Master plan tujuan (tanggal plan asal & line yang sama)
                     $modMasterPlan = MasterPlan::select("master_plan.id")
-                        ->where("tgl_plan", $request->tanggal)
+                        ->where("tgl_plan", $this->masterPlanDate($request->master_plan_id))
                         ->where("id_ws", $modSoDet->id_ws)
                         ->where("color", $modSoDet->color)
                         ->where("sewing_line", $request->line)
@@ -5384,7 +5521,8 @@ class SewingToolsController extends Controller
         // Hanya ubah tanggal (size tetap)
         $dateOnly = $modTanggal && !$request->mod_so_det_id;
         $modSoDetId = $dateOnly ? $request->so_det_id : $request->mod_so_det_id;
-        $planDate = $modTanggal ? $modTanggal : $request->tanggal;
+        // request tanggal = tanggal output, master plan tujuan dicari di tanggal plan asal
+        $planDate = $modTanggal ? $modTanggal : $this->masterPlanDate($request->master_plan_id);
         $dateMessage = $modTanggal ? " (tanggal ".$modTanggal.")" : "";
 
         switch ($request->type) {
@@ -5411,7 +5549,8 @@ class SewingToolsController extends Controller
                     $rfts->where("output_rfts.status", "NORMAL")
                         ->where("userpassword.username", $request->line)
                         ->where("master_plan.id", $request->master_plan_id)
-                        ->where("output_rfts.so_det_id", $request->so_det_id);
+                        ->where("output_rfts.so_det_id", $request->so_det_id)
+                        ->whereRaw(OutputDateFilter::on("output_rfts.created_at", $request->tanggal));
 
                     if ($request->dept == "_packing_po") {
                         // po_id berisi nama PO, jika PO null pakai alokasi (sama dengan getMasterPlanOutputSize); kosong = tanpa PO & tanpa alokasi
@@ -5468,6 +5607,7 @@ class SewingToolsController extends Controller
 
                                         // Delete Gudang Stok on Packing Po GudangStok
                                         if ($rft->alokasi == "gudang stok") {
+                                            $this->logModifyRows("rft", "undo", "output_gudang_stok", $request->dept, DB::connection("mysql_sb")->table("output_gudang_stok")->where('packing_po_id', $rft->id)->get());
                                             DB::connection("mysql_sb")->table("output_gudang_stok")->where('packing_po_id', $rft->id)->delete();
                                         }
                                     } else {
@@ -5487,7 +5627,7 @@ class SewingToolsController extends Controller
                                 }
                             }
 
-                            DB::connection("mysql_sb")->table("output_undo".$request->dept)->insert($undoArray);
+                            $this->insertUndoRows("rft", "output_undo".$request->dept, $request->dept, $undoArray);
 
                             foreach ($rftIds as $rftId) {
                                 $beforeRft = DB::connection("mysql_sb")
@@ -5686,6 +5826,7 @@ class SewingToolsController extends Controller
                         ->where("userpassword.username", $request->line)
                         ->where("master_plan.id", $request->master_plan_id)
                         ->where("output_defects.so_det_id", $request->so_det_id)
+                        ->whereRaw(OutputDateFilter::on("output_defects.created_at", $request->tanggal))
                         ->take($request->qty);
 
                     $defectIds = $defects->pluck("id")->toArray();
@@ -5884,6 +6025,7 @@ class SewingToolsController extends Controller
                         ->where("userpassword.username", $request->line)
                         ->where("master_plan.id", $request->master_plan_id)
                         ->where("output_defects.so_det_id", $request->so_det_id)
+                        ->whereRaw(OutputDateFilter::onDefectResult("output_reworks", $request->dept, $request->tanggal))
                         ->take($request->qty);
 
                     $defectIds = $defects->pluck("id")->toArray();
@@ -5907,30 +6049,17 @@ class SewingToolsController extends Controller
                             // Log
                             $undoArray = [];
                             foreach ($defectIds as $defectId) {
-                                $rework = DB::connection("mysql_sb")->table("output_reworks".$request->dept)
-                                    ->selectRaw("output_reworks.*, output_rfts.id as rft_id, output_rfts.master_plan_id, output_rfts.so_det_id, output_rfts.kode_numbering")
-                                    ->leftJoin("output_rfts", "output_rfts.rework_id", "=", "output_reworks.id")
-                                    ->where('defect_id', $defectId)
-                                    ->first();
+                                $defect = DB::connection("mysql_sb")->table("output_defects".$request->dept)->where("id", $defectId)->first();
+                                $rework = DB::connection("mysql_sb")->table("output_reworks".$request->dept)->where("defect_id", $defectId)->first();
 
-                                if ($rework) {
-                                    array_push($undoArray, [
-                                        'master_plan_id'   => $rework->master_plan_id,
-                                        'so_det_id'        => $rework->so_det_id,
-                                        'output_rework_id' => $rework->id,
-                                        'output_rft_id'    => $rework->rft_id,
-                                        'kode_numbering'   => $rework->kode_numbering,
-                                        'keterangan'       => 'rework',
-                                        'created_by'       => $rework->created_by,
-                                        'undo_by_nds'      => Auth::user()->id,
-                                        'undo_at'          => Carbon::now(),
-                                        'created_at'       => $rework->created_at,
-                                        'updated_at'       => $rework->updated_at
-                                    ]);
+                                if ($defect && $rework) {
+                                    $rft = DB::connection("mysql_sb")->table("output_rfts".$request->dept)->where("rework_id", $rework->id)->first();
+
+                                    array_push($undoArray, $this->reworkUndoRow($defect, $rework, $rft));
                                 }
                             }
 
-                            DB::connection("mysql_sb")->table("output_undo".$request->dept)->insert($undoArray);
+                            $this->insertUndoRows("rework", "output_undo".$request->dept, $request->dept, $undoArray);
 
                             $beforeReworks = DB::connection("mysql_sb")
                                 ->table("output_reworks".$request->dept)
@@ -5972,6 +6101,7 @@ class SewingToolsController extends Controller
                             $deleteRfts = DB::connection("mysql_sb")->table("output_rfts".$request->dept)->whereIn('rework_id', $reworkIds)->delete();
 
                             if ($deleteReworks) {
+                                $this->logUndoUpdate("rework", "output_defects".$request->dept, $request->dept, DB::connection("mysql_sb")->table("output_defects".$request->dept)->whereIn("id", $defectIds)->get(), ["defect_status" => "defect"]);
                                 $updateDefects = DB::connection("mysql_sb")->table("output_defects".$request->dept)->whereIn("id", $defectIds)->update([
                                     "defect_status" => "defect",
                                 ]);
@@ -6149,6 +6279,7 @@ class SewingToolsController extends Controller
                     $rejects->where("userpassword.username", $request->line)
                         ->where("master_plan.id", $request->master_plan_id)
                         ->where("output_rejects.so_det_id", $request->so_det_id)
+                        ->whereRaw(OutputDateFilter::on("output_rejects.created_at", $request->tanggal))
                         ->take($request->qty);
 
                     $rejectIds = $rejects->pluck("id")->toArray();
@@ -6195,7 +6326,7 @@ class SewingToolsController extends Controller
                                 }
                             }
 
-                            DB::connection("mysql_sb")->table("output_undo".$request->dept)->insert($undoArray);
+                            $this->insertUndoRows("reject", "output_undo".$request->dept, $request->dept, $undoArray);
 
                             $beforeRejects = DB::connection("mysql_sb")
                                 ->table("output_rejects".$request->dept)
@@ -6219,6 +6350,7 @@ class SewingToolsController extends Controller
                             $deleteRejects = DB::connection("mysql_sb")->table("output_rejects".$request->dept)->whereIn('id', $rejectIds)->delete();
 
                             if ($deleteRejects) {
+                                $this->logUndoUpdate("reject", "output_defects".$request->dept, $request->dept, DB::connection("mysql_sb")->table("output_defects".$request->dept)->whereIn("id", $defectIds)->get(), ["defect_status" => "defect"]);
                                 $updateDefects = DB::connection("mysql_sb")->table("output_defects".$request->dept)->whereIn("id", $defectIds)->update([
                                     "defect_status" => "defect",
                                 ]);
@@ -6384,6 +6516,10 @@ class SewingToolsController extends Controller
         }
     }
 
+    private function masterPlanDate($masterPlanId) {
+        return MasterPlan::where("id", $masterPlanId)->value("tgl_plan");
+    }
+
     // Validasi tanggal tujuan modify (format Y-m-d, tidak melebihi hari ini, bukan periode closing). Return pesan error atau null
     private function modifyDateError($date) {
         $parsedDate = \DateTime::createFromFormat("Y-m-d", (string) $date);
@@ -6477,7 +6613,9 @@ class SewingToolsController extends Controller
             }
         }
 
-        DB::connection("mysql_sb")->table("output_modify_logs")->insert([
+        $batch = UndoHistoryService::hasBatchColumn() ? ['batch_id' => $this->modifyBatchId ??= (string) Str::uuid()] : [];
+
+        DB::connection("mysql_sb")->table("output_modify_logs")->insert($batch + [
             'type'           => $type,
             'action_type'    => $actionType,
             'table_name'     => $tableName,
@@ -6533,18 +6671,35 @@ class SewingToolsController extends Controller
     }
 
     public function undoDefectInOutSubmit(Request $request) {
-        if ($request->kode_numbering) {
-            $kodeNumbering = addQuotesAround($request->kode_numbering);
+        $department = $request->department == "packing" ? "packing" : "qc";
+        $kodeNumbering = $this->parseKodeNumbering($request->kode_numbering);
 
-            // Check Closing
-            $dataCheckClosing = DB::connection('mysql_sb')
-                ->table("output_defect_in_out")
-                ->selectRaw("DATE_FORMAT(created_at, '%Y-%m-%d') as tanggal")
-                ->whereRaw("kode_numbering in (" . $kodeNumbering . ")")
+        if (count($kodeNumbering) < 1) {
+            return ["status" => 400, "message" => "Harap isi kode numbering."];
+        }
+
+        $connection = DB::connection("mysql_sb");
+        $connection->beginTransaction();
+
+        try {
+            // Satu kode bisa ada di QC dan Finishing, undo hanya department yang dipilih
+            $rows = $connection->table("output_defect_in_out")
+                ->where("output_type", $department)
+                ->whereIn("kode_numbering", $kodeNumbering)
+                ->lockForUpdate()
                 ->get();
 
-            foreach ($dataCheckClosing as $data) {
-                if (checkClosingDate($data->tanggal)) {
+            if ($rows->isEmpty()) {
+                $connection->rollBack();
+
+                return ["status" => 400, "message" => "Data Defect In Out ".($department == "packing" ? "FINISHING" : "QC")." tidak ditemukan."];
+            }
+
+            // Check Closing
+            foreach ($rows as $row) {
+                if (checkClosingDate(date("Y-m-d", strtotime($row->created_at)))) {
+                    $connection->rollBack();
+
                     return [
                         "status" => 400,
                         "message" => "Data tidak dapat disimpan karena periode sudah ditutup.",
@@ -6553,41 +6708,36 @@ class SewingToolsController extends Controller
                 }
             }
 
-            $department = $request->department;
+            $result = [];
+            foreach ($rows as $row) {
+                $query = $connection->table("output_defect_in_out")->where("id", $row->id);
 
-            if ($kodeNumbering) {
-                $kodeNumberingOutput = DefectInOut::whereRaw("kode_numbering in (".$kodeNumbering.")")->get();
+                if ($row->status == "reworked") {
+                    // Undo OUT
+                    $after = ["status" => "defect"];
 
-                $result = [];
-                foreach ($kodeNumberingOutput as $output) {
-                    $message = "";
+                    $this->saveModifyLog("defect_in_out_qr", "undo", "output_defect_in_out", $row->id, $department, $row, array_merge((array) $row, $after));
+                    $query->update($after);
 
-                    if ($output->id) {
-                        if ($output->status == "reworked") {
-                            $output->timestamps = false;
-                            $output->status = "defect";
-                            $output->save();
+                    array_push($result, "Defect IN/OUT ".$row->kode_numbering." -> UPDATED TO DEFECT <br>");
+                } else {
+                    // Undo IN
+                    $this->saveModifyLog("defect_in_out_qr", "undo", "output_defect_in_out", $row->id, $department, $row);
+                    $query->delete();
 
-                            $message .= "Defect IN/OUT ".$output->kode_numbering." -> UPDATED TO DEFECT <br>";
-                        } else {
-                            // Defect In Out
-                            $deleteDefectInOut = $output->delete();
-
-                            if ($deleteDefectInOut) {
-                                $message .= "Defect IN/OUT ".$output->kode_numbering." -> DELETED <br>";
-                            } else {
-                                $message .= "Defect IN/OUT ".$output->kode_numbering." -> DELETE FAILED <br>";
-                            }
-                        }
-                    } else {
-                        $message .= "Defect IN/OUT ".$output->kode_numbering." -> NOT FOUND <br>";
-                    }
-
-                    array_push($result, $message);
+                    array_push($result, "Defect IN/OUT ".$row->kode_numbering." -> DELETED <br>");
                 }
-
-                return $result;
             }
+
+            $connection->commit();
+
+            return $result;
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+
+            Log::channel("modifyDefectInOut")->error("Undo Defect In Out (QR) error: ".$e->getMessage());
+
+            return ["status" => 500, "message" => "Terjadi kesalahan sistem: ".$e->getMessage()];
         }
     }
 
@@ -6911,9 +7061,17 @@ class SewingToolsController extends Controller
                         "department" => $undoDepartment,
                         "data" => $data,
                     ], $extra), "undoRejectSubmit");
+
+                    // Log Riwayat Undo (action 'created' dicatat sendiri di bawah)
+                    if (empty($extra)) {
+                        $this->saveModifyLog("undo_reject_qr", "undo", $table, $rowId, $undoDepartment, (object) $data);
+                    }
                 };
 
                 $result = [];
+
+                DB::connection('mysql_sb')->beginTransaction();
+
                 foreach ($kodeNumberingOutput as $output) {
                     $message = "";
 
@@ -7006,6 +7164,7 @@ class SewingToolsController extends Controller
                                 } else {
                                     // Update Defect yang ada
                                     $defectPrevStatus = $currentDefect->defect_status;
+                                    $this->logUndoUpdate("undo_reject_qr", $currentDefect->getTable(), $undoDepartment, [(object) $currentDefect->getRawOriginal()], ["defect_status" => "rejected"]);
                                     $currentDefect->timestamps = false;
                                     $currentDefect->defect_status = 'rejected';
                                     $currentDefect->save();
@@ -7045,6 +7204,14 @@ class SewingToolsController extends Controller
                                 "defect_created" => $defectCreated,
                                 "defect_prev_status" => $defectPrevStatus,
                             ]);
+
+                            // Log Riwayat Undo : baris yang dibuat & data undo yang dihapus
+                            foreach (array_filter([$createdReject, $defectCreated ? $currentDefect : null]) as $created) {
+                                $createdRaw = DB::connection('mysql_sb')->table($created->getTable())->where("id", $created->id)->first();
+                                $this->saveModifyLog("undo_reject_qr", "insert", $created->getTable(), $created->id, $undoDepartment, null, (array) $createdRaw);
+                            }
+
+                            $this->logModifyRows("undo_reject_qr", "undo", $tableName, $undoDepartment, array_filter([$undoRaw]));
 
                             // Hapus data undo yang sudah di-restore agar tidak di-restore dua kali
                             $undoModel->getModel()->newQuery()->where("id", $restoreData->undo_id)->delete();
@@ -7120,6 +7287,8 @@ class SewingToolsController extends Controller
 
                     array_push($result, $message);
                 }
+
+                DB::connection('mysql_sb')->commit();
 
                 return $result;
             }
@@ -7263,6 +7432,44 @@ class SewingToolsController extends Controller
         }
 
         return $result;
+    }
+
+    // Riwayat Undo semua tools sewing + restore per batch
+    public function undoHistory()
+    {
+        return view("sewing.tools.undo-history", [
+            "page" => "dashboard-sewing-eff",
+            "tools" => array_keys(UndoHistoryService::TOOLS),
+            "ready" => UndoHistoryService::hasBatchColumn(),
+        ]);
+    }
+
+    public function getUndoHistory(Request $request, UndoHistoryService $undoHistoryService)
+    {
+        $request->validate([
+            "tgl_awal" => "required|date_format:Y-m-d",
+            "tgl_akhir" => "required|date_format:Y-m-d",
+        ]);
+
+        $result = UndoHistoryService::hasBatchColumn()
+            ? $undoHistoryService->list($request->only(["tgl_awal", "tgl_akhir", "tool", "kode_numbering"]), $request->start, $request->length ?: 25)
+            : ["total" => 0, "data" => []];
+
+        return [
+            "draw" => (int) $request->draw,
+            "recordsTotal" => $result["total"],
+            "recordsFiltered" => $result["total"],
+            "data" => $result["data"],
+        ];
+    }
+
+    public function restoreUndoHistorySubmit(Request $request, UndoHistoryService $undoHistoryService)
+    {
+        if (!$request->batch_id || !UndoHistoryService::hasBatchColumn()) {
+            return ["status" => 400, "message" => "Riwayat undo tidak ditemukan."];
+        }
+
+        return $undoHistoryService->restore((string) $request->batch_id);
     }
 
     public function undoOutputList(Request $request)
@@ -7608,8 +7815,8 @@ class SewingToolsController extends Controller
                     }
                 }
 
-                // DEFECT
-                if ($restore->output_defect_id) {
+                // DEFECT (rework & reject mengurus defect-nya sendiri di bawah)
+                if ($restore->output_defect_id && !$restore->output_rework_id && !$restore->output_reject_id) {
                     array_push($defect, [
                         "master_plan_id" => $restore->master_plan_id,
                         "so_det_id" => $restore->so_det_id,
@@ -7646,7 +7853,7 @@ class SewingToolsController extends Controller
                     if (!$currentDefect) {
                         // Create Defect
                         if ($department == "packing") {
-                            $createDefect = DefectPacking::create([
+                            $createDefect = DefectPacking::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 "kode_numbering" => $restore->kode_numbering,
@@ -7662,7 +7869,7 @@ class SewingToolsController extends Controller
                                 "updated_at" => $restore->updated_at,
                             ]);
                         } else {
-                            $createDefect = Defect::create([
+                            $createDefect = Defect::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 "kode_numbering" => $restore->kode_numbering,
@@ -7684,16 +7891,17 @@ class SewingToolsController extends Controller
 
                     // Create Rework
                     if ($department == "packing") {
-                        $createRework = ReworkPacking::create([
+                        $createRework = ReworkPacking::forceCreate([
                             "defect_id" => $currentDefect ? $currentDefect->id : '',
                             "status" => "NORMAL",
                             "created_at" => $restore->created_at,
                             "updated_at" => $restore->updated_at,
                         ]);
                     } else {
-                        $createRework = Rework::create([
+                        $createRework = Rework::forceCreate([
                             "defect_id" => $currentDefect ? $currentDefect->id : '',
                             "status" => "NORMAL",
+                            "created_by" => $restore->created_by,
                             "created_at" => $restore->created_at,
                             "updated_at" => $restore->updated_at,
                         ]);
@@ -7702,7 +7910,7 @@ class SewingToolsController extends Controller
                     if ($createRework) {
                         // Create RFT
                         if ($department == "packing") {
-                            $createRft = RftPacking::create([
+                            $createRft = RftPacking::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 'status' => 'REWORK',
@@ -7714,7 +7922,7 @@ class SewingToolsController extends Controller
                                 "updated_at" => $restore->updated_at,
                             ]);
                         } else {
-                            $createRft = Rft::create([
+                            $createRft = Rft::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 'status' => 'REWORK',
@@ -7764,7 +7972,7 @@ class SewingToolsController extends Controller
                         if (!$currentDefect) {
                             // Create REJECT
                             if ($department == "packing") {
-                                $createDefect = DefectPacking::create([
+                                $createDefect = DefectPacking::forceCreate([
                                     "master_plan_id" => $restore->master_plan_id,
                                     "so_det_id" => $restore->so_det_id,
                                     "kode_numbering" => $restore->kode_numbering,
@@ -7780,7 +7988,7 @@ class SewingToolsController extends Controller
                                     "updated_at" => $restore->updated_at,
                                 ]);
                             } else {
-                                $createDefect = Defect::create([
+                                $createDefect = Defect::forceCreate([
                                     "master_plan_id" => $restore->master_plan_id,
                                     "so_det_id" => $restore->so_det_id,
                                     "kode_numbering" => $restore->kode_numbering,
@@ -8211,8 +8419,13 @@ class SewingToolsController extends Controller
 
                         $this->deletePackingReturnRows("output_reject_packing_po_return", "reject", $return, $step->rows, $undoAt);
 
-                        $connection->table("output_defect_packing_po_return")->whereIn("id", $step->rows->pluck("defect_return_id")->filter())->update(["defect_status" => "defect"]);
-                        $connection->table("output_rfts_packing_po_return")->where("id", $return->id)->update(["status" => $step->has_defect ? "defect" : "rft"]);
+                        $defectReturns = $connection->table("output_defect_packing_po_return")->whereIn("id", $step->rows->pluck("defect_return_id")->filter())->get();
+                        $this->logUndoUpdate("undo_packing_return", "output_defect_packing_po_return", "qc_fns_pck_return", $defectReturns, ["defect_status" => "defect"]);
+                        $connection->table("output_defect_packing_po_return")->whereIn("id", $defectReturns->pluck("id"))->update(["defect_status" => "defect"]);
+
+                        $returnStatus = ["status" => $step->has_defect ? "defect" : "rft"];
+                        $this->logUndoUpdate("undo_packing_return", "output_rfts_packing_po_return", "qc_fns_pck_return", [$return], $returnStatus);
+                        $connection->table("output_rfts_packing_po_return")->where("id", $return->id)->update($returnStatus);
 
                         $result[] = "REJECT '".$return->kode_numbering."' -> ".($step->has_defect ? "DEFECT" : "WAITING");
 
@@ -8220,10 +8433,7 @@ class SewingToolsController extends Controller
                     case "rework" :
                         $reworkReset = ["defect_status" => "defect", "reworked_by" => null, "reworked_at" => null];
 
-                        foreach ($step->rows as $row) {
-                            $this->saveModifyLog("undo_packing_return", "modify", "output_defect_packing_po_return", $row->id, "qc_fns_pck_return", $row, array_merge((array) $row, $reworkReset));
-                        }
-
+                        $this->logUndoUpdate("undo_packing_return", "output_defect_packing_po_return", "qc_fns_pck_return", $step->rows, $reworkReset);
                         $connection->table("output_defect_packing_po_return")->whereIn("id", $ids)->update($reworkReset);
 
                         $result[] = "REWORK '".$return->kode_numbering."' -> DEFECT";
@@ -8237,6 +8447,7 @@ class SewingToolsController extends Controller
 
                         $this->deletePackingReturnRows("output_defect_packing_po_return", "defect", $return, $step->rows, $undoAt);
 
+                        $this->logUndoUpdate("undo_packing_return", "output_rfts_packing_po_return", "qc_fns_pck_return", [$return], ["status" => "rft"]);
                         $connection->table("output_rfts_packing_po_return")->where("id", $return->id)->update(["status" => "rft"]);
 
                         $result[] = "DEFECT '".$return->kode_numbering."' -> WAITING";
@@ -8267,7 +8478,7 @@ class SewingToolsController extends Controller
         foreach ($rows as $row) {
             $this->saveModifyLog("undo_packing_return", "delete", $table, $row->id, "qc_fns_pck_return", $row);
 
-            UndoPackingPoReturn::insert([
+            $this->insertUndoRows("undo_packing_return", "output_undo_packing_po_return", "qc_fns_pck_return", [[
                 "master_plan_id" => $row->master_plan_id,
                 "so_det_id" => $row->so_det_id,
                 "po_id" => $return->ppic_master_id,
@@ -8287,7 +8498,7 @@ class SewingToolsController extends Controller
                 "updated_at" => $row->updated_at,
                 "undo_by_nds" => Auth::user()->id,
                 "undo_at" => $undoAt,
-            ]);
+            ]]);
         }
 
         DB::connection("mysql_sb")->table($table)->whereIn("id", $rows->pluck("id"))->delete();
@@ -8567,8 +8778,8 @@ class SewingToolsController extends Controller
                     }
                 }
 
-                // DEFECT
-                if ($restore->output_defect_id) {
+                // DEFECT (rework & reject mengurus defect-nya sendiri di bawah)
+                if ($restore->output_defect_id && !$restore->output_rework_id && !$restore->output_reject_id) {
                     array_push($defect, [
                         "master_plan_id" => $restore->master_plan_id,
                         "so_det_id" => $restore->so_det_id,
@@ -8605,7 +8816,7 @@ class SewingToolsController extends Controller
                     if (!$currentDefect) {
                         // Create Defect
                         if ($department == "packing") {
-                            $createDefect = DefectPacking::create([
+                            $createDefect = DefectPacking::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 "kode_numbering" => $restore->kode_numbering,
@@ -8621,7 +8832,7 @@ class SewingToolsController extends Controller
                                 "updated_at" => $restore->updated_at,
                             ]);
                         } else {
-                            $createDefect = Defect::create([
+                            $createDefect = Defect::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 "kode_numbering" => $restore->kode_numbering,
@@ -8643,16 +8854,17 @@ class SewingToolsController extends Controller
 
                     // Create Rework
                     if ($department == "packing") {
-                        $createRework = ReworkPacking::create([
+                        $createRework = ReworkPacking::forceCreate([
                             "defect_id" => $currentDefect ? $currentDefect->id : '',
                             "status" => "NORMAL",
                             "created_at" => $restore->created_at,
                             "updated_at" => $restore->updated_at,
                         ]);
                     } else {
-                        $createRework = Rework::create([
+                        $createRework = Rework::forceCreate([
                             "defect_id" => $currentDefect ? $currentDefect->id : '',
                             "status" => "NORMAL",
+                            "created_by" => $restore->created_by,
                             "created_at" => $restore->created_at,
                             "updated_at" => $restore->updated_at,
                         ]);
@@ -8661,7 +8873,7 @@ class SewingToolsController extends Controller
                     if ($createRework) {
                         // Create RFT
                         if ($department == "packing") {
-                            $createRft = RftPacking::create([
+                            $createRft = RftPacking::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 'status' => 'REWORK',
@@ -8673,7 +8885,7 @@ class SewingToolsController extends Controller
                                 "updated_at" => $restore->updated_at,
                             ]);
                         } else {
-                            $createRft = Rft::create([
+                            $createRft = Rft::forceCreate([
                                 "master_plan_id" => $restore->master_plan_id,
                                 "so_det_id" => $restore->so_det_id,
                                 'status' => 'REWORK',
@@ -8723,7 +8935,7 @@ class SewingToolsController extends Controller
                         if (!$currentDefect) {
                             // Create REJECT
                             if ($department == "packing") {
-                                $createDefect = DefectPacking::create([
+                                $createDefect = DefectPacking::forceCreate([
                                     "master_plan_id" => $restore->master_plan_id,
                                     "so_det_id" => $restore->so_det_id,
                                     "kode_numbering" => $restore->kode_numbering,
@@ -8739,7 +8951,7 @@ class SewingToolsController extends Controller
                                     "updated_at" => $restore->updated_at,
                                 ]);
                             } else {
-                                $createDefect = Defect::create([
+                                $createDefect = Defect::forceCreate([
                                     "master_plan_id" => $restore->master_plan_id,
                                     "so_det_id" => $restore->so_det_id,
                                     "kode_numbering" => $restore->kode_numbering,
@@ -8962,13 +9174,14 @@ class SewingToolsController extends Controller
             }
         }
 
-        $message = [];
-        $sewingSecondaryIn = SewingSecondaryIn::whereRaw("kode_numbering in (".$kodeNumbering.")")->get();
-        foreach ($sewingSecondaryIn as $secondaryIn) {
-            $secondaryIn->delete();
+        $message = DB::connection("mysql_sb")->transaction(function () use ($kodeNumbering) {
+            $rows = DB::connection("mysql_sb")->table("output_secondary_in")->whereRaw("kode_numbering in (".$kodeNumbering.")")->lockForUpdate()->get();
 
-            array_push($message, $secondaryIn->kode_numbering." berhasil dihapus");
-        }
+            $this->logModifyRows("secondary_in_qr", "undo", "output_secondary_in", null, $rows);
+            DB::connection("mysql_sb")->table("output_secondary_in")->whereIn("id", $rows->pluck("id"))->delete();
+
+            return $rows->map(fn ($row) => $row->kode_numbering." berhasil dihapus")->all();
+        });
 
         return array(
             "message" => implode("<br>", $message)
@@ -9173,10 +9386,25 @@ class SewingToolsController extends Controller
 
     public function deleteInjectMutasiSewing(Request $request)
     {
-        DB::connection('mysql_sb')
-            ->table('inject_mutasi_sewing')
-            ->whereIn('no', $request->ids)
-            ->delete();
+        $ids = (array) $request->ids;
+
+        DB::connection('mysql_sb')->transaction(function () use ($ids) {
+            $rows = DB::connection('mysql_sb')
+                ->table('inject_mutasi_sewing')
+                ->whereIn('no', $ids)
+                ->lockForUpdate()
+                ->get();
+
+            // Primary key tabel ini "no", bukan "id"
+            foreach ($rows as $row) {
+                $this->saveModifyLog('inject_mutasi_sewing', 'delete', 'inject_mutasi_sewing', $row->no, null, $row);
+            }
+
+            DB::connection('mysql_sb')
+                ->table('inject_mutasi_sewing')
+                ->whereIn('no', $rows->pluck('no'))
+                ->delete();
+        });
 
         return response()->json([
             'status' => 200,
@@ -9531,14 +9759,14 @@ class SewingToolsController extends Controller
             }
         }
 
-        // 2. Mulai Database Transaction
-        DB::beginTransaction();
+        // 2. Mulai Database Transaction (semua tabelnya ada di mysql_sb)
+        DB::connection("mysql_sb")->beginTransaction();
 
         try {
             $deletePackingPo = RftPackingPo::whereIn("kode_numbering", $kodeNumbering)->get();
 
             if ($deletePackingPo->isEmpty()) {
-                DB::rollBack();
+                DB::connection("mysql_sb")->rollBack();
                 return [
                     "status" => 404,
                     "message" => "Data Packing PO tidak ditemukan."
@@ -9570,6 +9798,8 @@ class SewingToolsController extends Controller
                     "undo_at"             => Carbon::now(),
                 ];
 
+                $this->saveModifyLog("packing_po_delete", "delete", "output_rfts_packing_po", $packingPo->id, "_packing_po", (object) $packingPo->getRawOriginal());
+
                 $packingPo->delete();
             }
 
@@ -9594,20 +9824,22 @@ class SewingToolsController extends Controller
                     'undo_at'             => Carbon::now()
                 ];
 
+                $this->saveModifyLog("packing_po_delete", "delete", "output_gudang_stok", $gudangStok->id, "_packing_po", (object) $gudangStok->getRawOriginal());
+
                 $gudangStok->delete();
             }
 
             // Insert log undo jika array tidak kosong
             if (!empty($undoPackingPoArray)) {
-                UndoPackingPo::insert($undoPackingPoArray);
+                $this->insertUndoRows("packing_po_delete", "output_undo_packing_po", "_packing_po", $undoPackingPoArray);
             }
 
             if (!empty($undoGudangStokArray)) {
-                UndoGudangStok::insert($undoGudangStokArray);
+                $this->insertUndoRows("packing_po_delete", "output_undo_gudang_stok", "_packing_po", $undoGudangStokArray);
             }
 
             // Commit seluruh perubahan jika semua proses sukses
-            DB::commit();
+            DB::connection("mysql_sb")->commit();
 
             return [
                 "status" => 200,
@@ -9616,7 +9848,7 @@ class SewingToolsController extends Controller
 
         } catch (\Exception $e) {
             // Rollback semua query jika terjadi kesalahan/error
-            DB::rollBack();
+            DB::connection("mysql_sb")->rollBack();
 
             // Optional: Log pesan error untuk pemeliharaan
             Log::error("Error pada modifyPackingPoDelete: " . $e->getMessage());

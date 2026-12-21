@@ -33,7 +33,7 @@
         <div class="card-body">
             <div class="mb-3">
                 <label class="form-label">Departemen</label>
-                <select class="form-select select2bs4" id="dept" onchange="getMasterPlanRejectInOutSize()">
+                <select class="form-select select2bs4" id="dept" onchange="getMasterPlan(); getMasterPlanRejectInOutSize()">
                     <option value="qc">QC</option>
                     <option value="packing">FINISHING</option>
                     <option value="finishing_proses">FINISHING PROSES</option>
@@ -41,7 +41,7 @@
                 </select>
             </div>
             <div class="mb-3">
-                <label class="form-label">Tanggal</label>
+                <label class="form-label">Tanggal Output</label>
                 <input type="date" class="form-control" id="tanggal" onchange="getMasterPlan()" min="{{ periodeClosingMinDate() }}">
             </div>
             <div class="mb-3">
@@ -250,20 +250,23 @@
 
                 $.ajax({
                     type: "get",
-                    url: "{{ route('get-master-plan') }}",
+                    url: "{{ route('get-master-plan-by-output-date') }}",
                     data: {
+                        source: "reject_in_out",
+                        department: $("#dept").val(),
                         tanggal: $("#tanggal").val(),
                         line: $("#line").val(),
                     },
                     dataType: "json",
                     success: function (response) {
-                        if (response.length > 0) {
-                            let select = document.getElementById("master_plan");
+                        let select = document.getElementById("master_plan");
+                        select.innerHTML = "<option value=''>"+(response.length > 0 ? "Select Master Plan" : "Tidak ada output di tanggal ini")+"</option>";
 
+                        if (response.length > 0) {
                             response.forEach(item => {
                                 let option = document.createElement("option");
                                 option.value = item.id;
-                                option.innerText = item.no_ws+" | "+item.style+" | "+item.color+(item.cancel == 'Y' ? ' | CANCELLED' : '');
+                                option.innerText = "Plan "+item.tanggal+" | "+item.no_ws+" | "+item.style+" | "+item.color+(item.cancel == 'Y' ? ' | CANCELLED' : '');
 
                                 select.appendChild(option);
                             });
@@ -297,6 +300,7 @@
                 url: "{{ route('get-master-plan-reject-in-out-size') }}",
                 data: {
                     id: $("#master_plan").val(),
+                    tanggal: $("#tanggal").val(),
                     department: $("#dept").val(),
                     grade: $("#grade").val(),
                 },

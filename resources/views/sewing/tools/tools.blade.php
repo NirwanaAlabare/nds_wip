@@ -82,7 +82,7 @@
                     <h5 class="text-sb-secondary fw-bold mt-3">Transfer Data</h5>
                 </div>
                 <div class="col-md-4">
-                    <a href="{{ route('sewing-transfer-output') }}" type="button" class="home-item" data-keywords="transfer pindah output line">    
+                    <a href="{{ route('sewing-transfer-output') }}" type="button" class="home-item" data-keywords="transfer pindah output line">
                         <div class="card">
                             <div class="card-body">
                                 <h5 class="text-sb mb-0"> <i class="fa-solid fa-arrow-right-arrow-left"></i> Transfer Output
@@ -210,6 +210,15 @@
                 </div>
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">History</h5>
+                </div>
+                <div class="col-md-4">
+                    <a href="{{ route('undo-history') }}" class="home-item" data-keywords="history riwayat undo restore semua log batal">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Undo</h5>
+                            </div>
+                        </div>
+                    </a>
                 </div>
                 <div class="col-md-4">
                     <a href="{{ route('undo-output-list') }}" class="home-item" data-keywords="history riwayat undo output log">

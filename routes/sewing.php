@@ -198,6 +198,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/master-plan-null-gambar', 'getMasterPlanNullGambar')->name('master-plan-null-gambar');
         Route::post('/update-master-plan-gambar', 'updateMasterPlanGambar')->name('update-master-plan-gambar');
 
+        // Master plan berdasarkan tanggal output (dipakai Modify Output / Defect / Secondary / Reject In Out)
+        Route::get('/get-master-plan-by-output-date', 'getMasterPlanByOutputDate')->name("get-master-plan-by-output-date");
+
         // Modify Output Manual
         Route::get('/modify-output', 'modifyOutput')->name("modify-output");
         Route::post('/modify-output/action', 'modifyOutputAction')->name("modify-output-action");
@@ -223,6 +226,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/restore-undo', 'restoreUndo')->name("restore-undo");
         Route::post('/restore-undo-submit', 'restoreUndoSubmit')->name("restore-undo-submit");
         Route::post('/change-output-date-submit', 'changeOutputDateSubmit')->name("change-output-date-submit");
+
+        // Riwayat Undo (semua tools)
+        Route::get('/undo-history', 'undoHistory')->name("undo-history");
+        Route::get('/get-undo-history', 'getUndoHistory')->name("get-undo-history");
+        Route::post('/restore-undo-history-submit', 'restoreUndoHistorySubmit')->name("restore-undo-history-submit");
 
         // Undo Output List
         Route::get('/undo-output-list', 'undoOutputList')->name("undo-output-list");
