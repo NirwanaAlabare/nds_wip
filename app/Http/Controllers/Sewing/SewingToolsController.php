@@ -716,7 +716,7 @@ class SewingToolsController extends Controller
      * key => [koneksi, nama procedure, label]
      */
     private const REFRESH_REKAP_PROCEDURES = [
-        'mut_wip' => ['mysql_sb', 'get_mut_wip_tmp_new', 'Mutasi WIP (signalbit)'],
+        'mut_wip' => ['mysql_sb', 'get_mut_wip_tmp_new_1', 'Mutasi WIP (signalbit)'],
         'reject_out_rekap' => ['mysql', 'get_output_reject_out_rekap', 'Rekap Reject Out (laravel_nds)'],
     ];
 
