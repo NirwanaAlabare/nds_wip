@@ -4962,7 +4962,7 @@ class ReportMutasiOutputController extends Controller
      *   3. MAX antar panel & part per so_det
      * Panel part complement mengikuti part_custom (set_part_status per color), sama seperti DC Set.
      */
-    private function queryLoadingMutasiOutputMax($from, $to)
+    private function queryLoadingMutasiOutputMax($from, $to, $startDate = null)
     {
         // Part complement dihitung di panel asalnya, kecuali part_custom mengubah statusnya untuk color tsb
         $panel = "(CASE WHEN COALESCE(pcust.set_part_status, pd.part_status) = 'complement' THEN COALESCE(p_com.panel, p.panel) ELSE p.panel END)";
@@ -4998,7 +4998,7 @@ class ReportMutasiOutputController extends Controller
                     LEFT JOIN laravel_nds.part p ON p.id = pd.part_id
                     LEFT JOIN laravel_nds.part_detail pd_com ON pd_com.id = pd.from_part_detail
                     LEFT JOIN laravel_nds.part p_com ON p_com.id = pd_com.part_id
-                    LEFT JOIN laravel_nds.part_custom pcust ON pcust.part_id = p.id AND pcust.part_detail_id = pd.id AND pcust.color = msb.color AND ".DcService::partCustomCondition('ll.tanggal_loading', 'fc')."
+                    LEFT JOIN laravel_nds.part_custom pcust ON pcust.part_id = p.id AND pcust.part_detail_id = pd.id AND pcust.color = msb.color AND ".DcService::partCustomCondition('ll.tanggal_loading', 'fc', 's', '1=1', $startDate ?? $from)."
                     LEFT JOIN laravel_nds.master_part mp ON mp.id = pd.master_part_id
                     WHERE
                         ll.tanggal_loading BETWEEN '$from' AND '$to'
@@ -5213,7 +5213,7 @@ class ReportMutasiOutputController extends Controller
                 UNION ALL
                 SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMin($loading_base_start, $loading_base_end) . ") base_bulan
                 UNION ALL
-                SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMax($loading_cutover, $prev_date) . ") sejak_cutover
+                SELECT id_so_det, qty_loading FROM (" . $this->queryLoadingMutasiOutputMax($loading_cutover, $prev_date, $start_date) . ") sejak_cutover
             ) loading_awal
             GROUP BY id_so_det
         ";

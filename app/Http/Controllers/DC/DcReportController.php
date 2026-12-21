@@ -482,7 +482,7 @@ class DcReportController extends Controller
                     0 loading,
                     0 adjustment
                 FROM (
-                    ".$this->queryMutasiWipDcSetRingan($tglSaldo, $sebelum)."
+                    ".$this->queryMutasiWipDcSetRingan($tglSaldo, $sebelum, $dateFrom)."
                 ) sebelum
             ";
         }
@@ -525,7 +525,10 @@ class DcReportController extends Controller
     // Tidak memakai query DC lengkap (saldo before, secondary, dll) karena saldo awal DC Set
     // diambil dari saldo tersimpan / mutasi sebelumnya, dan adjustment DC per panel sudah tidak berlaku.
     // Logika masuk & loading mengikuti DcService::buildBaseCte (dc_current_saldo) & dc_loading_inject / dc_in_dump.
-    private function queryMutasiWipDcSetRingan($dateFrom, $dateTo){
+    // $startDate = tanggal awal laporan (beda dengan $dateFrom saat menghitung mutasi sebelum periode)
+    private function queryMutasiWipDcSetRingan($dateFrom, $dateTo, $startDate = null){
+
+        $startDate = $startDate ?? $dateFrom;
 
         $filterStocker = "
             (s.cancel IS NULL OR s.cancel != 'y') and
@@ -542,7 +545,7 @@ class DcReportController extends Controller
             left join part p on p.id = pd.part_id
             left join part_detail pd_com on pd_com.id = pd.from_part_detail
             left join part p_com on p_com.id = pd_com.part_id
-            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition($tglTrans)."
+            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".DcService::partCustomCondition($tglTrans, null, 's', '1=1', $startDate)."
             left join master_part mp on mp.id = pd.master_part_id
         ";
 
