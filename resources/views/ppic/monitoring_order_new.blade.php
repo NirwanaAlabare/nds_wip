@@ -1492,9 +1492,8 @@
                 return;
             }
             const L = swOf();
-            // sama seperti mockup: kartu hanya tampil kalau order ini punya transaksi switching
-            card.hidden = !L.length;
-            if (!L.length) return;
+            // kartu selalu tampil; kalau tidak ada switching semua kotak 0 / "Tidak ada" (tidak bisa diklik)
+            card.hidden = false;
             const sum = d => L.filter(s => s.dir === d).reduce((a, s) => a + s.qty, 0), cnt = d => L.filter(s => s.dir === d).length;
             const net = sum('in') - sum('out');
             const last = L.reduce((a, s) => s.at > a ? s.at : a, '');
