@@ -2011,6 +2011,10 @@ class GeneralController extends Controller
     }
 
     public function getOutput(Request $request) {
+        if ($request->department == "qc_fns_pck_return") {
+            return $this->getOutputPackingReturn($request);
+        }
+
         if ($request->kode_numbering) {
             $kodeNumbering = addQuotesAround($request->kode_numbering);
         } else {
@@ -2079,6 +2083,29 @@ class GeneralController extends Controller
         );
 
         return Datatables::of($kodeNumberingOutput)->toJson();
+    }
+
+    // QC Finishing Packing Return : return yang masih menunggu (rft), defect & reject mati
+    private function getOutputPackingReturn(Request $request) {
+        $kodeNumbering = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) $request->kode_numbering))));
+
+        $returnQuery = function ($table, $prefix) use ($kodeNumbering) {
+            return DB::connection("mysql_sb")->table($table." as output")
+                ->join("output_rfts_packing_po_return as retur", "retur.id", "=", "output.output_rfts_packing_po_return_id")
+                ->leftJoin("output_defect_types", "output_defect_types.id", "=", "output.".$prefix."_type_id")
+                ->whereIn("retur.kode_numbering", $kodeNumbering)
+                ->selectRaw("retur.kode_numbering, 'qc fns pck retur' as type, retur.kpno as ws, retur.style, retur.color, retur.size, output.".$prefix."_status as status, retur.line_qc_finishing as sewing_line, output.updated_at, output_defect_types.defect_type as defect, output_defect_types.allocation");
+        };
+
+        $output = DB::connection("mysql_sb")->table("output_rfts_packing_po_return as retur")
+            ->whereIn("retur.kode_numbering", $kodeNumbering)
+            ->where("retur.status", "rft")
+            ->selectRaw("retur.kode_numbering, 'qc fns pck retur' as type, retur.kpno as ws, retur.style, retur.color, retur.size, retur.status, retur.line_qc_finishing as sewing_line, retur.updated_at, '-' as defect, '-' as allocation")
+            ->get()
+            ->concat($returnQuery("output_defect_packing_po_return", "defect")->get())
+            ->concat($returnQuery("output_reject_packing_po_return", "reject")->where("output.reject_status", "mati")->get());
+
+        return Datatables::of($output)->toJson();
     }
 
     public function getMasterPlan(Request $request) {
@@ -2222,15 +2249,15 @@ class GeneralController extends Controller
                 FROM
                 (
                     SELECT output.*, act_costing.id as id_ws, act_costing.kpno as ws, act_costing.styleno style, so_det.color, so_det.size, so_det.dest, userpassword.username as sewing_line ".($request->department == "_packing_po" ? ", COALESCE(ppic_master_so.po, UPPER(NULLIF(output.alokasi, ''))) as po " : '')." FROM (
-                        select master_plan_id, so_det_id, created_by, ".($request->department == "_packing_po" ? ' po_id, created_by_username, created_by_line, alokasi, ' : '')." kode_numbering, id, created_at, updated_at, 'RFT' as status, '-' as defect, '-' as allocation from output_rfts".$request->department." as output_rfts WHERE status = 'NORMAL' and master_plan_id = '".$request->id."'
+                        select master_plan_id, so_det_id, created_by, ".($request->department == "_packing_po" ? ' po_id, created_by_username, created_by_line, alokasi, ' : '')." kode_numbering, id, created_at, updated_at, 'RFT' as status, '-' as defect, '-' as allocation from output_rfts".$request->department." as output_rfts WHERE status = 'NORMAL' and master_plan_id = '".$request->id."' and ".\App\Services\OutputDateFilter::on("output_rfts.created_at", $request->tanggal)."
                         ".
                         (
                             $request->department != "_packing_po" ?
                                 "
                                     UNION
-                                    select master_plan_id, so_det_id, created_by, kode_numbering, output_defects.id, output_defects.created_at, output_defects.updated_at, UPPER(defect_status) as status, output_defect_types.defect_type as defect, output_defect_types.allocation from output_defects".$request->department." as output_defects left join output_defect_types on output_defect_types.id = output_defects.defect_type_id WHERE master_plan_id = '".$request->id."'
+                                    select master_plan_id, so_det_id, created_by, kode_numbering, output_defects.id, output_defects.created_at, output_defects.updated_at, UPPER(defect_status) as status, output_defect_types.defect_type as defect, output_defect_types.allocation from output_defects".$request->department." as output_defects left join output_defect_types on output_defect_types.id = output_defects.defect_type_id WHERE master_plan_id = '".$request->id."' and ".\App\Services\OutputDateFilter::onDefect($request->department, $request->tanggal)."
                                     UNION
-                                    select master_plan_id, so_det_id, created_by, kode_numbering, output_rejects.id, output_rejects.created_at, output_rejects.updated_at, UPPER(reject_status) as status, output_defect_types.defect_type as defect, output_defect_types.allocation from output_rejects".$request->department." as output_rejects left join output_defect_types on output_defect_types.id = output_rejects.reject_type_id WHERE reject_status = 'mati' and master_plan_id = '".$request->id."'
+                                    select master_plan_id, so_det_id, created_by, kode_numbering, output_rejects.id, output_rejects.created_at, output_rejects.updated_at, UPPER(reject_status) as status, output_defect_types.defect_type as defect, output_defect_types.allocation from output_rejects".$request->department." as output_rejects left join output_defect_types on output_defect_types.id = output_rejects.reject_type_id WHERE reject_status = 'mati' and master_plan_id = '".$request->id."' and ".\App\Services\OutputDateFilter::on("output_rejects.created_at", $request->tanggal)."
                                 "
                             :
                             (
@@ -2241,7 +2268,7 @@ class GeneralController extends Controller
                                 LEFT JOIN output_rejects orj ON orj.id = output_rejects.reject_id and output_rejects.department = 'qc'
                                 LEFT JOIN output_rejects_packing orp ON orp.id = output_rejects.reject_id and output_rejects.department = 'packing'
                                 left join output_defect_types on output_defect_types.id = COALESCE(orj.reject_type_id, orp.reject_type_id)
-                                WHERE output_rejects.type = 'reject' and output_rejects.master_plan_id = '".$request->id."'
+                                WHERE output_rejects.type = 'reject' and output_rejects.master_plan_id = '".$request->id."' and ".\App\Services\OutputDateFilter::on("output_rejects.created_at", $request->tanggal)."
                                 "
                                 :
                                 ""
