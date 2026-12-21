@@ -34,6 +34,7 @@ use App\Models\SignalBit\SoDet;
 use App\Models\SignalBit\Undo;
 use App\Models\SignalBit\UndoPacking;
 use App\Models\SignalBit\UndoPackingPo;
+use App\Models\SignalBit\UndoPackingPoReturn;
 use App\Models\SignalBit\UndoGudangStok;
 use App\Models\SignalBit\UserLine;
 use App\Models\SignalBit\UserSbWip;
@@ -2980,6 +2981,10 @@ class SewingToolsController extends Controller
     }
 
     public function undoOutputSubmit(Request $request) {
+        if ($request->department == "qc_fns_pck_return") {
+            return $this->undoPackingReturn($request);
+        }
+
         if ($request->kode_numbering) {
             $kodeNumbering = addQuotesAround($request->kode_numbering);
 
@@ -3204,7 +3209,7 @@ class SewingToolsController extends Controller
     public function changeOutputDateSubmit(Request $request) {
         $request->validate([
             'kode_numbering' => 'required',
-            'department' => 'required|in:qc,packing,packing_po',
+            'department' => 'required|in:qc,packing,packing_po,qc_fns_pck_return',
             'tanggal' => 'required|date_format:Y-m-d',
         ]);
 
@@ -3218,7 +3223,8 @@ class SewingToolsController extends Controller
             return ["status" => 400, "message" => "Kode numbering tidak boleh kosong."];
         }
 
-        $department = ($request->department == "packing_po" ? "_packing_po" : ($request->department == "packing" ? "_packing" : ""));
+        $isPackingReturn = $request->department == "qc_fns_pck_return";
+        $department = ($isPackingReturn ? "_packing_po_return" : ($request->department == "packing_po" ? "_packing_po" : ($request->department == "packing" ? "_packing" : "")));
         $newDate = $request->tanggal;
 
         if (checkClosingDate($newDate)) {
@@ -3235,7 +3241,12 @@ class SewingToolsController extends Controller
         $targets = [];
         $targets["output_rfts".$department] = [$connection->table("output_rfts".$department)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateColumns];
 
-        if ($department != "_packing_po") {
+        if ($isPackingReturn) {
+            $returnIds = $targets["output_rfts".$department][0]->pluck("id");
+
+            $targets["output_defect".$department] = [$connection->table("output_defect".$department)->whereIn("output_rfts_packing_po_return_id", $returnIds)->get(), $dateReworkColumns];
+            $targets["output_reject".$department] = [$connection->table("output_reject".$department)->whereIn("output_rfts_packing_po_return_id", $returnIds)->get(), $dateColumns];
+        } else if ($department != "_packing_po") {
             $targets["output_defects".$department] = [$connection->table("output_defects".$department)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateColumns];
             $targets["output_rejects".$department] = [$connection->table("output_rejects".$department)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateColumns];
 
@@ -3244,9 +3255,11 @@ class SewingToolsController extends Controller
                 $defectIds->isNotEmpty() ? $connection->table("output_reworks".$department)->whereIn("defect_id", $defectIds)->get() : collect(),
                 $dateColumns
             ];
+        }
 
-            // Defect In Out & QC Reject (Reject In), output_type : qc / packing (finishing)
-            $outputType = $department == "_packing" ? "packing" : "qc";
+        // Defect In Out & QC Reject (Reject In), output_type : qc / packing (finishing) / qc_fns_pck_return
+        if ($department != "_packing_po") {
+            $outputType = $isPackingReturn ? "qc_fns_pck_return" : ($department == "_packing" ? "packing" : "qc");
 
             $targets["output_defect_in_out"] = [$connection->table("output_defect_in_out")->where("output_type", $outputType)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateReworkColumns];
             $targets["output_reject_in"] = [$connection->table("output_reject_in")->where("output_type", $outputType)->whereIn("kode_numbering", $kodeNumberingList)->get(), $dateReworkColumns];
@@ -3273,7 +3286,9 @@ class SewingToolsController extends Controller
         $labels = [
             "output_rfts" => "RFT",
             "output_defects" => "DEFECT",
+            "output_defect" => "DEFECT",
             "output_rejects" => "REJECT",
+            "output_reject" => "REJECT",
             "output_reworks" => "REWORK",
             "output_defect_in_out" => "DEFECT IN OUT",
             "output_reject_in" => "QC REJECT",
@@ -3957,13 +3972,16 @@ class SewingToolsController extends Controller
         return view("sewing.tools.modify-reject-in-out", ["lines" => $lines, "orders" => $orders, "grades" => $grades, "page" => "dashboard-sewing-eff"]);
     }
 
-    // Department (qc / packing / finishing_proses) -> [output_type di output_reject_in, suffix tabel output_rejects/defects/undo]
+    // Department (qc / packing / finishing_proses / qc_fns_pck_return) -> [output_type di output_reject_in, suffix tabel output_rejects/defects/undo]
     private function rejectInOutDepartment($dept) {
         switch ($dept) {
             case "packing":
                 return ["packing", "_packing"];
             case "finishing_proses":
                 return ["finishing_proses", ""];
+            case "qc_fns_pck_return":
+                // Reject asal di output_reject_packing_po_return (tanpa suffix)
+                return ["qc_fns_pck_return", ""];
         }
 
         return ["qc", ""];
@@ -4095,6 +4113,8 @@ class SewingToolsController extends Controller
 
         [$outputType, $suffix] = $this->rejectInOutDepartment($request->dept);
         $isFinishingProses = $outputType == "finishing_proses";
+        $isPackingReturn = $outputType == "qc_fns_pck_return";
+        $rejectTable = $isPackingReturn ? "output_reject_packing_po_return" : "output_rejects".$suffix;
         $type = $request->type;
         $label = $typeLabels[$type];
         $logType = "reject_".rtrim($type, "_");
@@ -4107,7 +4127,7 @@ class SewingToolsController extends Controller
             $rows = $this->rejectInOutBaseQuery($request->dept, $request->master_plan_id, $request->grade)
                 ->selectRaw("output_reject_in.*, output_reject_out_detail.id as reject_out_detail_id, output_reject_out_detail.created_at as out_created_at".
                     // source_created_at : tanggal reject asal (untuk validasi tanggal tujuan REJECT IN)
-                    ($isFinishingProses ? ", output_secondary_in.rft_id as fp_rft_id, output_rfts.created_at as fp_rft_created_at, output_secondary_out_reject.created_at as source_created_at" : ", (SELECT src.created_at FROM output_rejects".$suffix." src WHERE src.id = output_reject_in.reject_id) as source_created_at"))
+                    ($isFinishingProses ? ", output_secondary_in.rft_id as fp_rft_id, output_rfts.created_at as fp_rft_created_at, output_secondary_out_reject.created_at as source_created_at" : ", (SELECT src.created_at FROM ".$rejectTable." src WHERE src.id = output_reject_in.reject_id) as source_created_at"))
                 ->whereRaw($this->rejectInOutStatusCondition($type))
                 ->where("output_reject_in.so_det_id", $request->so_det_id)
                 ->orderBy("output_reject_in.id", "desc")
@@ -4191,7 +4211,7 @@ class SewingToolsController extends Controller
 
                 if ($modifySize) {
                     // Size tujuan
-                    $modSoDet = SoDet::selectRaw("so_det.id, act_costing.id id_ws, so_det.color, so_det.size")
+                    $modSoDet = SoDet::selectRaw("so_det.id, act_costing.id id_ws, act_costing.kpno, act_costing.styleno, so_det.color, so_det.size")
                         ->leftJoin("so", "so.id", "=", "so_det.id_so")
                         ->leftJoin("act_costing", "act_costing.id", "=", "so.id_cost")
                         ->where("so_det.id", $request->mod_so_det_id)
@@ -4223,6 +4243,18 @@ class SewingToolsController extends Controller
                         "master_plan_id" => $modMasterPlan->id,
                     ];
 
+                    // Return packing asal : pastikan bisa dipindah ke size tujuan sebelum ada yang diubah
+                    $packingReturns = collect();
+                    if ($isPackingReturn) {
+                        [$packingReturns, $packingReturnError] = $this->packingReturnsForSizeChange($rows->pluck("reject_id")->filter()->unique()->values()->toArray(), $modSoDet);
+
+                        if ($packingReturnError) {
+                            $connection->rollBack();
+
+                            return $fail(400, $packingReturnError);
+                        }
+                    }
+
                     // Reject In
                     foreach ($connection->table("output_reject_in")->whereIn("id", $rejectInIds)->get() as $beforeRejectIn) {
                         $this->saveModifyLog($logType, "modify", "output_reject_in", $beforeRejectIn->id, $dept, $beforeRejectIn, array_merge((array) $beforeRejectIn, $updateData));
@@ -4244,6 +4276,14 @@ class SewingToolsController extends Controller
                         $message = $affected." ".$label." berhasil diubah ke ".$modSoDet->color." - ".$modSoDet->size.
                             ($affectedRft > 0 ? "<br>".$affectedRft." Garment (QC RFT & Secondary) ikut diubah" : "").
                             ($affectedOtherRejectIn > 0 ? "<br>".$affectedOtherRejectIn." Reject In Finishing Proses lain dari garment yang sama ikut diubah" : "").".";
+                    } else if ($isPackingReturn) {
+                        [$affectedReturn, $affectedReject, $affectedDefect, $affectedOtherRejectIn] = $this->updatePackingReturnSize($packingReturns, $modSoDet, $updateData, $logType, $dept, $rejectInIds);
+
+                        $message = $affected." ".$label." berhasil diubah ke ".$modSoDet->color." - ".$modSoDet->size.
+                            ($affectedReturn > 0 ? "<br>".$affectedReturn." Return Packing ikut diubah" : "").
+                            ($affectedReject > 0 ? "<br>".$affectedReject." Reject ikut diubah" : "").
+                            ($affectedDefect > 0 ? "<br>".$affectedDefect." Defect ikut diubah" : "").
+                            ($affectedOtherRejectIn > 0 ? "<br>".$affectedOtherRejectIn." Reject In lain dari return yang sama ikut diubah" : "").".";
                     } else if (count($rejectIds) > 0) {
                         $beforeRejects = $connection->table("output_rejects".$suffix)->whereIn("id", $rejectIds)->whereNull("kode_numbering")->get();
 
@@ -4264,7 +4304,7 @@ class SewingToolsController extends Controller
                         }
                     }
 
-                    if (!$isFinishingProses) {
+                    if (!$isFinishingProses && !$isPackingReturn) {
                         $message = $affected." ".$label." berhasil diubah ke ".$modSoDet->color." - ".$modSoDet->size.
                             ($affectedReject > 0 ? "<br>".$affectedReject." Reject ikut diubah" : "").
                             ($affectedDefect > 0 ? "<br>".$affectedDefect." Defect ikut diubah" : "").".";
@@ -4320,6 +4360,79 @@ class SewingToolsController extends Controller
                 "message" => "Terjadi kesalahan sistem: ".$e->getMessage(),
             ];
         }
+    }
+
+    // Return packing (tanpa QR) dari reject yang akan diubah size-nya + PO tujuan (new_ppic_master_id). Return : [returns, pesan error atau null]
+    private function packingReturnsForSizeChange($rejectIds, $modSoDet) {
+        $connection = DB::connection("mysql_sb");
+
+        $returns = $connection->table("output_rfts_packing_po_return")
+            ->whereNull("kode_numbering")
+            ->whereIn("id", $connection->table("output_reject_packing_po_return")->whereIn("id", $rejectIds)->pluck("output_rfts_packing_po_return_id"))
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($returns as $return) {
+            if (checkClosingDate($return->created_at)) {
+                return [$returns, "Data return packing dengan ID : '".$return->id."' termasuk ke periode yang sudah ditutup."];
+            }
+
+            // PO yang sama untuk size tujuan (kolom po di return bisa berbeda jika nama PO sudah diubah)
+            $pos = array_filter([$return->po, DB::table("ppic_master_so")->where("id", $return->ppic_master_id)->value("po")]);
+
+            $return->new_ppic_master_id = DB::table("ppic_master_so")->where("id_so_det", $modSoDet->id)->whereIn("po", $pos)->orderBy("id", "desc")->value("id");
+
+            if (!$return->new_ppic_master_id) {
+                return [$returns, "PO '".$return->po."' tidak memiliki size tujuan (".$modSoDet->kpno." - ".$modSoDet->color." - ".$modSoDet->size.")."];
+            }
+        }
+
+        return [$returns, null];
+    }
+
+    // Ubah size return packing beserta semua reject, defect & reject in dari return tersebut, dipakai di dalam transaksi
+    private function updatePackingReturnSize($returns, $modSoDet, $updateData, $logType, $dept, $excludeRejectInIds = []) {
+        $connection = DB::connection("mysql_sb");
+
+        $updateRows = function ($table, $rows, $data) use ($connection, $logType, $dept) {
+            foreach ($rows as $row) {
+                $this->saveModifyLog($logType, "modify", $table, $row->id, $dept, $row, array_merge((array) $row, $data));
+            }
+
+            return $rows->isNotEmpty() ? $connection->table($table)->whereIn("id", $rows->pluck("id")->toArray())->update($data) : 0;
+        };
+
+        $affectedReturn = 0;
+        foreach ($returns->groupBy("new_ppic_master_id") as $ppicMasterId => $poReturns) {
+            $before = $connection->table("output_rfts_packing_po_return")->whereIn("id", $poReturns->pluck("id"))->get();
+
+            // Return menyimpan salinan ws, style, color & size (dipakai report)
+            $affectedReturn += $updateRows("output_rfts_packing_po_return", $before, $updateData + [
+                "ppic_master_id" => $ppicMasterId,
+                "act_costing_id" => $modSoDet->id_ws,
+                "kpno" => $modSoDet->kpno,
+                "style" => $modSoDet->styleno,
+                "color" => $modSoDet->color,
+                "size" => $modSoDet->size,
+            ]);
+        }
+
+        $rejects = $connection->table("output_reject_packing_po_return")->whereIn("output_rfts_packing_po_return_id", $returns->pluck("id"))->get();
+        $defects = $connection->table("output_defect_packing_po_return")->whereIn("output_rfts_packing_po_return_id", $returns->pluck("id"))->get();
+
+        // Satu return bisa punya lebih dari satu reject (input dobel)
+        $otherRejectIns = $connection->table("output_reject_in")
+            ->where("output_type", "qc_fns_pck_return")
+            ->whereIn("reject_id", $rejects->pluck("id"))
+            ->whereNotIn("id", $excludeRejectInIds)
+            ->get();
+
+        return [
+            $affectedReturn,
+            $updateRows("output_reject_packing_po_return", $rejects, $updateData),
+            $updateRows("output_defect_packing_po_return", $defects, $updateData),
+            $updateRows("output_reject_in", $otherRejectIns, $updateData),
+        ];
     }
 
     // Hapus reject out detail (+ gudang stok & header reject out yang kosong), dipakai di dalam transaksi
@@ -8020,8 +8133,311 @@ class SewingToolsController extends Controller
         ];
     }
 
+    // Undo QC Finishing Packing Return, mundur satu tahap per kode :
+    // reject -> defect / waiting, rework -> defect, defect -> waiting (status 'rft'), waiting -> data return dihapus
+    private function undoPackingReturn(Request $request)
+    {
+        $kodeNumberingList = collect($this->parseKodeNumbering($request->kode_numbering));
+
+        if ($kodeNumberingList->isEmpty()) {
+            return ["status" => 400, "message" => "Kode numbering tidak boleh kosong."];
+        }
+
+        $connection = DB::connection("mysql_sb");
+
+        return $connection->transaction(function () use ($connection, $kodeNumberingList) {
+            $returns = $connection->table("output_rfts_packing_po_return")->whereIn("kode_numbering", $kodeNumberingList)->lockForUpdate()->get();
+
+            if ($returns->isEmpty()) {
+                return ["status" => 400, "message" => "Data return packing tidak ditemukan."];
+            }
+
+            $defects = $connection->table("output_defect_packing_po_return")->whereIn("output_rfts_packing_po_return_id", $returns->pluck("id"))->get()->groupBy("output_rfts_packing_po_return_id");
+            $rejects = $connection->table("output_reject_packing_po_return")->whereIn("output_rfts_packing_po_return_id", $returns->pluck("id"))->get()->groupBy("output_rfts_packing_po_return_id");
+
+            // Tentukan tahap terakhir tiap return
+            $steps = $returns->map(function ($return) use ($defects, $rejects) {
+                $returnDefects = $defects->get($return->id, collect());
+                $returnRejects = $rejects->get($return->id, collect());
+                $reworks = $returnDefects->where("defect_status", "reworked")->values();
+
+                if ($returnRejects->isNotEmpty()) {
+                    $step = ["reject", $returnRejects];
+                } else if ($reworks->isNotEmpty()) {
+                    $step = ["rework", $reworks];
+                } else if ($returnDefects->isNotEmpty()) {
+                    $step = ["defect", $returnDefects];
+                } else if ($return->status == "rft") {
+                    $step = ["rft", collect([$return])];
+                } else {
+                    $step = [null, collect()];
+                }
+
+                return (object) ["return" => $return, "type" => $step[0], "rows" => $step[1], "has_defect" => $returnDefects->isNotEmpty()];
+            });
+
+            // Check Closing
+            $dates = $steps->pluck("rows")->flatten(1)
+                ->flatMap(fn ($row) => [$row->created_at, $row->reworked_at ?? null])
+                ->filter()
+                ->map(fn ($date) => substr($date, 0, 10))
+                ->unique();
+
+            foreach ($dates as $date) {
+                if (checkClosingDate($date)) {
+                    return ["status" => 400, "message" => "Data tidak dapat disimpan karena periode sudah ditutup.", "additional" => "Closing"];
+                }
+            }
+
+            $undoAt = Carbon::now();
+            $result = [];
+
+            foreach ($steps as $step) {
+                $return = $step->return;
+                $ids = $step->rows->pluck("id");
+
+                switch ($step->type) {
+                    case "reject" :
+                        // Sudah diproses di tahap berikutnya
+                        if ($connection->table("output_reject_in")->where("output_type", "qc_fns_pck_return")->whereIn("reject_id", $ids)->exists()) {
+                            $result[] = "REJECT '".$return->kode_numbering."' -> DILEWATI (sudah diterima QC Reject)";
+                            break;
+                        }
+
+                        if ($connection->table("output_rfts_packing_po")->where("department", "qc_fns_pck_return")->whereIn("reject_id", $ids)->exists()) {
+                            $result[] = "REJECT '".$return->kode_numbering."' -> DILEWATI (sudah masuk Packing)";
+                            break;
+                        }
+
+                        $this->deletePackingReturnRows("output_reject_packing_po_return", "reject", $return, $step->rows, $undoAt);
+
+                        $connection->table("output_defect_packing_po_return")->whereIn("id", $step->rows->pluck("defect_return_id")->filter())->update(["defect_status" => "defect"]);
+                        $connection->table("output_rfts_packing_po_return")->where("id", $return->id)->update(["status" => $step->has_defect ? "defect" : "rft"]);
+
+                        $result[] = "REJECT '".$return->kode_numbering."' -> ".($step->has_defect ? "DEFECT" : "WAITING");
+
+                        break;
+                    case "rework" :
+                        $reworkReset = ["defect_status" => "defect", "reworked_by" => null, "reworked_at" => null];
+
+                        foreach ($step->rows as $row) {
+                            $this->saveModifyLog("undo_packing_return", "modify", "output_defect_packing_po_return", $row->id, "qc_fns_pck_return", $row, array_merge((array) $row, $reworkReset));
+                        }
+
+                        $connection->table("output_defect_packing_po_return")->whereIn("id", $ids)->update($reworkReset);
+
+                        $result[] = "REWORK '".$return->kode_numbering."' -> DEFECT";
+
+                        break;
+                    case "defect" :
+                        if ($connection->table("output_defect_in_out")->where("output_type", "qc_fns_pck_return")->whereIn("defect_id", $ids)->exists()) {
+                            $result[] = "DEFECT '".$return->kode_numbering."' -> DILEWATI (sudah masuk Defect In Out)";
+                            break;
+                        }
+
+                        $this->deletePackingReturnRows("output_defect_packing_po_return", "defect", $return, $step->rows, $undoAt);
+
+                        $connection->table("output_rfts_packing_po_return")->where("id", $return->id)->update(["status" => "rft"]);
+
+                        $result[] = "DEFECT '".$return->kode_numbering."' -> WAITING";
+
+                        break;
+                    case "rft" :
+                        $this->deletePackingReturnRows("output_rfts_packing_po_return", "rft", $return, $step->rows, $undoAt);
+
+                        $result[] = "RETURN '".$return->kode_numbering."' -> DELETED";
+
+                        break;
+                    default :
+                        $result[] = "RETURN '".$return->kode_numbering."' -> DILEWATI (status ".$return->status." tanpa data defect/reject)";
+                }
+            }
+
+            foreach ($kodeNumberingList->diff($returns->pluck("kode_numbering")) as $kodeNumbering) {
+                $result[] = "'".e($kodeNumbering)."' -> TIDAK DITEMUKAN";
+            }
+
+            return $result;
+        });
+    }
+
+    // Hapus baris return + catat ke output_undo_packing_po_return. Baris utuh disimpan di output_modify_logs untuk restore
+    private function deletePackingReturnRows($table, $keterangan, $return, $rows, $undoAt)
+    {
+        foreach ($rows as $row) {
+            $this->saveModifyLog("undo_packing_return", "delete", $table, $row->id, "qc_fns_pck_return", $row);
+
+            UndoPackingPoReturn::insert([
+                "master_plan_id" => $row->master_plan_id,
+                "so_det_id" => $row->so_det_id,
+                "po_id" => $return->ppic_master_id,
+                "output_rft_id" => $keterangan == "rft" ? $row->id : null,
+                "output_defect_id" => $keterangan == "defect" ? $row->id : ($row->defect_return_id ?? null),
+                "output_reject_id" => $keterangan == "reject" ? $row->id : null,
+                "kode_numbering" => $return->kode_numbering,
+                "keterangan" => $keterangan,
+                "defect_type_id" => $row->defect_type_id ?? $row->reject_type_id ?? null,
+                "defect_area_id" => $row->defect_area_id ?? $row->reject_area_id ?? null,
+                "defect_area_x" => $row->defect_area_x ?? $row->reject_area_x ?? null,
+                "defect_area_y" => $row->defect_area_y ?? $row->reject_area_y ?? null,
+                "created_by" => $row->created_by,
+                "created_by_username" => $row->created_by_username ?? null,
+                "created_by_line" => $row->created_by_line ?? null,
+                "created_at" => $row->created_at,
+                "updated_at" => $row->updated_at,
+                "undo_by_nds" => Auth::user()->id,
+                "undo_at" => $undoAt,
+            ]);
+        }
+
+        DB::connection("mysql_sb")->table($table)->whereIn("id", $rows->pluck("id"))->delete();
+    }
+
+    // Restore undo terakhir tiap kode. Hanya undo dari NDS, undo dari aplikasi QC Reject tidak menyimpan baris utuh
+    private function restorePackingReturn(Request $request)
+    {
+        $kodeNumberingList = collect($this->parseKodeNumbering($request->kode_numbering));
+
+        if ($kodeNumberingList->isEmpty()) {
+            return ["status" => 400, "message" => "Kode numbering tidak boleh kosong."];
+        }
+
+        $connection = DB::connection("mysql_sb");
+
+        return $connection->transaction(function () use ($connection, $kodeNumberingList) {
+            $undoTable = "output_undo_packing_po_return";
+
+            $restoreData = UndoPackingPoReturn::selectRaw($undoTable.".*, ".$undoTable.".id as undo_id, master_plan.cancel as plan_cancel, ".$this->restorePlanMismatchSelect($undoTable))
+                ->leftJoin("master_plan", "master_plan.id", "=", $undoTable.".master_plan_id")
+                ->whereIn($undoTable.".kode_numbering", $kodeNumberingList)
+                ->whereNotNull($undoTable.".undo_by_nds")
+                ->orderBy($undoTable.".id", "desc")
+                ->lockForUpdate()
+                ->get()
+                ->groupBy("kode_numbering")
+                // Satu undo bisa berisi beberapa baris (reject dobel)
+                ->map(fn ($undos) => $undos->filter(fn ($undo) => $undo->keterangan == $undos->first()->keterangan && $undo->undo_at == $undos->first()->undo_at)->values());
+
+            if ($restoreData->isEmpty()) {
+                return ["status" => 400, "message" => "Data undo return packing tidak ditemukan."];
+            }
+
+            $allRestore = $restoreData->flatten(1);
+
+            foreach ($allRestore->pluck("created_at")->filter()->map(fn ($date) => Carbon::parse($date)->format("Y-m-d"))->unique() as $date) {
+                if (checkClosingDate($date)) {
+                    return ["status" => 400, "message" => "Data tidak dapat disimpan karena periode sudah ditutup.", "additional" => "Closing"];
+                }
+            }
+
+            // Master Plan Cancel
+            if ($allRestore->contains(fn ($restore) => $restore->plan_cancel == 'Y')) {
+                return ["status" => 400, "message" => "Data tidak dapat direstore karena master plan sudah di-cancel."];
+            }
+
+            // Master Plan tidak sesuai WS / warna output
+            if ($mismatchMessage = $this->restorePlanMismatchMessage($allRestore)) {
+                return ["status" => 400, "message" => $mismatchMessage];
+            }
+
+            $tables = [
+                "rft" => ["output_rfts_packing_po_return", "output_rft_id"],
+                "defect" => ["output_defect_packing_po_return", "output_defect_id"],
+                "reject" => ["output_reject_packing_po_return", "output_reject_id"],
+            ];
+
+            $result = ["rft" => [], "defect" => [], "reject" => [], "rework" => []];
+            $skipped = [];
+            $restoredIds = [];
+
+            foreach ($restoreData as $kodeNumbering => $undos) {
+                $type = $undos->first()->keterangan;
+                [$table, $idColumn] = $tables[$type];
+
+                $rows = $undos->map(function ($undo) use ($connection, $table, $idColumn) {
+                    $log = $connection->table("output_modify_logs")
+                        ->where("type", "undo_packing_return")
+                        ->where("action_type", "delete")
+                        ->where("table_name", $table)
+                        ->where("record_id", $undo->$idColumn)
+                        ->orderBy("id", "desc")
+                        ->value("before_data");
+
+                    return $log ? json_decode($log, true) : null;
+                })->filter()->sortBy("id")->values();
+
+                if ($rows->count() != $undos->count()) {
+                    $skipped[] = $kodeNumbering." : data asal tidak ditemukan";
+                    continue;
+                }
+
+                if ($error = $this->packingReturnRestoreError($type, $kodeNumbering, $rows)) {
+                    $skipped[] = $kodeNumbering." : ".$error;
+                    continue;
+                }
+
+                $connection->table($table)->insert($rows->all());
+
+                if ($type != "rft") {
+                    $connection->table("output_rfts_packing_po_return")->where("id", $rows[0]["output_rfts_packing_po_return_id"])->update(["status" => $type]);
+                }
+
+                if ($type == "reject") {
+                    $connection->table("output_defect_packing_po_return")->whereIn("id", $rows->pluck("defect_return_id")->filter())->update(["defect_status" => "rejected"]);
+                }
+
+                $result[$type] = array_merge($result[$type], $rows->all());
+                $restoredIds = array_merge($restoredIds, $undos->pluck("undo_id")->all());
+            }
+
+            if (count($restoredIds) < 1) {
+                return ["status" => 400, "message" => "Data tidak dapat direstore :<br>".implode("<br>", $skipped)];
+            }
+
+            $this->logRestoreHistory($allRestore, $restoredIds, "qc_fns_pck_return");
+
+            UndoPackingPoReturn::whereIn("id", $restoredIds)->delete();
+
+            return array_merge($result, ["message" => count($skipped) > 0 ? "Dilewati :<br>".implode("<br>", $skipped) : ""]);
+        });
+    }
+
+    // Alasan data return tidak bisa direstore karena kondisinya sudah berubah sejak di-undo, atau null
+    private function packingReturnRestoreError($type, $kodeNumbering, $rows)
+    {
+        $connection = DB::connection("mysql_sb");
+
+        if ($type == "rft") {
+            return $connection->table("output_rfts_packing_po_return")->where("kode_numbering", $kodeNumbering)->exists() ? "sudah di-return ulang" : null;
+        }
+
+        $returnId = $rows[0]["output_rfts_packing_po_return_id"];
+        $return = $connection->table("output_rfts_packing_po_return")->where("id", $returnId)->lockForUpdate()->first();
+
+        if (!$return) {
+            return "data return tidak ditemukan";
+        }
+
+        if ($type == "defect") {
+            return $return->status != "rft" ? "status return sudah ".$return->status : null;
+        }
+
+        if ($connection->table("output_reject_packing_po_return")->where("output_rfts_packing_po_return_id", $returnId)->exists()) {
+            return "sudah di-reject ulang";
+        }
+
+        $defectIds = $rows->pluck("defect_return_id")->filter()->unique();
+        $openDefects = $connection->table("output_defect_packing_po_return")->whereIn("id", $defectIds)->where("defect_status", "defect")->count();
+
+        return $openDefects != $defectIds->count() ? "status defect sudah berubah" : null;
+    }
+
     public function restoreUndoSubmit(Request $request)
     {
+        if ($request->department == "qc_fns_pck_return") {
+            return $this->restorePackingReturn($request);
+        }
+
         $kodeNumbering = addQuotesAround($request->kode_numbering);
 
         $department = $request->department;

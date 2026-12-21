@@ -37,6 +37,7 @@
                     <option value="qc">QC</option>
                     <option value="packing">FINISHING</option>
                     <option value="finishing_proses">FINISHING PROSES</option>
+                    <option value="qc_fns_pck_return">QC FNS PCK RETUR</option>
                 </select>
             </div>
             <div class="mb-3">
@@ -606,7 +607,7 @@
                 toLines.push("Grade ke "+$("#"+prefix+"mod_grade option:selected").text());
             }
 
-            submitReject(data, "Ubah "+data.qty+" "+rejectTypes[prefix].label+" ("+$("#dept option:selected").text()+" - "+$("#grade option:selected").text()+")<br> Dari "+fromText(prefix)+"<br> "+toLines.join("<br> ")+(modifySize ? "<br><small class='text-danger'>"+(data.dept == "finishing_proses" ? "Finishing Proses: size QC RFT & Secondary garment tersebut ikut berubah." : "Size reject & defect asal garment tersebut ikut berubah.")+"</small>" : ""));
+            submitReject(data, "Ubah "+data.qty+" "+rejectTypes[prefix].label+" ("+$("#dept option:selected").text()+" - "+$("#grade option:selected").text()+")<br> Dari "+fromText(prefix)+"<br> "+toLines.join("<br> ")+(modifySize ? "<br><small class='text-danger'>"+(data.dept == "finishing_proses" ? "Finishing Proses: size QC RFT & Secondary garment tersebut ikut berubah." : data.dept == "qc_fns_pck_return" ? "QC Fns Pck Retur: size return packing, reject & defect garment tersebut ikut berubah." : "Size reject & defect asal garment tersebut ikut berubah.")+"</small>" : ""));
         }
 
         function undoReject(prefix) {

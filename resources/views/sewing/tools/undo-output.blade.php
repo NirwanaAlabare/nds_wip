@@ -25,6 +25,7 @@
                     <option value="qc">QC</option>
                     <option value="packing">FINISHING</option>
                     {{-- <option value="packing_po">PACKING</option> --}}
+                    <option value="qc_fns_pck_return">QC FNS PCK RETUR</option>
                 </select>
             </div>
             <label class="form-label">Kode Numbering :</label>
@@ -245,7 +246,7 @@
                                     let messageDefect = (res.defect.length)+" Defect <br>";
                                     let messageRework = (res.rework.length)+" Rework <br>";
                                     let messageReject = (res.reject.length)+" Reject <br>";
-                                    let message = messageRft + messageDefect + messageRework + messageReject;
+                                    let message = messageRft + messageDefect + messageRework + messageReject + (res.message ? "<br>" + res.message : "");
     
                                     Swal.fire({
                                         icon: 'info',

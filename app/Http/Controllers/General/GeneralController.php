@@ -2011,6 +2011,10 @@ class GeneralController extends Controller
     }
 
     public function getOutput(Request $request) {
+        if ($request->department == "qc_fns_pck_return") {
+            return $this->getOutputPackingReturn($request);
+        }
+
         if ($request->kode_numbering) {
             $kodeNumbering = addQuotesAround($request->kode_numbering);
         } else {
@@ -2079,6 +2083,29 @@ class GeneralController extends Controller
         );
 
         return Datatables::of($kodeNumberingOutput)->toJson();
+    }
+
+    // QC Finishing Packing Return : return yang masih menunggu (rft), defect & reject mati
+    private function getOutputPackingReturn(Request $request) {
+        $kodeNumbering = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) $request->kode_numbering))));
+
+        $returnQuery = function ($table, $prefix) use ($kodeNumbering) {
+            return DB::connection("mysql_sb")->table($table." as output")
+                ->join("output_rfts_packing_po_return as retur", "retur.id", "=", "output.output_rfts_packing_po_return_id")
+                ->leftJoin("output_defect_types", "output_defect_types.id", "=", "output.".$prefix."_type_id")
+                ->whereIn("retur.kode_numbering", $kodeNumbering)
+                ->selectRaw("retur.kode_numbering, 'qc fns pck retur' as type, retur.kpno as ws, retur.style, retur.color, retur.size, output.".$prefix."_status as status, retur.line_qc_finishing as sewing_line, output.updated_at, output_defect_types.defect_type as defect, output_defect_types.allocation");
+        };
+
+        $output = DB::connection("mysql_sb")->table("output_rfts_packing_po_return as retur")
+            ->whereIn("retur.kode_numbering", $kodeNumbering)
+            ->where("retur.status", "rft")
+            ->selectRaw("retur.kode_numbering, 'qc fns pck retur' as type, retur.kpno as ws, retur.style, retur.color, retur.size, retur.status, retur.line_qc_finishing as sewing_line, retur.updated_at, '-' as defect, '-' as allocation")
+            ->get()
+            ->concat($returnQuery("output_defect_packing_po_return", "defect")->get())
+            ->concat($returnQuery("output_reject_packing_po_return", "reject")->where("output.reject_status", "mati")->get());
+
+        return Datatables::of($output)->toJson();
     }
 
     public function getMasterPlan(Request $request) {
