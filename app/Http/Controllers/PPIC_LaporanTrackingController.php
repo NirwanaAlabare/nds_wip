@@ -366,6 +366,135 @@ class PPIC_LaporanTrackingController extends Controller
         return DataTables::of($data_monitoring_order)->toJson();
     }
 
+    /**
+     * Defect per Bagian (Monitoring Order): pcs defect yang masih berstatus defect,
+     * per WS / color / size / proses tempat ditemukan / line, dipecah per bagian alokasi.
+     */
+    public function show_lap_monitoring_order_defect(Request $request)
+    {
+        // WS / style / color / size / reff diambil dari master_sb_ws (hasil "Update Master SB" di General Tools),
+        // sama dengan sumber data tabel Monitoring Order, lewat so_det_id defect.
+        $where = [];
+        $bind = [];
+        if ($request->filled('reff_filter')) { $where[] = "msb.reff_no = ?"; $bind[] = $request->reff_filter; }
+        if ($request->filled('ws_filter')) { $where[] = "msb.ws = ?"; $bind[] = $request->ws_filter; }
+        if ($request->filled('color_filter')) { $where[] = "msb.color = ?"; $bind[] = $request->color_filter; }
+        if ($request->filled('size_filter')) { $where[] = "msb.size = ?"; $bind[] = $request->size_filter; }
+        if (!$where) {
+            return response()->json(['data' => []]);
+        }
+        $cond = " AND " . implode(" AND ", $where);
+
+        $data = DB::select("SELECT
+                msb.ws,
+                msb.styleno            AS style,
+                msb.color,
+                msb.size,
+                d.bagian,
+                d.line,
+                ac.close_order,
+                SUM(UPPER(dt.allocation) = 'SEWING')       AS sewing,
+                SUM(UPPER(dt.allocation) = 'MENDING')      AS mending,
+                SUM(UPPER(dt.allocation) = 'SPOTCLEANING') AS spotcleaning,
+                SUM(UPPER(dt.allocation) = 'PAINTING')     AS painting,
+                COUNT(d.id)            AS total_defect,
+                MAX(d.updated_at)      AS last_update
+            FROM (
+                SELECT 'QC ENDLINE' AS bagian, od.id, od.so_det_id, od.defect_type_id, od.updated_at, up.username AS line
+                FROM signalbit_erp.output_defects od
+                LEFT JOIN signalbit_erp.user_sb_wip  usw ON usw.id = od.created_by
+                LEFT JOIN signalbit_erp.userpassword up  ON up.line_id = usw.line_id
+                WHERE od.defect_status = 'defect'
+
+                UNION ALL
+
+                SELECT 'QC FINISHING', odp.id, odp.so_det_id, odp.defect_type_id, odp.updated_at, odp.created_by AS line
+                FROM signalbit_erp.output_defects_packing odp
+                WHERE odp.defect_status = 'defect'
+
+                UNION ALL
+
+                SELECT 'FINISHING PROSES', osod.id, r.so_det_id, osod.defect_type_id, osod.updated_at, osod.created_by_username AS line
+                FROM signalbit_erp.output_secondary_out_defect osod
+                LEFT JOIN signalbit_erp.output_secondary_out oso ON oso.id = osod.secondary_out_id
+                LEFT JOIN signalbit_erp.output_secondary_in  osi ON osi.id = oso.secondary_in_id
+                LEFT JOIN signalbit_erp.output_rfts          r   ON r.id   = osi.rft_id
+                WHERE osod.status = 'defect'
+            ) d
+            INNER JOIN master_sb_ws msb                    ON msb.id_so_det = d.so_det_id
+            LEFT JOIN signalbit_erp.act_costing ac         ON ac.id = msb.id_act_cost
+            LEFT JOIN signalbit_erp.output_defect_types dt ON dt.id = d.defect_type_id
+            WHERE 1 = 1
+            " . $cond . "
+            GROUP BY msb.ws, msb.styleno, msb.color, msb.size,
+                     d.bagian, d.line, ac.close_order
+            ORDER BY d.bagian, d.line, last_update DESC", $bind);
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Switching Packing Central (Monitoring Order): riwayat transaksi switching
+     * (query sama dengan PackingCentralSwitchingController@getData) yang asal ATAU tujuannya
+     * termasuk order yang difilter. Arah (masuk / keluar / pindah PO) ditentukan di halaman.
+     */
+    public function show_lap_monitoring_order_switching(Request $request)
+    {
+        $fields = [
+            'reff_filter'  => 'reff_no',
+            'ws_filter'    => 'ws',
+            'color_filter' => 'color',
+            'size_filter'  => 'size',
+        ];
+        $condA = [];
+        $condT = [];
+        $bindA = [];
+        $bindT = [];
+        foreach ($fields as $param => $col) {
+            if ($request->filled($param)) {
+                $condA[] = "master_sb_ws.$col = ?";
+                $condT[] = "master_sb_ws_tujuan.$col = ?";
+                $bindA[] = $request->$param;
+                $bindT[] = $request->$param;
+            }
+        }
+        if (!$condA) {
+            return response()->json(['data' => []]);
+        }
+
+        $data = DB::select("
+            SELECT
+                packing_central_switching.no_trans,
+                packing_central_switching.created_at,
+                COALESCE(ppic_asal.po, packing_packing_in.po, 'TANPA PO') AS po,
+                master_sb_ws.ws,
+                master_sb_ws.buyer,
+                master_sb_ws.styleno,
+                master_sb_ws.color,
+                master_sb_ws.size,
+                master_sb_ws.dest,
+                ppic_master_so.po as po_tujuan,
+                master_sb_ws_tujuan.ws as ws_tujuan,
+                master_sb_ws_tujuan.buyer as buyer_tujuan,
+                master_sb_ws_tujuan.styleno as styleno_tujuan,
+                master_sb_ws_tujuan.color as color_tujuan,
+                master_sb_ws_tujuan.size as size_tujuan,
+                master_sb_ws_tujuan.dest as dest_tujuan,
+                qty_switch,
+                packing_central_switching.created_by_username
+            FROM packing_central_switching
+            LEFT JOIN packing_packing_in ON packing_packing_in.id = packing_central_switching.packing_packing_in_id
+            LEFT JOIN master_sb_ws ON master_sb_ws.id_so_det = COALESCE(packing_central_switching.asal_so_det_id, packing_packing_in.id_so_det)
+            LEFT JOIN ppic_master_so ppic_asal ON ppic_asal.id = packing_central_switching.asal_ppic_master_so_id
+            LEFT JOIN ppic_master_so ON ppic_master_so.id = packing_central_switching.tujuan_ppic_master_so_id
+            LEFT JOIN master_sb_ws AS master_sb_ws_tujuan ON master_sb_ws_tujuan.id_so_det = ppic_master_so.id_so_det
+            WHERE (" . implode(" AND ", $condA) . ") OR (" . implode(" AND ", $condT) . ")
+            ORDER BY packing_central_switching.id DESC
+        ", array_merge($bindA, $bindT));
+
+        return response()->json(['data' => $data]);
+    }
+
     // Deprecated
     // public function export_excel_monitoring_order(Request $request)
     // {
@@ -968,7 +1097,7 @@ class PPIC_LaporanTrackingController extends Controller
                                             COUNT(*) qty_rft_packing
                                             FROM signalbit_erp.output_rfts_packing_po a
                                             JOIN signalbit_erp.master_plan mp ON a.master_plan_id = mp.id
-                                            WHERE updated_at >= '$prevdate 00:00:00' AND updated_at <= '$curdate 23:59:59' AND mp.cancel = 'N'
+                                            WHERE updated_at >= '$prevdate 00:00:00' AND updated_at <= '$curdate 23:59:59' AND mp.cancel = 'N' AND a.department != 'qc_fns_pck_return'
                                             GROUP BY so_det_id
             ),
             finishing_proses_now as (
