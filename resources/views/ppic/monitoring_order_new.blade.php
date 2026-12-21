@@ -193,11 +193,141 @@
         #mo .sarr{font-size:10px;opacity:.45;margin-left:3px}
         #mo .sarr.on{opacity:1;color:#0f1b3d}
         #mo th.sorted{box-shadow:inset 0 -3px 0 #0f1b3d!important}
-        #mo .help{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+        #mo .help{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}
+        #mo .dt .dfc{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+        #mo .dt .dfc b{font-weight:800;color:#c2611a}
+        #mo .dt .dfc small{font-size:11px;font-weight:700;color:var(--muted)}
+        #mo .dt .dfz{color:var(--green)}
+        #mo .dt td.dft{background:#fff6ef!important;font-weight:800;color:#c2611a}
         #mo .help div{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:600;color:var(--ink2)}
         #mo .help b{color:var(--ink);display:block;font-size:13px;margin-bottom:2px;font-weight:800}
 
+        /* ===== DEFECT PER BAGIAN ===== */
+        #mo .defect{border-left:4px solid #e0782f}
+        #mo .defect .sec-head{margin-bottom:10px}
+        #mo .df-upd{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink2)}
+        #mo .df-upd b{color:var(--ink)}
+        #mo .df-proc{display:flex;align-items:center;gap:10px;margin:-2px 0 12px;flex-wrap:wrap}
+        #mo .df-proc .pl{font-size:12.5px;font-weight:800;color:var(--ink2)}
+        #mo .df-proc .seg button{display:inline-flex;align-items:center;gap:6px}
+        #mo .df-proc .seg button i{width:9px;height:9px;border-radius:3px;display:inline-block}
+        #mo .df-proc .seg button:disabled{opacity:.45;cursor:default}
+        #mo .df-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:stretch}
+        #mo .df-load{grid-column:1/-1;text-align:center;padding:24px;font-size:13px;font-weight:700;color:var(--muted)}
+        #mo .df-sum,#mo .df-t{cursor:pointer;transition:transform .12s,box-shadow .12s}
+        #mo .df-sum:hover,#mo .df-t:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+        #mo .df-more{font-size:11.5px;font-weight:800;color:var(--blue);margin-top:4px}
+        #mo .df-sum{border-radius:12px;padding:10px 12px;background:#fff6ef;border:1px solid #f6d6bb;display:flex;flex-direction:column}
+        #mo .df-sum .k{font-size:13px;font-weight:800;color:#b4601f}
+        #mo .df-sum .v{font-size:26px;font-weight:800;line-height:1.05;letter-spacing:-.4px;margin-top:4px}
+        #mo .df-sum .v small{font-size:14px;font-weight:700;color:var(--muted);margin-left:4px}
+        #mo .df-sum .s{margin-top:5px;font-size:12px;font-weight:700;color:var(--ink2)}
+        #mo .df-sum.clean{background:var(--green-lt);border-color:#cbe9d8;cursor:default}
+        #mo .df-sum.clean:hover{transform:none;box-shadow:none}
+        #mo .df-sum.clean .k,#mo .df-sum.clean .v{color:var(--green)}
+        #mo .df-t{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;position:relative}
+        #mo .df-t .n{font-weight:800;font-size:13px;display:flex;align-items:center;gap:7px;color:var(--ink2)}
+        #mo .df-t .n i{width:11px;height:11px;border-radius:3px;flex:none}
+        #mo .df-t .q{font-size:26px;font-weight:800;line-height:1.1;margin-top:4px}
+        #mo .df-t .q small{font-size:12px;color:var(--muted);font-weight:700;margin-left:3px}
+        #mo .df-t .mb{height:7px;border-radius:4px;background:#e7ecf4;overflow:hidden;margin-top:6px}
+        #mo .df-t .mb i{display:block;height:100%;border-radius:4px}
+        #mo .df-t .p{font-size:12px;font-weight:700;color:var(--ink2);margin-top:5px}
+        #mo .df-t.zero{cursor:default}
+        #mo .df-t.zero:hover{transform:none;box-shadow:none}
+        #mo .df-t.zero .q,#mo .df-t.zero .p{color:var(--green)}
+        #mo .df-t.zero .df-more{display:none}
+        #mo .df-t.top{background:#fff6ef;border-color:#f3c9a5}
+        #mo .df-t .tag{position:absolute;top:8px;right:8px;font-size:10.5px;font-weight:800;background:#e0782f;color:#fff;border-radius:999px;padding:2px 8px}
+
+        /* ===== SWITCHING PACKING CENTRAL ===== */
+        #mo .swt{border-left:4px solid #6366f1}
+        #mo .swt .sec-head{margin-bottom:10px}
+        #mo .sw-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+        #mo .sw-t{border-radius:12px;padding:10px 12px;border:1px solid var(--line);background:var(--soft);cursor:pointer;transition:transform .12s,box-shadow .12s;position:relative}
+        #mo .sw-t:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+        #mo .sw-t .n{font-weight:800;font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:7px}
+        #mo .sw-t .n .ar{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:13px;font-weight:900;flex:none}
+        #mo .sw-t .q{font-size:26px;font-weight:800;line-height:1.1;margin-top:4px}
+        #mo .sw-t .q small{font-size:12px;color:var(--muted);font-weight:700;margin-left:3px}
+        #mo .sw-t .p{font-size:12px;font-weight:700;color:var(--ink2);margin-top:4px}
+        #mo .sw-t.zero{cursor:default;opacity:.65} #mo .sw-t.zero:hover{transform:none;box-shadow:none}
+        #mo .sw-t.zero .df-more{display:none}
+        #mo .sw-t.in .ar{background:var(--green-lt);color:var(--green)} #mo .sw-t.in .q{color:var(--green)}
+        #mo .sw-t.out .ar{background:var(--red-lt);color:var(--red)} #mo .sw-t.out .q{color:var(--red)}
+        #mo .sw-t.mv .ar{background:var(--blue-lt);color:var(--blue)}
+        #mo .sw-t.net{background:#f4f3ff;border-color:#dcd9fb;cursor:default} #mo .sw-t.net:hover{transform:none;box-shadow:none}
+        #mo .sw-t.net .ar{background:#fff;color:#6366f1}
+        #mo .sb{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 8px;margin-right:3px}
+        #mo .sb.up{background:var(--green-lt);color:var(--green)} #mo .sb.dn{background:var(--red-lt);color:var(--red)} #mo .sb.eq{background:var(--grey-lt);color:var(--ink2)}
+        #mo .sw-flow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;font-size:12.5px;font-weight:700;color:var(--ink2)}
+        #mo .sw-flow:empty{display:none}
+        #mo .sw-flow .fl{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 11px;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+        #mo .sw-flow .fl:hover{border-color:#c7cdf5;box-shadow:0 2px 8px -4px rgba(31,42,68,.3)}
+        #mo .sw-flow .fl b{color:var(--ink)} #mo .sw-flow .fl .qq{font-weight:800}
+        #mo .sw-flow .fl.in .qq{color:var(--green)} #mo .sw-flow .fl.out .qq{color:var(--red)} #mo .sw-flow .fl.mv .qq{color:var(--blue)}
+        #mo .sw-flow a{color:var(--blue);font-weight:800;text-decoration:none}
+        /* modal detail switching (pakai modal yang sama dengan defect) */
+        #dfModal .mdl.wide{width:min(1340px,100%)}
+        #dfModal .arah{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 9px;white-space:nowrap}
+        #dfModal .arah.in{background:#e8f6ef;color:#2f9e6e} #dfModal .arah.out{background:#fcecec;color:#d9534f} #dfModal .arah.mv{background:#eef1fd;color:#4f6bdc}
+        #dfModal table.swtab{table-layout:auto;font-size:12.5px}
+        #dfModal .swtab th,#dfModal .swtab td{white-space:nowrap}
+        #dfModal .swtab td.ell{white-space:normal;overflow-wrap:break-word;line-height:1.45}
+        #dfModal .swtab td.one{white-space:normal;overflow-wrap:break-word;line-height:1.45}
+        #dfModal .swtab td.one.nw{white-space:nowrap;overflow-wrap:normal}
+        #dfModal .swtab td.b{font-weight:800}
+        #dfModal .swtab td.wrap{white-space:normal;line-height:1.5}
+        #dfModal .swtab .hl{background:#fff1c2;border-radius:4px;padding:1px 3px;color:#8a5a12;font-weight:800}
+        #dfModal .swtab tr.grp th{top:0;height:26px;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;text-align:center;padding:4px 8px;cursor:default}
+        #dfModal .swtab thead tr:nth-child(2) th{top:26px}
+        #dfModal .swtab th.gA{background:#fdeeee} #dfModal .swtab th.gT{background:#e8f6ef} #dfModal .swtab th.gB{background:#f5f7fb}
+
+        /* modal detail defect */
+        #dfModal{--ink:#1f2a44;--ink2:#4a5672;--muted:#8a94a8;--line:#e8ecf2;--soft:#f5f7fb;--blue:#4f6bdc;--blue-lt:#eef1fd;--red:#d9534f;--red-lt:#fcecec;
+            position:fixed;inset:0;background:rgba(15,27,61,.45);display:none;align-items:center;justify-content:center;z-index:1060;padding:20px;
+            font-family:"DM Sans",system-ui,Arial,sans-serif;color:var(--ink);font-size:14px}
+        #dfModal.on{display:flex}
+        #dfModal .mdl{background:#fff;border-radius:16px;width:min(1080px,100%);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 24px 60px -20px rgba(15,27,61,.5);overflow:hidden}
+        #dfModal .mdl-h{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+        #dfModal .mdl-h>i{width:14px;height:14px;border-radius:4px;flex:none}
+        #dfModal .mdl-h h3{margin:0;font-size:17px;font-weight:800}
+        #dfModal .mdl-h .sub{font-size:12.5px;font-weight:600;color:var(--muted)}
+        #dfModal .mdl-h .x{margin-left:auto;border:0;background:var(--soft);width:32px;height:32px;border-radius:8px;font-size:20px;cursor:pointer;color:var(--ink2)}
+        #dfModal .mdl-h .x:hover{background:var(--red-lt);color:var(--red)}
+        #dfModal .mdl-s{display:flex;gap:10px;padding:12px 18px 0;flex-wrap:wrap;align-items:center}
+        #dfModal .mdl-s>span{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:12.5px;font-weight:700;color:var(--ink2)}
+        #dfModal .mdl-s b{font-size:16px;color:var(--ink);margin-right:3px}
+        #dfModal .mdl-b{padding:0 18px 18px;margin-top:12px;overflow:auto}
+        #dfModal table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+        #dfModal th{position:sticky;top:0;z-index:2;background:#f7f9fc;box-shadow:0 1px 0 var(--line);font-size:12px;font-weight:800;color:var(--ink2);padding:8px;text-align:left;white-space:nowrap;cursor:pointer;user-select:none}
+        #dfModal th:hover{background:#eef2f8}
+        #dfModal th.sorted{box-shadow:inset 0 -3px 0 #1f2a44}
+        #dfModal td{white-space:nowrap;padding:7px 8px;border-bottom:1px solid var(--line);font-weight:600}
+        #dfModal .r{text-align:right}
+        #dfModal td.wc{white-space:normal;line-height:1.25}
+        #dfModal td.wc small{display:block;font-size:11px;font-weight:700;color:var(--muted)}
+        #dfModal td.q{font-weight:800;color:#c2611a;font-size:14px}
+        #dfModal td.z{color:#c3cad6}
+        #dfModal tfoot td{font-weight:800;background:#fff6ef;border-top:1.5px solid #f3c9a5}
+        #dfModal .bar{display:inline-block;height:6px;border-radius:3px;vertical-align:middle;margin-left:8px}
+        #dfModal .new{font-size:10.5px;font-weight:800;background:var(--blue-lt);color:var(--blue);border-radius:999px;padding:1px 7px;margin-left:6px}
+        #dfModal .sarr{font-size:10px;opacity:.45;margin-left:3px}
+        #dfModal .sarr.on{opacity:1;color:#0f1b3d}
+        #dfModal .size-tag{display:inline-block;background:var(--blue-lt);color:var(--blue);border-radius:6px;padding:2px 8px;font-weight:800;font-size:12px}
+        #dfModal .ppill,#mo .ppill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink2)}
+        #dfModal .ppill i{width:9px;height:9px;border-radius:3px;display:inline-block}
+        #dfModal .pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:12.5px;font-weight:600;color:var(--ink2);flex-wrap:wrap}
+        #dfModal .pager .pg{display:flex;gap:4px;align-items:center}
+        #dfModal .pager button{min-width:34px;height:32px;padding:0 10px;border:1px solid var(--line);background:#fff;border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer;color:var(--ink2)}
+        #dfModal .pager button:hover:not(:disabled){background:var(--blue-lt);border-color:#d5dcf7}
+        #dfModal .pager button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+        #dfModal .pager button:disabled{opacity:.4;cursor:default}
+        #dfModal .pager .dots{padding:0 4px;color:var(--muted)}
+
         @media(max-width:1300px){
+            #mo .df-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+            #mo .sw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
             #mo .charts{grid-template-columns:1fr}
             #mo .kpis{grid-template-columns:repeat(3,1fr)}
             #mo .kpi.k4{grid-column:span 2}
@@ -418,6 +548,26 @@
                 </div>
             </div>
 
+            {{-- DEFECT PER BAGIAN --}}
+            <div class="mcard defect" id="dfCard">
+                <div class="sec-head">
+                    <h2>Defect per Bagian <span class="sub">pcs defect yang masih ada &amp; perlu diperbaiki · klik kotak untuk lihat detail</span></h2>
+                    <span class="df-upd" id="dfUpd"></span>
+                </div>
+                <div class="df-proc"><span class="pl">Ditemukan di proses:</span><div class="seg" id="dfProcSeg"></div></div>
+                <div class="df-grid" id="dfGrid"></div>
+            </div>
+
+            {{-- SWITCHING PACKING CENTRAL --}}
+            <div class="mcard swt" id="swtCard">
+                <div class="sec-head">
+                    <h2>Switching Packing Central <span class="sub">barang jadi yang dipindah antar PO / WS · klik kotak untuk lihat detail</span></h2>
+                    <span class="tgt-leg" id="swtUpd"></span>
+                </div>
+                <div class="sw-grid" id="swtTiles"></div>
+                <div class="sw-flow" id="swtFlow"></div>
+            </div>
+
             {{-- TABLE --}}
             <div class="mcard">
                 <div class="sec-head">
@@ -442,10 +592,20 @@
                     <div><b>Blc (Balance)</b>Qty − Qty PO. <span style="color:var(--red)">Minus = masih kurang</span>, <span style="color:var(--green)">0 = sudah pas PO</span>.</div>
                     <div><b>Reject</b>Jumlah pcs reject di Sewing, Finishing Proses dan QC Finishing.</div>
                     <div><b>Bar kecil di sel</b>Progres size tersebut terhadap Qty PO-nya (warna mengikuti status).</div>
+                    <div><b>Defect</b>Pcs yang masih perlu diperbaiki di bagian Sewing, Mending, Spot Cleaning atau Painting, dari semua proses tempat defect ditemukan. <span style="color:var(--green)">0 = bersih</span>.</div>
                 </div>
             </div>
         </div>
 
+    </div>
+</div>
+
+{{-- Modal detail defect --}}
+<div id="dfModal" onclick="if(event.target===this)closeDf()">
+    <div class="mdl" role="dialog" aria-modal="true">
+        <div class="mdl-h"><i id="mdIc"></i><div><h3 id="mdT"></h3><div class="sub" id="mdSub"></div></div><button type="button" class="x" onclick="closeDf()" title="Tutup">×</button></div>
+        <div class="mdl-s" id="mdS"></div>
+        <div class="mdl-b" id="mdB"></div>
     </div>
 </div>
 
@@ -824,6 +984,8 @@
                 if (s.rj) r[s.rj] = num(d[s.rjf]);
             });
             r.rjAll = STAGES.reduce((a, s) => a + (s.rj ? r[s.rj] : 0), 0);
+            DF_PARTS.forEach(p => r[p.k] = 0);
+            r.dfAll = 0;
             return r;
         }
 
@@ -853,6 +1015,8 @@
             renderBars(t);
             renderHeat(DATA);
             renderTable();
+            loadDefect(applied);
+            loadSwitch(applied);
             autoTour();
         }
 
@@ -868,10 +1032,12 @@
         }
 
         function totals(rs) {
-            const t = {po: 0, rjAll: 0, b: {}};
+            const t = {po: 0, rjAll: 0, dfAll: 0, b: {}};
             STAGES_ALL.forEach(s => { t[s.k] = 0; t.b[s.k] = 0; if (s.rj) t[s.rj] = 0; });
+            DF_PARTS.forEach(p => t[p.k] = 0);
             rs.forEach(r => {
-                t.po += r.po; t.rjAll += r.rjAll;
+                t.po += r.po; t.rjAll += r.rjAll; t.dfAll += r.dfAll;
+                DF_PARTS.forEach(p => t[p.k] += r[p.k]);
                 STAGES_ALL.forEach(s => { t[s.k] += r[s.k]; t.b[s.k] += r.b[s.k]; if (s.rj) t[s.rj] += r[s.rj]; });
             });
             return t;
@@ -897,7 +1063,7 @@
             document.getElementById('hbar').innerHTML = STAGES.map(s => {
                 const v = t[s.k], p = pct(v, t.po), kurang = t.po - v;
                 return `<div class="hb"><div class="n">${s.n}</div>
-                    <div class="track"><div class="fill ${p < 28 ? 'out' : ''}" style="width:0;background:${s.hex}" data-w="${Math.min(p, 100)}"><span class="num">${fmt(v)} · ${p.toFixed(0)}%</span></div><div class="target"></div></div>
+                    <div class="track"><div class="fill ${p < 28 ? 'out' : ''}" style="width:0;background:${s.hex}" data-w="${Math.min(p, 100)}"><span class="num">${fmt(v)} · ${(Math.floor(p * 100) / 100).toLocaleString('id-ID', {maximumFractionDigits: 2})}%</span></div><div class="target"></div></div>
                     <div class="r num">${kurang > 0 ? `<span class="kurang">▼ -${fmt(kurang)}</span>` : `<span class="done">✔ sesuai PO</span>`} <span style="color:var(--muted)">/ ${fmt(t.po)}</span></div></div>`;
             }).join('');
             setTimeout(() => document.querySelectorAll('#mo .hb .fill').forEach(f => f.style.width = f.dataset.w + '%'), 60);
@@ -1008,28 +1174,38 @@
             const idFoot = idCols.map(([k], i) => `<td class="${k === 'po' ? '' : 'l '}${fc(k)}" style="${fz(k)}">${i === 0 ? 'TOTAL' : k === 'po' ? fmt(t.po) : ''}</td>`).join('');
             const empty = n => `<tr><td colspan="${n}" class="l" style="text-align:center;padding:28px;color:var(--muted)">Tidak ada baris yang cocok dengan filter ini.${balF === 'ok' && !balStage ? ' Coba pilih satu proses di filter "di proses" — misalnya Sewing atau Packing.' : ''}</td></tr>`;
             const hasRj = STAGES.some(s => s.rj);
+            // kolom Defect: total + rincian bagian (Ringkas) / per bagian + total (Lengkap)
+            const dfCell = (r, foot) => {
+                if (dfLoading) return `<td style="color:var(--muted)">…</td>`;
+                if (!r.dfAll) return `<td class="dfz" title="Tidak ada defect">0</td>`;
+                const det = DF_PARTS.filter(p => r[p.k]).map(p => `${p.n} ${fmt(r[p.k])}`).join(' · ');
+                return `<td title="${det}"><div class="dfc"><b class="num">${fmt(r.dfAll)}</b>${foot ? '' : `<small>${det}</small>`}</div></td>`;
+            };
+            const dfCols = r => dfLoading
+                ? DF_PARTS.map((p, i) => `<td class="${i ? '' : 'grp'}" style="color:var(--muted)">…</td>`).join('') + `<td style="color:var(--muted)">…</td>`
+                : DF_PARTS.map((p, i) => `<td class="${i ? '' : 'grp '}${r[p.k] ? 'rej' : 'zero'}">${fmt(r[p.k])}</td>`).join('') + `<td class="${r.dfAll ? 'dft' : 'zero'}">${fmt(r.dfAll)}</td>`;
             let html;
 
             if (mode === 'ringkas') {
-                html = `<thead><tr>${idCols.map(([k, l]) => th(k, l, {cls: fc(k), st: fz(k)})).join('')}${STAGES.map(s => th(s.k, s.n, {cls: 'grp', st: `background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}`})).join('')}${hasRj ? th('rjAll', 'Reject') : ''}</tr></thead><tbody>`;
+                html = `<thead><tr>${idCols.map(([k, l]) => th(k, l, {cls: fc(k), st: fz(k)})).join('')}${STAGES.map(s => th(s.k, s.n, {cls: 'grp', st: `background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}`})).join('')}${hasRj ? th('rjAll', 'Reject') : ''}${th('dfAll', 'Defect', {st: 'background:#fde9d9;box-shadow:inset 0 -3px 0 #e0782f'})}</tr></thead><tbody>`;
                 html += rs.length ? rs.map(r => `<tr>${idCells(r)}
                     ${STAGES.map(s => {
                         const p = pct(r[s.k], r.po), st = status(p, r[s.k]), k = r.b[s.k];
                         return `<td class="grp"><div class="cell"><span class="num">${fmt(r[s.k])}</span><div class="mb"><i style="width:${Math.min(p, 100)}%;background:${st.col}"></i></div><span class="k ${k < 0 ? 'neg' : 'zero'}">${k < 0 ? fmt(k) : '✔ pas'}</span></div></td>`;
                     }).join('')}
-                    ${hasRj ? `<td class="${r.rjAll ? 'rej' : 'zero'}">${fmt(r.rjAll)}</td>` : ''}</tr>`).join('') : empty(idCols.length + STAGES.length + (hasRj ? 1 : 0));
+                    ${hasRj ? `<td class="${r.rjAll ? 'rej' : 'zero'}">${fmt(r.rjAll)}</td>` : ''}${dfCell(r)}</tr>`).join('') : empty(idCols.length + STAGES.length + (hasRj ? 1 : 0) + 1);
                 html += `</tbody><tfoot><tr>${idFoot}
                     ${STAGES.map(s => { const k = t.b[s.k]; return `<td class="grp"><div class="cell"><span>${fmt(t[s.k])} <small style="opacity:.7">(${pct(t[s.k], t.po).toFixed(0)}%)</small></span><span class="k ${k < 0 ? 'neg' : 'zero'}">${k < 0 ? fmt(k) : '✔ pas'}</span></div></td>`; }).join('')}
-                    ${hasRj ? `<td>${fmt(t.rjAll)}</td>` : ''}</tr></tfoot>`;
+                    ${hasRj ? `<td class="${t.rjAll ? 'rej' : 'zero'}">${fmt(t.rjAll)}</td>` : ''}${dfCell(t, true)}</tr></tfoot>`;
             } else {
                 html = `<thead><tr>${idCols.map(([k, l]) => th(k, l, {rs: 2, cls: fc(k), st: fz(k)})).join('')}
-                    ${STAGES.map(s => `<th colspan="${s.rj ? 3 : 2}" class="grp" style="background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}">${s.n}</th>`).join('')}</tr>
-                    <tr>${STAGES.map(s => th(s.k, 'Qty', {cls: 'grp', st: `background:${tint(s.hex, .13)}`}) + th('blc_' + s.k, 'Blc', {st: `background:${tint(s.hex, .09)}`}) + (s.rj ? th(s.rj, 'Reject', {st: `background:${tint(s.hex, .06)}`}) : '')).join('')}</tr></thead><tbody>`;
-                const ncol = idCols.length + STAGES.reduce((a, s) => a + (s.rj ? 3 : 2), 0);
+                    ${STAGES.map(s => `<th colspan="${s.rj ? 3 : 2}" class="grp" style="background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}">${s.n}</th>`).join('')}<th colspan="${DF_PARTS.length + 1}" class="grp" style="background:#fde9d9;box-shadow:inset 0 -3px 0 #e0782f">Defect per Bagian</th></tr>
+                    <tr>${STAGES.map(s => th(s.k, 'Qty', {cls: 'grp', st: `background:${tint(s.hex, .13)}`}) + th('blc_' + s.k, 'Blc', {st: `background:${tint(s.hex, .09)}`}) + (s.rj ? th(s.rj, 'Reject', {st: `background:${tint(s.hex, .06)}`}) : '')).join('')}${DF_PARTS.map((p, i) => th(p.k, p.n, {cls: i ? '' : 'grp', st: `background:${tint(p.hex, .18)}`})).join('')}${th('dfAll', 'Total', {st: 'background:#fde9d9'})}</tr></thead><tbody>`;
+                const ncol = idCols.length + STAGES.reduce((a, s) => a + (s.rj ? 3 : 2), 0) + DF_PARTS.length + 1;
                 html += rs.length ? rs.map(r => `<tr>${idCells(r)}
-                    ${STAGES.map(s => `<td class="grp">${fmt(r[s.k])}</td><td>${blc(r.b[s.k])}</td>${s.rj ? `<td class="${r[s.rj] ? 'rej' : 'zero'}">${fmt(r[s.rj])}</td>` : ''}`).join('')}</tr>`).join('') : empty(ncol);
+                    ${STAGES.map(s => `<td class="grp">${fmt(r[s.k])}</td><td>${blc(r.b[s.k])}</td>${s.rj ? `<td class="${r[s.rj] ? 'rej' : 'zero'}">${fmt(r[s.rj])}</td>` : ''}`).join('')}${dfCols(r)}</tr>`).join('') : empty(ncol);
                 html += `</tbody><tfoot><tr>${idFoot}
-                    ${STAGES.map(s => `<td class="grp">${fmt(t[s.k])}</td><td>${blc(t.b[s.k])}</td>${s.rj ? `<td>${fmt(t[s.rj])}</td>` : ''}`).join('')}</tr></tfoot>`;
+                    ${STAGES.map(s => `<td class="grp">${fmt(t[s.k])}</td><td>${blc(t.b[s.k])}</td>${s.rj ? `<td class="${t[s.rj] ? 'rej' : 'zero'}">${fmt(t[s.rj])}</td>` : ''}`).join('')}${dfCols(t)}</tr></tfoot>`;
             }
 
             const dt = document.getElementById('dt');
@@ -1038,6 +1214,370 @@
             dt.querySelectorAll('th[data-sort]').forEach(h => h.onclick = () => setSort(h.dataset.sort));
             document.getElementById('rowCount').textContent = `— ${rs.length} baris` + (sortKey ? ` · diurutkan ${sortDir === 'desc' ? 'terbesar → terkecil' : 'terkecil → terbesar'}` : '');
         }
+
+        /* =========================================================
+         * DEFECT PER BAGIAN
+         * 1 baris data = WS + color + size + proses tempat ditemukan + line,
+         * angka = pcs defect per bagian alokasi (Sewing / Mending / Spot Cleaning / Painting)
+         * ========================================================= */
+        const DF_PARTS = [
+            {k: 'sewing',       n: 'Sewing',        hex: '#e8c766'},
+            {k: 'mending',      n: 'Mending',       hex: '#8fb4ec'},
+            {k: 'spotcleaning', n: 'Spot Cleaning', hex: '#6cc4c9'},
+            {k: 'painting',     n: 'Painting',      hex: '#d98ac4'},
+        ];
+        const DF_PROCS = [
+            {k: 'QC ENDLINE',       n: 'QC Endline',       hex: '#e8c766'},
+            {k: 'FINISHING PROSES', n: 'Finishing Proses', hex: '#ee9f92'},
+            {k: 'QC FINISHING',     n: 'QC Finishing',     hex: '#76cbbd'},
+        ];
+        const procOf = k => DF_PROCS.find(p => p.k === k) || {k, n: k, hex: '#cbd5e1'};
+        const sizeCmp = (a, b) => { const x = sizeKey(a), y = sizeKey(b); return x[0] === y[0] ? x[1] - y[1] : String(x[0]).localeCompare(String(y[0])); };
+        const dfKey = r => r.ws + '|' + r.color + '|' + r.size;
+        const dfTot = r => DF_PARTS.reduce((a, p) => a + num(r[p.k]), 0);
+        const dfDate = s => s ? new Date(String(s).replace(' ', 'T')) : null;
+        let DEFECT = [], dfProc = '', dfLoading = false, dfReq = 0, dfXhr = null;
+
+        function loadDefect(f) {
+            const id = ++dfReq;
+            DEFECT = []; dfProc = ''; dfLoading = true;
+            attachDefect();
+            renderDefect(); renderTable();
+            dfXhr = $.ajax({
+                type: "GET",
+                url: '{{ route('show_lap_monitoring_order_defect') }}',
+                data: f,
+                dataType: 'json',
+                success: res => {
+                    if (id !== dfReq) return;
+                    DEFECT = (res.data || []).map(d => {
+                        const r = {ws: esc(d.ws), style: esc(d.style), color: esc(d.color), size: esc(d.size), proc: String(d.bagian || ''), line: esc(d.line), upd: d.last_update || ''};
+                        DF_PARTS.forEach(p => r[p.k] = num(d[p.k]));
+                        return r;
+                    });
+                    dfLoading = false; attachDefect();
+                    renderDefect(); renderTable();
+                },
+                error: () => { if (id !== dfReq) return; DEFECT = []; dfLoading = false; attachDefect(); renderDefect(true); renderTable(); }
+            });
+        }
+
+        // Pasang defect ke baris tabel (kunci WS + color + size). Kalau 1 size punya beberapa tgl shipment,
+        // dialokasikan berurutan per tgl shipment seperti Reject: baris paling awal diisi maksimal Qty PO-nya,
+        // sisanya ke baris berikutnya (sama seperti Cutting, Reject, dll.: tiap baris maksimal Qty PO, termasuk baris terakhir).
+        function attachDefect() { allocDefect(DATA); }
+
+        // rows: objek dengan ws, color, size (sudah di-escape), po, tglIso; diisi field DF_PARTS + dfAll
+        function allocDefect(list) {
+            const grp = {}, sum = {};
+            list.forEach(r => {
+                DF_PARTS.forEach(p => r[p.k] = 0);
+                r.dfAll = 0;
+                (grp[dfKey(r)] = grp[dfKey(r)] || []).push(r);
+            });
+            DEFECT.forEach(d => {
+                if (!grp[dfKey(d)]) return;
+                const s = sum[dfKey(d)] = sum[dfKey(d)] || {};
+                DF_PARTS.forEach(p => s[p.k] = (s[p.k] || 0) + d[p.k]);
+            });
+            Object.keys(sum).forEach(k => {
+                const rows = [...grp[k]].sort((a, b) => String(a.tglIso).localeCompare(String(b.tglIso)));
+                DF_PARTS.forEach(p => {
+                    let sisa = sum[k][p.k];
+                    rows.forEach(r => {
+                        const v = Math.max(0, Math.min(sisa, r.po));
+                        r[p.k] = v; sisa -= v;
+                    });
+                });
+                rows.forEach(r => r.dfAll = DF_PARTS.reduce((a, p) => a + r[p.k], 0));
+            });
+        }
+
+        function dfRaw(proc) {
+            const inSel = new Set(DATA.map(dfKey));
+            return DEFECT.filter(d => inSel.has(dfKey(d)) && (!proc || d.proc === proc));
+        }
+        function setDfProc(p) { dfProc = p; renderDefect(); }
+
+        function renderDefect(err) {
+            const grid = document.getElementById('dfGrid'), seg = document.getElementById('dfProcSeg'), upd = document.getElementById('dfUpd');
+            if (dfLoading || err) {
+                seg.innerHTML = ''; upd.innerHTML = '';
+                grid.innerHTML = `<div class="df-load">${err ? '⚠ Gagal memuat data defect.' : '<span class="mini-spin"></span> Memuat data defect...'}</div>`;
+                return;
+            }
+            const all = dfRaw(''), pc = {};
+            all.forEach(d => pc[d.proc] = (pc[d.proc] || 0) + dfTot(d));
+            if (dfProc && !pc[dfProc]) dfProc = '';
+            const raw = dfRaw(dfProc);
+            seg.innerHTML = `<button type="button" class="${dfProc ? '' : 'on'}" onclick="setDfProc('')">Semua <em>${fmt(all.reduce((a, d) => a + dfTot(d), 0))}</em></button>` +
+                DF_PROCS.map(p => `<button type="button" class="${dfProc === p.k ? 'on' : ''}" ${pc[p.k] ? '' : 'disabled'} onclick="setDfProc('${p.k}')"><i style="background:${p.hex}"></i>${p.n} <em>${fmt(pc[p.k] || 0)}</em></button>`).join('');
+
+            const t = {}; DF_PARTS.forEach(p => t[p.k] = raw.reduce((a, d) => a + d[p.k], 0));
+            const last = raw.reduce((a, d) => d.upd > a ? d.upd : a, '');
+            const tot = dfTot(t);
+            upd.innerHTML = last ? `🕒 Update defect terakhir: <b>${dfDate(last).toLocaleString('id-ID', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'})}</b>` : '';
+
+            const pn = dfProc ? procOf(dfProc).n : '';
+            let sum;
+            if (!tot) {
+                sum = `<div class="df-sum clean"><div class="k">Total Defect</div><div class="v num">0<small>pcs</small></div><div class="s">✔ Tidak ada defect di order ini</div></div>`;
+            } else {
+                const multiC = new Set(DATA.map(r => r.ws + '|' + r.color)).size > 1;
+                const nAll = new Set(DATA.map(dfKey)).size, nSz = new Set(raw.filter(d => dfTot(d) > 0).map(dfKey)).size;
+                sum = `<div class="df-sum" onclick="openDf(null)"><div class="k">Total Defect${pn ? ' · ' + pn : ''}</div><div class="v num">${fmt(tot)}<small>pcs</small></div>
+                    <div class="s">Ada di <b>${nSz}</b> dari ${nAll} ${multiC ? 'color/size' : 'size'}</div><div class="df-more">Lihat semua detail ›</div></div>`;
+            }
+            const mx = Math.max(...DF_PARTS.map(p => t[p.k]));
+            grid.innerHTML = sum + DF_PARTS.map(p => {
+                const v = t[p.k], sh = tot ? v / tot * 100 : 0, top = v > 0 && v === mx;
+                return `<div class="df-t ${v ? '' : 'zero'} ${top ? 'top' : ''}" ${v ? `onclick="openDf('${p.k}')"` : ''}>${top ? '<span class="tag">Terbanyak</span>' : ''}
+                    <div class="n"><i style="background:${p.hex}"></i>${p.n}</div>
+                    <div class="q num">${fmt(v)}<small>pcs</small></div>
+                    <div class="mb"><i style="width:${sh}%;background:${p.hex}"></i></div>
+                    <div class="p">${v ? sh.toFixed(0) + '% dari total defect' : '✔ Bersih, tidak ada defect'}</div><div class="df-more">Lihat detail ›</div></div>`;
+            }).join('');
+        }
+
+        // ===== modal detail defect (k = bagian; null = semua bagian) =====
+        let DFM = null, dfSort = {k: null, dir: null}, dfPage = 1;
+        const DF_PER = 10;
+        function pageDf(p) { dfPage = p; drawDf(); document.getElementById('mdB').scrollTop = 0; }
+
+        function openDf(k) {
+            const part = DF_PARTS.find(p => p.k === k);
+            const key = d => d.ws + '|' + d.color + '|' + d.size + '|' + d.proc + '|' + d.line;
+            const g = {};
+            dfRaw(dfProc).forEach(d => {
+                const x = g[key(d)] = g[key(d)] || {ws: d.ws, style: d.style, color: d.color, size: d.size, proc: d.proc, line: d.line, upd: ''};
+                DF_PARTS.forEach(p => x[p.k] = (x[p.k] || 0) + d[p.k]);
+                if (d.upd > x.upd) x.upd = d.upd;
+            });
+            const list = Object.values(g).map(x => ({...x, v: part ? x[k] : dfTot(x)})).filter(x => x.v > 0);
+            if (!list.length) return;
+            const tot = list.reduce((a, x) => a + x.v, 0);
+            DFM = {part, list, tot, multiW: new Set(list.map(x => x.ws)).size > 1, col: part ? part.hex : '#e0782f', mx: Math.max(1, ...list.map(x => x.v))};
+            dfSort = {k: null, dir: null}; dfPage = 1;
+            MDL = 'df'; document.querySelector('#dfModal .mdl').classList.remove('wide');
+            document.getElementById('mdIc').style.background = DFM.col;
+            document.getElementById('mdT').textContent = (part ? `Detail Defect ${part.n}` : 'Detail Semua Defect') + (dfProc ? ` · ditemukan di ${procOf(dfProc).n}` : '');
+            const wsSet = [...new Set(DATA.map(r => r.ws))];
+            document.getElementById('mdSub').innerHTML = wsSet.length === 1 ? `${wsSet[0]} · ${DATA[0].reff}` : `${wsSet.length} WS`;
+            const bySize = {}; list.forEach(x => bySize[x.size] = (bySize[x.size] || 0) + x.v);
+            const ws = Object.entries(bySize).sort((a, b) => b[1] - a[1])[0];
+            document.getElementById('mdS').innerHTML = `<span><b>${fmt(tot)}</b>pcs defect</span><span><b>${new Set(list.map(dfKey)).size}</b>color/size kena</span>` +
+                (dfProc ? '' : DF_PROCS.map(p => { const v = list.filter(x => x.proc === p.k).reduce((a, x) => a + x.v, 0); return v ? `<span class="ppill"><i style="background:${p.hex}"></i>${p.n} <b style="font-size:14px;margin-left:2px">${fmt(v)}</b></span>` : ''; }).join('')) +
+                (ws ? `<span>Size terbanyak: <b style="font-size:14px">${ws[0]}</b> (${fmt(ws[1])} pcs)</span>` : '');
+            drawDf();
+            document.getElementById('dfModal').classList.add('on');
+        }
+
+        function sortDf(k) {
+            if (dfSort.k !== k) dfSort = {k, dir: 'desc'};
+            else if (dfSort.dir === 'desc') dfSort.dir = 'asc';
+            else dfSort = {k: null, dir: null};
+            dfPage = 1; drawDf();
+        }
+
+        function dfPager(n) {
+            const pages = Math.ceil(n / DF_PER);
+            if (pages <= 1) return '';
+            const a = (dfPage - 1) * DF_PER + 1, b = Math.min(n, dfPage * DF_PER);
+            const nums = [];
+            for (let i = 1; i <= pages; i++) {
+                if (i === 1 || i === pages || Math.abs(i - dfPage) <= 1) nums.push(i);
+                else if (nums[nums.length - 1] !== '…') nums.push('…');
+            }
+            return `<div class="pager"><span>Menampilkan <b>${a}–${b}</b> dari <b>${n}</b> baris</span><div class="pg">
+                <button type="button" ${dfPage === 1 ? 'disabled' : ''} onclick="pageDf(${dfPage - 1})">‹ Sebelumnya</button>
+                ${nums.map(i => i === '…' ? '<span class="dots">…</span>' : `<button type="button" class="${i === dfPage ? 'on' : ''}" onclick="pageDf(${i})">${i}</button>`).join('')}
+                <button type="button" ${dfPage === pages ? 'disabled' : ''} onclick="pageDf(${dfPage + 1})">Berikutnya ›</button></div></div>`;
+        }
+
+        function drawDf() {
+            if (MDL === 'swt') return drawSwt();
+            const {part, tot, multiW, col, mx} = DFM;
+            const list = [...DFM.list];
+            const sv = (x, k) => k === 'ws' ? x.ws + '|' + x.color : k === 'size' ? (() => { const s = sizeKey(x.size); return s[0] + String(s[1]).padStart(4, '0'); })() : x[k];
+            if (dfSort.k) list.sort((a, b) => { const x = sv(a, dfSort.k), y = sv(b, dfSort.k); const c = typeof x === 'string' ? x.localeCompare(y) : x - y; return dfSort.dir === 'desc' ? -c : c; });
+            else list.sort((a, b) => b.v - a.v || sizeCmp(a.size, b.size)); // default: terbanyak dulu
+            const jam = s => s ? dfDate(s).toLocaleString('id-ID', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'}) : '–';
+            const today = new Date().toDateString();
+            const th = (k, l, r) => `<th class="${r ? 'r' : ''} ${dfSort.k === k ? 'sorted' : ''}" onclick="sortDf('${k}')" title="Klik untuk urutkan">${l} <span class="sarr ${dfSort.k === k ? 'on' : ''}">${dfSort.k === k ? (dfSort.dir === 'desc' ? '▼' : '▲') : '⇅'}</span></th>`;
+            const pc = part ? '' : DF_PARTS.map(p => th(p.k, p.n, 1)).join('');
+            document.getElementById('mdB').innerHTML = `<table><thead><tr>${multiW ? th('ws', 'WS · Color') : th('color', 'Color')}${th('size', 'Size')}${th('proc', 'Ditemukan di')}${th('line', 'Line')}${pc}${th('v', part ? 'Qty Defect' : 'Total', 1)}${th('upd', 'Update terakhir')}</tr></thead><tbody>` +
+                list.slice((dfPage - 1) * DF_PER, dfPage * DF_PER).map(x => `<tr><td class="wc">${multiW ? `<small>${x.ws}</small>` : ''}${x.color}</td><td><span class="size-tag">${x.size}</span></td>
+                    <td><span class="ppill"><i style="background:${procOf(x.proc).hex}"></i>${procOf(x.proc).n}</span></td><td>${x.line || '–'}</td>
+                    ${part ? '' : DF_PARTS.map(p => `<td class="r ${x[p.k] ? '' : 'z'}">${x[p.k] ? fmt(x[p.k]) : '–'}</td>`).join('')}
+                    <td class="r q">${fmt(x.v)}${part ? `<span class="bar" style="width:${Math.round(x.v / mx * 80)}px;background:${col}"></span>` : ''}</td>
+                    <td>${jam(x.upd)}${x.upd && dfDate(x.upd).toDateString() === today ? '<span class="new">hari ini</span>' : ''}</td></tr>`).join('') +
+                `</tbody><tfoot><tr><td colspan="4">TOTAL</td>${part ? '' : DF_PARTS.map(p => `<td class="r">${fmt(list.reduce((a, x) => a + x[p.k], 0))}</td>`).join('')}<td class="r">${fmt(tot)}</td><td></td></tr></tfoot></table>` + dfPager(list.length);
+        }
+
+        function closeDf() { document.getElementById('dfModal').classList.remove('on'); }
+
+        /* =========================================================
+         * SWITCHING PACKING CENTRAL
+         * 1 baris data = 1 transaksi switching: asal (a) -> tujuan (t).
+         * Arah (transaksi yang asal / tujuannya ada di order yang ditampilkan, kunci WS + color + size):
+         *   mv  = WS asal & tujuan sama -> pindah PO (PO-nya pasti beda)
+         *   WS asal & tujuan beda (PO boleh sama / beda):
+         *   in  = tujuan ada di order ini (diterima dari WS lain)
+         *   out = asal ada di order ini (dipindah ke WS lain)
+         *   asal & tujuan sama-sama di order ini (filter hanya Reff, beda WS) -> dihitung Keluar DAN Masuk
+         *   (efek ke saldo = 0; total switching & jumlah transaksi tetap dihitung 1 kali)
+         * ========================================================= */
+        const SW_DIR = {
+            in:  {n: 'Masuk',            ic: '↓', d: 'diterima dari WS lain'},
+            out: {n: 'Keluar',           ic: '↑', d: 'dipindah ke WS lain'},
+            mv:  {n: 'Pindah PO / Dest', ic: '⇄', d: 'WS sama, pindah ke PO lain'},
+        };
+        let SWT = [], SWM = null, MDL = 'df', swLoading = false, swReq = 0;
+        const swDate = s => new Date(String(s).replace(' ', 'T'));
+        const swPeriode = L => {
+            if (!L.length) return '';
+            const ds = L.map(s => String(s.at).slice(0, 10)).sort(), f = d => swDate(d).toLocaleDateString('id-ID', {day: '2-digit', month: 'short', year: 'numeric'});
+            return ds[0] === ds[ds.length - 1] ? f(ds[0]) : f(ds[0]) + ' – ' + f(ds[ds.length - 1]);
+        };
+
+        // Riwayat switching dari Packing Central Switching (asal / tujuan termasuk order yang difilter)
+        function loadSwitch(f) {
+            const id = ++swReq;
+            SWT = []; swLoading = true;
+            renderSwitch();
+            const side = (d, t) => ({
+                po: esc(d[t ? 'po_tujuan' : 'po'] || '-'), ws: esc(d[t ? 'ws_tujuan' : 'ws']), buyer: esc(d[t ? 'buyer_tujuan' : 'buyer']),
+                reff: esc(d[t ? 'styleno_tujuan' : 'styleno']), color: esc(d[t ? 'color_tujuan' : 'color']),
+                size: esc(d[t ? 'size_tujuan' : 'size']), dest: esc(d[t ? 'dest_tujuan' : 'dest'] || '-')
+            });
+            $.ajax({
+                type: "GET",
+                url: '{{ route('show_lap_monitoring_order_switching') }}',
+                data: f,
+                dataType: 'json',
+                success: res => {
+                    if (id !== swReq) return;
+                    SWT = (res.data || []).map((d, i) => ({i, no: esc(d.no_trans), at: String(d.created_at || ''), a: side(d, 0), t: side(d, 1), qty: num(d.qty_switch), user: esc(d.created_by_username)}));
+                    swLoading = false; renderSwitch();
+                },
+                error: () => { if (id !== swReq) return; SWT = []; swLoading = false; renderSwitch(true); }
+            });
+        }
+
+        function swOf() {
+            const S = new Set(DATA.map(dfKey)), k = x => x.ws + '|' + x.color + '|' + x.size;
+            return SWT.flatMap(s => {
+                const a = S.has(k(s.a)), t = S.has(k(s.t));
+                if (!a && !t) return [];
+                if (s.a.ws === s.t.ws) return [{...s, dir: 'mv'}];
+                const both = a && t, r = [];
+                if (a) r.push({...s, dir: 'out', both});
+                if (t) r.push({...s, dir: 'in', both});
+                return r;
+            });
+        }
+        // kunci alur: per arah + WS lawan (masuk / keluar) atau pasangan PO (pindah PO)
+        const swFlowKey = s => s.dir + '|' + (s.dir === 'mv' ? (s.a.po + '→' + s.t.po) : (s.dir === 'in' ? s.a : s.t).ws);
+        let SW_FLOWS = [];
+        // 1 transaksi bisa muncul 2x (Keluar & Masuk); untuk total / jumlah transaksi dihitung 1x
+        const swUniq = L => [...new Map(L.map(s => [s.i, s])).values()];
+
+        function renderSwitch(err) {
+            const card = document.getElementById('swtCard');
+            if (swLoading || err) {
+                card.hidden = false;
+                document.getElementById('swtUpd').innerHTML = '';
+                document.getElementById('swtFlow').innerHTML = '';
+                document.getElementById('swtTiles').innerHTML = `<div class="df-load">${err ? '⚠ Gagal memuat data switching.' : '<span class="mini-spin"></span> Memuat data switching...'}</div>`;
+                return;
+            }
+            const L = swOf();
+            // kartu selalu tampil; kalau tidak ada switching semua kotak 0 / "Tidak ada" (tidak bisa diklik)
+            card.hidden = false;
+            const sum = d => L.filter(s => s.dir === d).reduce((a, s) => a + s.qty, 0), cnt = d => L.filter(s => s.dir === d).length;
+            const net = sum('in') - sum('out');
+            const last = L.reduce((a, s) => s.at > a ? s.at : a, '');
+            const allQ = swUniq(L).reduce((a, s) => a + s.qty, 0);
+            document.getElementById('swtUpd').innerHTML = `Total switching <b style="margin:0 10px 0 4px">${fmt(allQ)} pcs</b>` +
+                (last ? ` · 🕒 Periode ${swPeriode(L)} · transaksi terakhir: <b style="margin-left:3px">${swDate(last).toLocaleString('id-ID', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'})}</b>` : '');
+            document.getElementById('swtTiles').innerHTML = ['in', 'out', 'mv'].map(d => {
+                const v = sum(d), c = cnt(d);
+                return `<div class="sw-t ${d} ${v ? '' : 'zero'}" ${v ? `onclick="openSwt('${d}')"` : ''}><div class="n"><span class="ar">${SW_DIR[d].ic}</span>${SW_DIR[d].n}</div>
+                    <div class="q num">${d === 'in' && v ? '+' : d === 'out' && v ? '−' : ''}${fmt(v)}<small>pcs</small></div>
+                    <div class="p">${v ? `${c} transaksi · ${SW_DIR[d].d}` : 'Tidak ada'}</div><div class="df-more">Lihat detail ›</div></div>`;
+            }).join('') +
+                `<div class="sw-t net"><div class="n"><span class="ar">Σ</span>Efek ke Saldo Packing Scan</div>
+                    <div class="q num" style="color:${net > 0 ? 'var(--green)' : net < 0 ? 'var(--red)' : 'var(--ink)'}">${net > 0 ? '+' : net < 0 ? '−' : ''}${fmt(Math.abs(net))}<small>pcs</small></div>
+                    <div class="p">${net > 0 ? '<span class="sb up">▲ Menambah saldo</span> Packing Scan order ini' : net < 0 ? '<span class="sb dn">▼ Mengurangi saldo</span> Packing Scan order ini' : '<span class="sb eq">= Saldo tetap</span> Packing Scan tidak berubah'}</div></div>`;
+
+            // alur terbesar (gabung per order lawan / per pasangan PO)
+            const g = {};
+            L.forEach(s => {
+                const key = swFlowKey(s);
+                g[key] = g[key] || {key, dir: s.dir, lbl: s.dir === 'mv' ? `${s.a.po} → ${s.t.po}` : (s.dir === 'in' ? s.a : s.t).ws, q: 0};
+                g[key].q += s.qty;
+            });
+            const top = Object.values(g).sort((a, b) => b.q - a.q), show = top.slice(0, 4);
+            SW_FLOWS = show;
+            document.getElementById('swtFlow').innerHTML = !top.length ? '' : `<span>Alur terbesar:</span>` +
+                show.map((f, i) => `<span class="fl ${f.dir}" onclick="openSwt(null, ${i})" title="Klik untuk lihat transaksinya">${f.dir === 'in' ? 'dari' : f.dir === 'out' ? 'ke' : 'PO'} <b>${f.lbl}</b> <span class="qq">${f.dir === 'in' ? '+' : f.dir === 'out' ? '−' : ''}${fmt(f.q)} pcs</span></span>`).join('') +
+                `<a href="javascript:void(0)" onclick="openSwt(null)">${top.length > 4 ? `+${top.length - 4} alur lainnya ›` : 'Lihat semua transaksi ›'}</a>`;
+        }
+
+        // flow = index alur di "Alur terbesar" (SW_FLOWS): modal hanya berisi transaksi alur itu
+        function openSwt(d, flow) {
+            const fl = flow === undefined ? null : SW_FLOWS[flow];
+            if (fl) d = fl.dir;
+            // "semua": transaksi yang Keluar sekaligus Masuk tampil 1 baris (arah 'xw')
+            const all = swOf(), list = fl ? all.filter(s => swFlowKey(s) === fl.key)
+                : d ? all.filter(s => s.dir === d) : swUniq(all).map(s => s.both ? {...s, dir: 'xw'} : s);
+            if (!list.length) return;
+            MDL = 'swt'; SWM = {d, list}; dfSort = {k: null, dir: null}; dfPage = 1;
+            document.querySelector('#dfModal .mdl').classList.add('wide');
+            document.getElementById('mdIc').style.background = d === 'in' ? '#2f9e6e' : d === 'out' ? '#d9534f' : d === 'mv' ? '#4f6bdc' : '#6366f1';
+            document.getElementById('mdT').innerHTML = 'Detail Switching' + (fl ? ` · ${fl.dir === 'in' ? 'dari' : fl.dir === 'out' ? 'ke' : 'PO'} ${fl.lbl}` : d ? ' · ' + SW_DIR[d].n : '');
+            const wsSet = [...new Set(DATA.map(r => r.ws))];
+            document.getElementById('mdSub').innerHTML = (wsSet.length === 1 ? `${wsSet[0]} · ${DATA[0].reff}` : `${wsSet.length} WS`) + ` · periode ${swPeriode(all)}`;
+            const q = x => (d ? list : all).filter(s => s.dir === x).reduce((a, s) => a + s.qty, 0);
+            document.getElementById('mdS').innerHTML = `<span style="background:#f4f3ff;border-color:#dcd9fb">Total Qty <b style="margin-left:4px">${fmt(list.reduce((a, s) => a + s.qty, 0))}</b>pcs</span><span><b>${list.length}</b>transaksi</span>` +
+                (d ? '' : ['in', 'out', 'mv'].map(x => q(x) ? `<span><span class="arah ${x}">${SW_DIR[x].n}</span> <b style="font-size:14px;margin-left:4px">${fmt(q(x))}</b></span>` : '').join(''));
+            drawDf();
+            document.getElementById('dfModal').classList.add('on');
+        }
+
+        function drawSwt() {
+            let list = [...SWM.list];
+            const sv = (s, k) => k === 'at' ? s.at : k === 'qty' ? s.qty : k === 'dir' ? s.dir : k === 'user' ? s.user
+                : k.startsWith('a.') ? String(s.a[k.slice(2)]) : k.startsWith('t.') ? String(s.t[k.slice(2)]) : String(s.a[k]);
+            if (dfSort.k) list.sort((a, b) => { const x = sv(a, dfSort.k), y = sv(b, dfSort.k); const c = typeof x === 'string' ? x.localeCompare(y) : x - y; return dfSort.dir === 'desc' ? -c : c; });
+            else list.sort((a, b) => String(b.at).localeCompare(String(a.at))); // default: terbaru dulu
+            const th = (k, l, c = '') => `<th class="${c} ${dfSort.k === k ? 'sorted' : ''}" onclick="sortDf('${k}')" title="Klik untuk urutkan">${l} <span class="sarr ${dfSort.k === k ? 'on' : ''}">${dfSort.k === k ? (dfSort.dir === 'desc' ? '▼' : '▲') : '⇅'}</span></th>`;
+            // kolom barang: kuning kalau asal & tujuan beda. Style & Color panjang -> nilai tujuan + ↺ (asal di tooltip); Size & Dest -> asal → tujuan
+            const ab = (s, f) => {
+                const x = s.a[f], y = s.t[f];
+                if (f === 'size') return x === y ? `<td title="${x}">${x}</td>` : `<td title="${x} → ${y}"><span class="hl">${x}</span> → <span class="hl">${y}</span></td>`; // size pendek: selalu 1 baris
+                if (x === y) return `<td class="ell" title="${x}">${x}</td>`;
+                if (f === 'dest') return `<td class="wrap" title="${x} → ${y}"><span class="hl">${x}</span> → <span class="hl">${y}</span></td>`;
+                return (f === 'reff' || f === 'color') ? `<td class="ell" title="Asal: ${x}\nTujuan: ${y}"><span class="hl">↺ ${y}</span></td>` : `<td class="ell" title="${x} → ${y}"><span class="hl">${x}</span> → <span class="hl">${y}</span></td>`;
+            };
+            // WS / PO: satu baris kalau muat; yang panjang turun baris, dipecah di "/" lebih dulu
+            const one = (s, f, side) => {
+                const v = s[side][f], d = s.a[f] !== s.t[f], pendek = String(v).length <= 14;
+                const w = pendek ? v : String(v).replace(/\//g, '/<wbr>');
+                return `<td class="one${pendek ? ' nw' : ''}${f === 'ws' ? ' b' : ''}" title="${v}">${d ? `<span class="hl">${w}</span>` : w}</td>`;
+            };
+            const jam = s => swDate(s).toLocaleString('id-ID', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'});
+            const tot = list.reduce((a, s) => a + s.qty, 0);
+            document.getElementById('mdB').innerHTML = `<table class="swtab"><colgroup><col style="width:90px"><col style="width:92px"><col><col><col><col><col style="width:170px"><col style="width:120px"><col><col style="width:110px"><col style="width:56px"><col style="width:76px"></colgroup>
+                <thead><tr class="grp"><th colspan="2"></th><th colspan="2" class="gA">ASAL</th><th colspan="2" class="gT">TUJUAN</th><th colspan="4" class="gB">BARANG <span style="font-weight:600;text-transform:none;letter-spacing:0">(kuning = berubah · ↺ = diganti, arahkan kursor untuk lihat asal)</span></th><th colspan="2"></th></tr>
+                <tr>${th('at', 'Waktu')}${th('dir', 'Arah')}${th('a.ws', 'WS', 'gA')}${th('a.po', 'PO', 'gA')}${th('t.ws', 'WS', 'gT')}${th('t.po', 'PO', 'gT')}${th('reff', 'Style')}${th('color', 'Color')}${th('size', 'Size')}${th('dest', 'Dest')}${th('qty', 'Qty', 'r')}${th('user', 'User')}</tr></thead><tbody>` +
+                list.slice((dfPage - 1) * DF_PER, dfPage * DF_PER).map(s => `<tr><td title="${s.no}">${jam(s.at)}</td>
+                    <td>${s.dir === 'xw' ? `<span class="arah out">↑ Keluar</span><br><span class="arah in" style="margin-top:3px">↓ Masuk</span>` : `<span class="arah ${s.dir}">${SW_DIR[s.dir].ic} ${s.dir === 'mv' ? 'Pindah PO' : SW_DIR[s.dir].n}</span>`}</td>
+                    ${one(s, 'ws', 'a')}${one(s, 'po', 'a')}${one(s, 'ws', 't')}${one(s, 'po', 't')}${ab(s, 'reff')}${ab(s, 'color')}${ab(s, 'size')}${ab(s, 'dest')}
+                    <td class="r q">${fmt(s.qty)}</td><td class="ell">${s.user}</td></tr>`).join('') +
+                `</tbody><tfoot><tr><td colspan="10">TOTAL QTY · ${list.length} transaksi</td><td class="r">${fmt(tot)}</td><td>pcs</td></tr></tfoot></table>` + dfPager(list.length);
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('dfModal').classList.contains('on')) closeDf(); });
 
         /* =========================================================
          * NOTIF PO MENDEKATI SHIPMENT
@@ -1269,6 +1809,24 @@
                 headers: {'X-CSRF-TOKEN': '{{ csrf_token() }}'},
                 data: f,
                 success: function(data) {
+                    // tunggu data defect selesai dimuat (kalau masih loading) baru buat Excel
+                    if (dfLoading && dfXhr) dfXhr.always(() => buildExcel(data));
+                    else buildExcel(data);
+                },
+                error: function(xhr, status, error) {
+                    Swal.fire({icon: 'error', title: 'Export gagal', text: error || status});
+                }
+            });
+
+            function buildExcel(data) {
+                    // Defect per bagian: dialokasikan per tgl shipment sama seperti di tabel
+                    const dfRows = data.map(d => ({ws: esc(d.ws), color: esc(d.color), size: esc(d.size), po: num(d.qty_po), tglIso: toIso(d.tgl_shipment_fix || d.tgl_shipment)}));
+                    allocDefect(dfRows);
+                    data.forEach((d, i) => {
+                        DF_PARTS.forEach(p => d['df_' + p.k] = dfRows[i][p.k]);
+                        d.df_total = dfRows[i].dfAll;
+                    });
+
                     const workbook = new ExcelJS.Workbook();
                     const worksheet = workbook.addWorksheet("Monitoring Order");
                     const showFns = data.reduce((a, d) => a + num(d.final_output_fns_proses_trigger), 0) > 0;
@@ -1281,20 +1839,32 @@
                         {h: 'Color', k: 'color'}, {h: 'Size', k: 'size'}, {h: 'Tgl. Shipment', k: 'tgl_shipment', d: true},
                         {h: 'Qty PO', k: 'qty_po', n: true, color: 'CFE2FF'}
                     ];
+                    // Warna header sama dengan tabel Tampilan Lengkap (tint dari warna proses)
+                    const xtint = (hex, a) => {
+                        const n = parseInt(hex.slice(1), 16), m = c => Math.round(c * a + 255 * (1 - a)).toString(16).padStart(2, '0');
+                        return (m(n >> 16) + m((n >> 8) & 255) + m(n & 255)).toUpperCase();
+                    };
+                    const ID_BG = 'CFE2FF', DF_BG = 'FDE9D9', DF_LINE = 'E0782F';
+                    // g = judul grup (header baris 1), h = sub judul (header baris 2), gc/gl = warna & garis grup, color = warna sub judul
                     proses.forEach(p => {
-                        cols.push({h: p.n, k: p.q, n: true, color: p.xl});
-                        cols.push({h: 'Blc ' + p.n, k: p.b, n: true, color: p.xl, blc: true});
-                        if (p.rj) cols.push({h: 'Reject ' + p.n, k: p.rjf, n: true, color: p.xl, reject: true});
+                        const gc = xtint(p.hex, .22), gl = p.hex.slice(1).toUpperCase();
+                        cols.push({g: p.n, gc, gl, h: 'Qty', k: p.q, n: true, color: xtint(p.hex, .13)});
+                        cols.push({g: p.n, gc, gl, h: 'Blc', k: p.b, n: true, color: xtint(p.hex, .09), blc: true});
+                        if (p.rj) cols.push({g: p.n, gc, gl, h: 'Reject', k: p.rjf, n: true, color: xtint(p.hex, .06), reject: true});
                     });
+                    DF_PARTS.forEach(p => cols.push({g: 'Defect per Bagian', gc: DF_BG, gl: DF_LINE, h: p.n, k: 'df_' + p.k, n: true, color: xtint(p.hex, .18), reject: true}));
+                    cols.push({g: 'Defect per Bagian', gc: DF_BG, gl: DF_LINE, h: 'Total', k: 'df_total', n: true, color: DF_BG, reject: true});
 
                     const borderStyle = {top: {style: 'thin'}, left: {style: 'thin'}, bottom: {style: 'thin'}, right: {style: 'thin'}};
                     const red = {argb: 'FFFF0000'};
+                    const orange = {argb: 'FFC2611A'};
 
                     function styleValue(cell, col, bold) {
                         cell.border = borderStyle;
                         const v = num(cell.value);
-                        const isRed = col.st ? false : col.reject ? v > 0 : (col.n && v < 0);
-                        cell.font = {bold: !!bold, ...(isRed ? {color: red} : {})};
+                        // reject / defect > 0 = oranye (seperti di layar); Blc minus tetap merah
+                        const color = col.st ? null : col.reject ? (v > 0 ? orange : null) : (col.n && v < 0 ? red : null);
+                        cell.font = {bold: !!bold, ...(color ? {color} : {})};
                         if (col.d && cell.value instanceof Date) cell.numFmt = 'dd-mm-yyyy';
                     }
 
@@ -1313,27 +1883,56 @@
                     worksheet.addRow(['Tanggal Export : ' + tglExport]).getCell(1).font = {italic: true};
                     worksheet.addRow([]); // baris 3 kosong, header di baris 4
 
-                    const headerRow = worksheet.addRow(cols.map(c => c.h));
-                    headerRow.eachCell((cell, i) => {
-                        cell.font = {bold: true};
-                        cell.border = borderStyle;
-                        cell.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FF' + (cols[i - 1].color || 'CFE2FF')}};
+                    // Header 2 baris (seperti tabel Tampilan Lengkap): baris 4 = grup proses, baris 5 = Qty / Blc / Reject
+                    const headRow1 = worksheet.addRow(cols.map(c => c.g || c.h));
+                    const headRow2 = worksheet.addRow(cols.map(c => c.g ? c.h : ''));
+                    [headRow1, headRow2].forEach((hr, ri) => {
+                        for (let i = 1; i <= cols.length; i++) {
+                            const c = cols[i - 1], cell = hr.getCell(i);
+                            // judul grup & sub judul (Qty / Blc / Reject): background warna tegas proses
+                            const bg = !c.g ? ID_BG : c.gl;
+                            cell.font = {bold: true, color: {argb: 'FF000000'}};
+                            cell.border = borderStyle;
+                            cell.alignment = {horizontal: 'center', vertical: 'middle'};
+                            cell.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FF' + bg}};
+                        }
                     });
+                    for (let i = 0; i < cols.length;) {
+                        if (!cols[i].g) {
+                            // kolom identitas: gabung ke bawah (2 baris)
+                            worksheet.mergeCells(headRow1.number, i + 1, headRow2.number, i + 1);
+                            i++;
+                            continue;
+                        }
+                        let j = i;
+                        while (j + 1 < cols.length && cols[j + 1].g === cols[i].g) j++;
+                        if (j > i) worksheet.mergeCells(headRow1.number, i + 1, headRow1.number, j + 1);
+                        i = j + 1;
+                    }
 
                     data.forEach(row => {
                         const r = worksheet.addRow(cols.map(c => cellVal(c, row)));
                         r.eachCell({includeEmpty: true}, (cell, i) => styleValue(cell, cols[i - 1], false));
                     });
 
-                    // Lebar kolom dari header & data (judul di baris 1-2 tidak ikut dihitung)
+                    // Lebar kolom dari sub header & data (judul baris 1-3 dan judul grup baris 4 tidak ikut dihitung,
+                    // kecuali kolom identitas yang judulnya ada di baris 4)
                     worksheet.columns.forEach((column, ci) => {
                         let maxLength = 0;
                         column.eachCell({includeEmpty: true}, cell => {
                             if (cell.row <= 3 || !cell.value) return;
+                            if (cell.row === headRow1.number && cols[ci] && cols[ci].g) return;
                             const len = cell.value instanceof Date ? 10 : cell.value.toString().length;
                             maxLength = Math.max(maxLength, len);
                         });
                         column.width = maxLength + 2;
+                    });
+                    // judul grup harus muat di gabungan kolomnya
+                    [...new Set(cols.filter(c => c.g).map(c => c.g))].forEach(g => {
+                        const idx = cols.map((c, i) => c.g === g ? i : -1).filter(i => i >= 0);
+                        const total = idx.reduce((a, i) => a + worksheet.getColumn(i + 1).width, 0);
+                        const need = g.length + 4;
+                        if (total < need) idx.forEach(i => worksheet.getColumn(i + 1).width += Math.ceil((need - total) / idx.length));
                     });
 
                     const footer = worksheet.addRow(cols.map(c => c.n ? sumOf(data, c.k) : ''));
@@ -1362,11 +1961,7 @@
                             confirmButtonText: 'Okay'
                         });
                     });
-                },
-                error: function(xhr, status, error) {
-                    Swal.fire({icon: 'error', title: 'Export gagal', text: error || status});
-                }
-            });
+            }
         }
     </script>
 @endsection
