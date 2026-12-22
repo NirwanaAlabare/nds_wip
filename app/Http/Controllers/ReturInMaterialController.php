@@ -1844,6 +1844,8 @@ private function queryBarcodeDetailRi(array $id_barcode_array, $tipe = null)
             wbd.id_item,
             wbd.id_jo,
             $qtyColumn,
+            wbd.qty_out AS qty_gk_out,
+            MIN(wbd.created_at) AS tgl_out,
             wbd.satuan AS unit,
             '' id_bppb,
             '' id_so_det,
@@ -1869,7 +1871,118 @@ private function queryBarcodeDetailRi(array $id_barcode_array, $tipe = null)
             ac.kpno
     ";
 
-    return collect(DB::connection('mysql_sb')->select($sql, $id_barcode_array));
+    $rows = collect(DB::connection('mysql_sb')->select($sql, $id_barcode_array));
+
+    if ($tipe == "standard") {
+        $this->qtyRiDariPenerimaanCutting($rows);
+    }
+
+    return $rows;
+}
+
+// Sisa roll per GK/OUT, acuan waktu GK/OUT keluar:
+// - sudah diretur (GK/RI) dan tidak dipakai lagi -> 0
+// - belum ada pemakaian -> qty penerimaan cutting (belum diterima: qty out)
+// - sudah dipakai -> sisa scanned_item, hanya di GK/OUT terakhir supaya tidak dobel
+private function qtyRiDariPenerimaanCutting($rows)
+{
+    $rolls = $rows->pluck('id_roll')->unique()->values()->all();
+    if (empty($rolls)) return;
+
+    $in = implode(',', array_fill(0, count($rolls), '?'));
+    $db = DB::connection('mysql_sb');
+
+    $terima = $db->select("
+        SELECT pc.id, pc.id_roll, pc.created_at, pc.qty_konv, pc.unit_konv, d.no_bppb
+        FROM laravel_nds.penerimaan_cutting pc
+        INNER JOIN whs_bppb_det d ON d.id = pc.whs_bppb_det_id
+        WHERE pc.id_roll IN ($in)
+        ORDER BY pc.created_at, pc.id
+    ", $rolls);
+
+    $terimaGkOut = [];
+    $terimaAwal = [];
+    foreach ($terima as $t) {
+        $key = strtoupper($t->id_roll) . '|' . $t->no_bppb;
+        if (!isset($terimaAwal[$key])) $terimaAwal[$key] = $t->created_at;
+        $terimaGkOut[$key] = $t;
+    }
+
+    $pakaiTerakhir = [];
+    $usageTables = [
+        ['form_cut_input_detail', 'id_roll'],
+        ['form_cut_piece_detail', 'id_roll'],
+        ['form_cut_piping', 'id_roll'],
+        ['piping_process_detail', 'id_roll'],
+        ['form_cut_alokasi_gr_panel_barcode', 'barcode'],
+        ['form_cut_reject_barcode', 'barcode'],
+    ];
+    foreach ($usageTables as [$table, $col]) {
+        $pakai = $db->select("
+            SELECT $col AS id_roll, MAX(COALESCE(created_at, updated_at)) AS waktu
+            FROM laravel_nds.$table
+            WHERE $col IN ($in)
+            GROUP BY $col
+        ", $rolls);
+
+        foreach ($pakai as $p) {
+            $r = strtoupper($p->id_roll);
+            if ($p->waktu && (!isset($pakaiTerakhir[$r]) || $p->waktu > $pakaiTerakhir[$r])) {
+                $pakaiTerakhir[$r] = $p->waktu;
+            }
+        }
+    }
+
+    $returTerakhir = [];
+    $retur = $db->select("
+        SELECT no_barcode, MAX(created_at) AS waktu
+        FROM whs_lokasi_inmaterial
+        WHERE no_barcode IN ($in) AND no_dok LIKE 'GK/RI%' AND status = 'Y'
+        GROUP BY no_barcode
+    ", $rolls);
+    foreach ($retur as $rt) {
+        $returTerakhir[strtoupper($rt->no_barcode)] = $rt->waktu;
+    }
+
+    $dipakai = [];
+    foreach ($rows as $row) {
+        $r = strtoupper($row->id_roll);
+        $key = $r . '|' . $row->no_bppb;
+        $t = $terimaGkOut[$key] ?? null;
+        $keluar = $row->tgl_out ?: ($terimaAwal[$key] ?? null);
+        if (!$keluar) continue;
+
+        $pakai = $pakaiTerakhir[$r] ?? null;
+        $retur = $returTerakhir[$r] ?? null;
+
+        if ($retur && $retur > $keluar && (!$pakai || $pakai < $retur)) {
+            $row->qty = 0;
+            $row->sumber_qty = 'retur';
+        } else if (!$pakai || $pakai < $keluar) {
+            $qty = (float) $row->qty_gk_out;
+            $row->sumber_qty = $t ? 'terima' : 'out';
+            if ($t) {
+                $qty = (float) $t->qty_konv;
+                if ($t->unit_konv == 'METER' && in_array(strtoupper($row->unit), ['YARD', 'YRD'])) {
+                    $qty = round($qty * 1.09361, 2);
+                }
+                if (abs($qty - (float) $row->qty_gk_out) <= 0.011) {
+                    $qty = (float) $row->qty_gk_out;
+                }
+            }
+            $row->qty = $qty;
+        } else {
+            $row->sumber_qty = 'sisa';
+            $dipakai[$r][] = ['row' => $row, 'waktu' => $keluar];
+        }
+    }
+
+    foreach ($dipakai as $list) {
+        usort($list, fn($a, $b) => strcmp($b['waktu'], $a['waktu']));
+        foreach (array_slice($list, 1) as $item) {
+            $item['row']->qty = 0;
+        }
+    }
 }
 
 private function attachSupplierInfo($items)
@@ -2029,6 +2142,11 @@ public function saveBarcodeRiTemp(Request $request)
         }
 
         if ($matches->count() > 1) {
+            $ada_sisa = $matches->filter(fn($m) => (float) $m->qty > 0)->values();
+            $matches = $ada_sisa->isNotEmpty() ? $ada_sisa : $matches->sortByDesc('tgl_out')->take(1)->values();
+        }
+
+        if ($matches->count() > 1) {
             // user selects one or more GK/OUTs; reference data from the first selection,
             // qty is summed across all selected entries — one row per barcode in temp
             if (array_key_exists($id_roll, $selections)) {
@@ -2053,6 +2171,8 @@ public function saveBarcodeRiTemp(Request $request)
                         'no_bppb' => $m->no_bppb,
                         'qty' => $m->qty,
                         'unit' => $m->unit,
+                        'tgl_out' => $m->tgl_out ? date('d M Y', strtotime($m->tgl_out)) : null,
+                        'sumber' => $m->sumber_qty ?? null,
                     ];
                 })->values(),
             ];
@@ -2171,7 +2291,9 @@ public function uploadBarcodeRiTemp(Request $request)
     $duplicate = [];
     $qty_overrides = [];
 
-    foreach ($det_item as $item) {
+    $sisa_per_roll = $det_item->groupBy('id_roll')->map(fn($g) => $g->sum(fn($i) => (float) $i->qty));
+
+    foreach ($det_item->sortByDesc(fn($i) => (float) $i->qty > 0 ? 1 : 0) as $item) {
         $upload = $uploadRows[$item->id_roll];
 
         if ($upload['no_bppb'] !== '' && $upload['no_bppb'] !== $item->no_bppb) {
@@ -2188,7 +2310,8 @@ public function uploadBarcodeRiTemp(Request $request)
         }
 
         $existing_pairs[] = $key;
-        $qty_overrides[$item->id_roll] = is_numeric($upload['qty']) ? floatval($upload['qty']) : $item->qty;
+        $qty_default = $upload['no_bppb'] !== '' ? $item->qty : $sisa_per_roll[$item->id_roll];
+        $qty_overrides[$item->id_roll] = is_numeric($upload['qty']) ? floatval($upload['qty']) : $qty_default;
         $item->kode_lok = ($upload['kode_lok'] ?? '') ?: null;
 
         $matched->push($item);

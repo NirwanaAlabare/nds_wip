@@ -14,6 +14,56 @@
         margin-right: 350px;
         margin-top: 10px;
     }
+
+    .gko-modal .modal-body { background: #f8fafc; }
+    .gko-info {
+        display: flex; gap: 10px; align-items: flex-start;
+        background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid var(--sb-color, #082149);
+        border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;
+        font-size: 13px; color: #475569;
+    }
+    .gko-info i { color: var(--sb-color, #082149); margin-top: 3px; }
+    .gko-card {
+        background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+        margin-bottom: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    }
+    .gko-card-head {
+        display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        padding: 10px 14px; border-bottom: 1px solid #e2e8f0;
+    }
+    .gko-barcode { font-weight: 700; font-size: 15px; color: #0f172a; letter-spacing: .3px; }
+    .gko-barcode i { color: #94a3b8; margin-right: 8px; }
+    .gko-total {
+        font-size: 12px; color: #64748b; white-space: nowrap;
+        background: #f1f5f9; border-radius: 999px; padding: 3px 12px;
+    }
+    .gko-total strong { font-size: 14px; color: var(--sb-color, #082149); margin: 0 2px; }
+    .gko-opt {
+        display: flex; align-items: center; gap: 12px;
+        padding: 10px 14px; margin: 0; cursor: pointer;
+        border-top: 1px solid #f1f5f9; transition: background .15s;
+    }
+    .gko-card-head + .gko-opt { border-top: 0; }
+    .gko-opt:hover { background: #f8fafc; }
+    .gko-opt.is-checked { background: #f0f5ff; }
+    .gko-opt input { margin: 0; width: 18px; height: 18px; flex-shrink: 0; cursor: pointer; }
+    .gko-opt input:checked { background-color: var(--sb-color, #082149); border-color: var(--sb-color, #082149); }
+    .gko-opt input:focus { box-shadow: none; }
+    .gko-opt-main { flex: 1; min-width: 0; }
+    .gko-no { font-weight: 600; color: #0f172a; }
+    .gko-meta {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        margin-top: 2px; font-size: 12px; color: #64748b;
+    }
+    .gko-meta i { margin-right: 3px; }
+    .gko-tag { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .gko-tag-terima { background: #e7f6ec; color: #1e7b3c; }
+    .gko-tag-sisa { background: #e8f0fb; color: #1e4f8f; }
+    .gko-tag-out { background: #fff4e0; color: #9a5b00; }
+    .gko-qty { font-weight: 700; font-size: 15px; color: #0f172a; white-space: nowrap; }
+    .gko-qty small { font-weight: 500; font-size: 11px; color: #64748b; }
+    .gko-opt:not(.is-checked) .gko-no,
+    .gko-opt:not(.is-checked) .gko-qty { color: #94a3b8; }
 </style>
 @endsection
 
@@ -375,20 +425,21 @@
 
 <div class="modal fade" id="modal-multi-gkout-barcode" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
+        <div class="modal-content gko-modal">
             <div class="modal-header bg-sb text-light">
-                <h4 class="modal-title">Pilih No GK/OUT</h4>
-                <button type="button" class="close" data-bs-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <h5 class="modal-title"><i class="fa-solid fa-layer-group me-2"></i>Pilih No GK/OUT</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p>Barcode berikut terdaftar di lebih dari satu No GK/OUT dengan qty yang berbeda. Pilih No GK/OUT yang sesuai untuk masing-masing barcode agar qty tersimpan dengan benar:</p>
+                <div class="gko-info">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <div>Barcode berikut keluar di lebih dari satu No GK/OUT. Qty dari GK/OUT yang dicentang akan dijumlahkan. GK/OUT yang sisanya sudah 0 tidak ditampilkan.</div>
+                </div>
                 <div id="multi_gkout_barcode_content"></div>
             </div>
             <div class="modal-footer justify-content-between">
-                <button type="button" class="btn btn-danger" data-bs-dismiss="modal"><i class="fa fa-window-close" aria-hidden="true"></i> Batal</button>
-                <button type="button" class="btn btn-primary" onclick="confirmMultiGkoutSelection()"><i class="fa fa-check" aria-hidden="true"></i>Simpan</button>
+                <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal"><i class="fa fa-times me-1" aria-hidden="true"></i> Batal</button>
+                <button type="button" class="btn btn-sb px-4" onclick="confirmMultiGkoutSelection()"><i class="fa fa-check me-1" aria-hidden="true"></i> Simpan</button>
             </div>
         </div>
     </div>
@@ -731,37 +782,74 @@
         });
     }
 
+    const GKOUT_SUMBER = {
+        terima: ['gko-tag-terima', 'Belum dipakai cutting'],
+        sisa: ['gko-tag-sisa', 'Sisa pemakaian cutting'],
+        out: ['gko-tag-out', 'Belum diterima cutting'],
+    };
+
+    function formatQtyGkout(v) {
+        let n = parseFloat(v) || 0;
+        return (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+
+    function hitungTotalGkout($card) {
+        let total = 0;
+        $card.find('.cb-multi-gkout:checked').each(function () {
+            total += parseFloat($(this).data('qty')) || 0;
+        });
+        $card.find('.gko-total-val').text(formatQtyGkout(total));
+    }
+
     function showMultiGkoutSelection(need_selection) {
-        let html = '<div class="table-responsive"><table class="table table-bordered table-sm align-middle">'
-            + '<thead><tr><th>No Barcode</th><th>Pilih No GK/OUT (qty akan dijumlahkan)</th></tr></thead><tbody>';
+        let html = '';
 
         need_selection.forEach(function (entry) {
-            let checkboxes = entry.candidates.map(function (c, i) {
+            let unit = entry.candidates.length ? entry.candidates[0].unit : '';
+            let adaDiterima = entry.candidates.some(c => c.sumber && c.sumber !== 'out');
+
+            let options = entry.candidates.map(function (c, i) {
                 let cbId = 'cb_gkout_' + entry.id_roll.replace(/[^a-zA-Z0-9]/g, '_') + '_' + i;
-                return '<div class="form-check">'
+                let sumber = GKOUT_SUMBER[c.sumber];
+                let checked = !(adaDiterima && c.sumber === 'out');
+                let meta = (c.tgl_out ? '<span><i class="fa-regular fa-calendar"></i>' + escHtml(c.tgl_out) + '</span>' : '')
+                    + (sumber ? '<span class="gko-tag ' + sumber[0] + '">' + sumber[1] + '</span>' : '');
+
+                return '<label class="gko-opt' + (checked ? ' is-checked' : '') + '" for="' + escHtml(cbId) + '">'
                     + '<input class="form-check-input cb-multi-gkout" type="checkbox"'
                     + ' id="' + escHtml(cbId) + '"'
                     + ' value="' + escHtml(c.no_bppb) + '"'
                     + ' data-id-roll="' + escHtml(entry.id_roll) + '"'
-                    + ' checked>'
-                    + '<label class="form-check-label" for="' + escHtml(cbId) + '">'
-                    + '<strong>' + escHtml(c.no_bppb) + '</strong>'
-                    + ' &mdash; Qty: ' + escHtml(c.qty) + ' ' + escHtml(c.unit)
-                    + '</label>'
-                    + '</div>';
+                    + ' data-qty="' + escHtml(c.qty) + '"'
+                    + (checked ? ' checked' : '') + '>'
+                    + '<div class="gko-opt-main">'
+                    + '<div class="gko-no">' + escHtml(c.no_bppb) + '</div>'
+                    + (meta ? '<div class="gko-meta">' + meta + '</div>' : '')
+                    + '</div>'
+                    + '<div class="gko-qty">' + escHtml(formatQtyGkout(c.qty)) + ' <small>' + escHtml(c.unit) + '</small></div>'
+                    + '</label>';
             }).join('');
 
-            html += '<tr>'
-                + '<td class="align-middle"><strong>' + escHtml(entry.id_roll) + '</strong></td>'
-                + '<td>' + checkboxes + '</td>'
-                + '</tr>';
+            html += '<div class="gko-card">'
+                + '<div class="gko-card-head">'
+                + '<div class="gko-barcode"><i class="fa-solid fa-barcode"></i>' + escHtml(entry.id_roll) + '</div>'
+                + '<div class="gko-total">Total retur <strong class="gko-total-val">0</strong> ' + escHtml(unit) + '</div>'
+                + '</div>'
+                + options
+                + '</div>';
         });
 
-        html += '</tbody></table></div>';
-
         $('#multi_gkout_barcode_content').html(html);
+        $('#multi_gkout_barcode_content .gko-card').each(function () {
+            hitungTotalGkout($(this));
+        });
         $('#modal-multi-gkout-barcode').modal('show');
     }
+
+    $(document).on('change', '#multi_gkout_barcode_content .cb-multi-gkout', function () {
+        $(this).closest('.gko-opt').toggleClass('is-checked', this.checked);
+        hitungTotalGkout($(this).closest('.gko-card'));
+    });
 
     function confirmMultiGkoutSelection() {
         let selections = {};
