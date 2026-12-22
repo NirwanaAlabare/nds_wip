@@ -9087,7 +9087,7 @@ class ReportCuttingController extends Controller
         } else {
             $tgl_saldo = '2026-05-01';
 
-            $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+            $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$start_date."' ELSE 1=1 END)";
             $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
             $partCustomDc = "(CASE WHEN tgl_trans < '2026-10-31' OR tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
 
@@ -12375,6 +12375,11 @@ class ReportCuttingController extends Controller
         $end_date = $request->input('end_date'); // example: 2025
         $tgl_saldo = '2026-03-01';
 
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
+        $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+        $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+
         if ($request->ajax()) {
             // ✅ If bulan or tahun is missing, return no data
             if ($start_date === null || $end_date === null) {
@@ -12444,7 +12449,7 @@ class ReportCuttingController extends Controller
                                                 INNER JOIN signalbit_erp.act_costing ac ON so.id_cost = ac.id
                                                 INNER JOIN signalbit_erp.mastersupplier ms ON ac.id_buyer = ms.id_supplier
                                         ) k on msb.id_so_det = k.id_so_det
-                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and (CASE WHEN s.created_at < '2026-10-31' THEN (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END) ELSE (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END) END)
+                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$partCustomStocker."
                                         where
                                         (s.cancel IS NULL OR s.cancel != 'Y') and
                                         (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%') and
@@ -12650,7 +12655,7 @@ class ReportCuttingController extends Controller
                                         left join part_detail pdcom on pdcom.id = pd.from_part_detail
                                         left join part pcom on pcom.id = pdcom.part_id
                                         left join master_part mp on mp.id = pd.master_part_id
-                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and (CASE WHEN a.tgl_trans < '2026-10-31' THEN (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END) ELSE (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END) END)
+                                        left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and ".$partCustomDc."
                                 where
                                         a.tgl_trans >= '$start_date' AND a.tgl_trans <= '$end_date'
                                         AND s.id is not null AND
@@ -12690,6 +12695,11 @@ class ReportCuttingController extends Controller
         $start_date = $request->input('start_date'); // example: 9 (September)
         $end_date = $request->input('end_date'); // example: 2025
         $tgl_saldo = '2026-03-01';
+
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
+        $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+        $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
 
         if ($request->ajax()) {
             // ✅ If bulan or tahun is missing, return no data
@@ -12759,7 +12769,7 @@ class ReportCuttingController extends Controller
                                             INNER JOIN signalbit_erp.act_costing ac ON so.id_cost = ac.id
                                             INNER JOIN signalbit_erp.mastersupplier ms ON ac.id_buyer = ms.id_supplier
                                     ) k on msb.id_so_det = k.id_so_det
-                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and (CASE WHEN s.created_at < '2026-10-31' THEN (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END) ELSE (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END) END)
+                                    left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$partCustomStocker."
                                     where
                                     (s.cancel IS NULL OR s.cancel != 'Y') and
                                     (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%') and
@@ -12880,6 +12890,11 @@ class ReportCuttingController extends Controller
         $end_date = $request->end_date;
         $tgl_saldo = '2026-03-01';
 
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
+        $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+        $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+
         if ($start_date < '2026-05-01') {
             $data = DB::select("
                 WITH stocker as (
@@ -12944,7 +12959,7 @@ class ReportCuttingController extends Controller
                                         INNER JOIN signalbit_erp.act_costing ac ON so.id_cost = ac.id
                                         INNER JOIN signalbit_erp.mastersupplier ms ON ac.id_buyer = ms.id_supplier
                                 ) k on msb.id_so_det = k.id_so_det
-                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and (CASE WHEN s.created_at < '2026-10-31' THEN (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END) ELSE (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END) END)
+                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$partCustomStocker."
                                 where
                                 (s.cancel IS NULL OR s.cancel != 'Y') and
                                 (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%') and
@@ -13150,7 +13165,7 @@ class ReportCuttingController extends Controller
                                 left join part_detail pdcom on pdcom.id = pd.from_part_detail
                                 left join part pcom on pcom.id = pdcom.part_id
                                 left join master_part mp on mp.id = pd.master_part_id
-                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and (CASE WHEN a.tgl_trans < '2026-10-31' THEN (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END) ELSE (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END) END)
+                                left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = s.color and ".$partCustomDc."
                         where
                                 a.tgl_trans >= '$start_date' AND a.tgl_trans <= '$end_date'
                                 AND s.id is not null AND
@@ -13253,6 +13268,11 @@ class ReportCuttingController extends Controller
         $end_date = $request->end_date;
         $tgl_saldo = '2026-03-01';
 
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
+        $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+        $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
+
         $data = DB::select("
             WITH stocker as (
                     select
@@ -13316,7 +13336,7 @@ class ReportCuttingController extends Controller
                                     INNER JOIN signalbit_erp.act_costing ac ON so.id_cost = ac.id
                                     INNER JOIN signalbit_erp.mastersupplier ms ON ac.id_buyer = ms.id_supplier
                             ) k on msb.id_so_det = k.id_so_det
-                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and (CASE WHEN s.created_at < '2026-10-31' THEN (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$end_date." 00:00:00' ELSE 1=1 END) ELSE (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END) END)
+                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and ".$partCustomStocker."
                             where
                             (s.cancel IS NULL OR s.cancel != 'Y') and
                             (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%') and
