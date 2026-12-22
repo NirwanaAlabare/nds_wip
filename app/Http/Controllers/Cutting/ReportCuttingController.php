@@ -11298,6 +11298,12 @@ class ReportCuttingController extends Controller
                     a.part_detail_id,
                     a.nama_part,
                     a.part_status
+                ORDER BY
+                    a.ws ASC,
+                    a.styleno ASC,
+                    a.color ASC,
+                    COALESCE((SELECT MIN(msn.urutan) FROM signalbit_erp.master_size_new msn WHERE msn.size = a.size), 9999) ASC,
+                    a.size ASC
             ";
         }
 
