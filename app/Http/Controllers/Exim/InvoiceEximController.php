@@ -2793,8 +2793,20 @@ class InvoiceEximController extends Controller
         $tanpaKode = array();
         $tanpaSet  = array();   // baris SET yang Total Pieces-nya belum diisi
         $tangan    = false;     // ada baris yang angkanya diubah/ditambah tangan
+        $ketikan   = array();   // baris yang nilai CM-nya dari ketikan - lihat pemeriksaan total di bawah
         $total = $discount = $totalFob = $discFob = 0;
         $no = 0;
+
+        // Total Detail SJ/SO - patokan Total Invoice Summary (lihat di bawah).
+        // Dijumlah dari SEMUA kelompok, termasuk baris yang dibuang sendiri:
+        // nilainya tetap harus ditagih, lewat baris lain.
+        $totalSumber = 0;
+        foreach ($warna as $milik) {
+            foreach ($milik as $r) {
+                $totalSumber += (float) $r['total_price'];
+            }
+        }
+
         foreach ($warna as $kunci => $milik) {
             $w = $this->warnaDariKunci($kunci);
             // Dibuang sendiri: tidak jadi baris summary & tidak menaikkan
@@ -2918,6 +2930,9 @@ class InvoiceEximController extends Controller
                 'total_cm'      => round($kotorCm * $sisa, 4),
                 'total_fob'     => round($kotorFob * $sisa, 4),
             );
+            if ($diubah) {
+                $ketikan[] = array('i' => count($summary) - 1, 'qty' => $qty, 'kotor' => $kotorCm, 'disc' => $disc);
+            }
 
             $urutanWarna[$kunci] = $no;
             $diskonWarna[$kunci] = $disc;
@@ -2989,6 +3004,7 @@ class InvoiceEximController extends Controller
                 'total_cm'      => round($kotorCm * $sisa, 4),
                 'total_fob'     => round($kotorFob * $sisa, 4),
             );
+            $ketikan[] = array('i' => count($summary) - 1, 'qty' => $qty, 'kotor' => $kotorCm, 'disc' => $disc);
             $tangan    = true;
             $total    += $kotorCm;
             $discount += $kotorCm * $disc / 100;
@@ -3028,6 +3044,42 @@ class InvoiceEximController extends Controller
         if ($tanpaSet) {
             return $salah('Total Pieces is required on Invoice Summary row ' . implode(', ', $tanpaSet)
                 . ' because the unit is SET.', 422);
+        }
+
+        // ---- Total Invoice Summary harus sama dengan total Detail SJ/SO ----
+        // Barisnya boleh dirapikan - qty/unit cost diketik, baris dibuang atau
+        // ditambah (Add Row) - tapi yang ditagih tetap sebesar SJ/SO-nya. AR
+        // menagih dari baris SJ, jadi begitu totalnya beda, invoice EXIM dan AR
+        // menyebut angka yang berbeda (0387/E/NAG/1226: summary 737.67, SJ
+        // 729.32; 0314/E/NAG/1226: 4.810 pcs tertagih dua kali).
+        //
+        // Toleransinya cuma pembulatan Unit Cost (CM) yang disimpan 4 angka:
+        // tiap baris ketikan bisa meleset sampai qty x 0,00005, ditambah
+        // setengah sen. Selisih sekecil itu diserap baris ketikan dengan qty
+        // terbesar, supaya totalnya sama PERSIS dengan SJ/SO.
+        $selisih = $total - $totalSumber;
+        $batas = 0.005;
+        $serap = null;
+        foreach ($ketikan as $k) {
+            $batas += abs($k['qty']) * 0.00005;
+            if ($k['qty'] > 0 && ($serap === null || $k['qty'] > $serap['qty'])) {
+                $serap = $k;
+            }
+        }
+        if (abs($selisih) > $batas) {
+            return $salah('The Invoice Summary total (CM) must equal the Detail SJ/SO total.'
+                . ' Invoice Summary: ' . number_format($total, 2)
+                . ', Detail SJ/SO: ' . number_format($totalSumber, 2)
+                . ', difference: ' . ($selisih > 0 ? '+' : '-') . number_format(abs($selisih), 2) . '.'
+                . ' Adjust Qty Invoiced or Unit Cost (CM), or remove the extra row.'
+                . ' SJ rows that should not be billed must be removed from Detail SJ.', 422);
+        }
+        if ($serap !== null && abs($selisih) > 0.0000001) {
+            $kotorBaru = $serap['kotor'] - $selisih;
+            $summary[$serap['i']]['unit_cost_cm'] = round($kotorBaru / $serap['qty'], 4);
+            $summary[$serap['i']]['total_cm']     = round($kotorBaru * (1 - $serap['disc'] / 100), 4);
+            $total    -= $selisih;
+            $discount -= $selisih * $serap['disc'] / 100;
         }
 
         // ---- rekap: rumusnya sama dengan layar & Invoice Local ----

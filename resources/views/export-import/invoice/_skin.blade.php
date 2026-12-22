@@ -1596,6 +1596,25 @@
   font-size: 12px;
 }
 .nag-skin #inv-table-ringkas tbody td:nth-child(11) { text-align: center; }
+/* Total Invoice Summary vs total Detail SJ/SO (Invoice Export) - harus sama.
+   Hijau tipis kalau cocok, merah kalau beda supaya kelihatan sebelum Save. */
+.nag-skin .dn-cek-total {
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.nag-skin .dn-cek-total[hidden] { display: none; }
+.nag-skin .dn-cek-total i { margin-right: 6px; }
+.nag-skin .dn-cek-total.is-beda {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
 
 
 /* ---- Invoice Summary: semua sel kotak isian ----

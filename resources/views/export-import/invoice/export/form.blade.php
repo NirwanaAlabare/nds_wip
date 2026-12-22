@@ -447,6 +447,9 @@
                     <tbody></tbody>
                 </table>
             </div>
+            {{-- Total Invoice Summary dibanding total Detail SJ/SO - harus sama,
+                 Add Row sekalipun. Diisi cekTotalSumber() lewat hitungSemua(). --}}
+            <div class="dn-cek-total" id="inv-cek-total" role="status" hidden></div>
         </div>
     </div>
 
@@ -2698,7 +2701,8 @@ $(function () {
                 + 'at <b>' + angka4(cmWarna(k).unit) + '</b> will no longer be billed '
                 + '(<b>' + angka(h.cm) + '</b>).'
                 + '<p class="dn-swal-catatan" style="margin-top:10px">Its SJ rows stay in '
-                + 'Detail SJ. Move the qty to another row if it should still be billed.</p>',
+                + 'Detail SJ, and the Invoice Summary total must still equal the Detail SJ/SO total &ndash; '
+                + 'move its qty to another row, or remove the SJ from Detail SJ if it should not be billed.</p>',
             showCancelButton: true,
             confirmButtonText: 'Remove',
             cancelButtonText: 'Cancel',
@@ -2814,7 +2818,51 @@ $(function () {
         // Tarifnya ikut ditulis di label supaya tidak perlu buka modal untuk tahu.
         $('#inv-label-vat').text(tarif ? 'VAT (' + Math.round(tarif * 100) + '%)' : 'VAT');
 
+        tulisCekTotal();
+
         if (!tanpaGambar) { gambarRingkas(); }
+    }
+
+    /**
+     * Total Invoice Summary (CM) dibanding total Detail SJ/SO.
+     *
+     * Harus sama - termasuk kalau ada Add Row atau baris yang dibuang. AR
+     * menagih dari baris SJ, jadi summary yang totalnya beda bikin invoice
+     * EXIM dan AR menyebut angka yang berbeda. Toleransinya cuma pembulatan
+     * Unit Cost 4 angka di baris yang diketik (qty x 0,00005) plus setengah
+     * sen. Server memeriksa dengan aturan yang sama waktu Save/Update - lihat
+     * siapkanSimpanExport().
+     */
+    function cekTotalSumber() {
+        var sumber = 0;
+        semuaBaris().forEach(function (x) { sumber += parseFloat(x.total_price) || 0; });
+        var summary = 0, batas = 0.005;
+        warnaUrut().forEach(function (w) {
+            var r = isiWarna(w);
+            var c = cmWarna(w);
+            summary += c.kotor;
+            if (r.manual || diketik(r.qty_invoiced) || diketik(r.unit_cost_cm)) {
+                batas += Math.abs(c.qty) * 0.00005;
+            }
+        });
+        var selisih = summary - sumber;
+        return { ada: semuaBaris().length > 0, sumber: sumber, summary: summary,
+                 selisih: selisih, ok: Math.abs(selisih) <= batas };
+    }
+
+    /** Selisih bertanda: +8.35 / −8.35. */
+    function teksSelisih(n) { return (n > 0 ? '+' : '&minus;') + rupiah(Math.abs(n)); }
+
+    function tulisCekTotal() {
+        var cek = cekTotalSumber();
+        var $cek = $('#inv-cek-total');
+        if (!cek.ada) { $cek.prop('hidden', true).empty(); return; }
+        $cek.prop('hidden', false).toggleClass('is-beda', !cek.ok).html(cek.ok
+            ? '<i class="fas fa-check-circle"></i> Invoice Summary total matches Detail SJ/SO: <b>'
+                + rupiah(cek.sumber) + '</b>'
+            : '<i class="fas fa-exclamation-triangle"></i> Invoice Summary total <b>' + rupiah(cek.summary)
+                + '</b> must equal Detail SJ/SO total <b>' + rupiah(cek.sumber) + '</b> &ndash; difference <b>'
+                + teksSelisih(cek.selisih) + '</b>. Adjust Qty Invoiced / Unit Cost (CM), or remove the extra row.');
     }
 
     // ================= Modal Add SJ =================
@@ -3428,6 +3476,17 @@ $(function () {
         if (tanpaSet.length) {
             kurang.push('Total Pieces on Invoice Summary row ' + tanpaSet.join(', ')
                 + ' &ndash; required when the unit is <b>SET</b>');
+        }
+
+        // Total Invoice Summary harus sama dengan Detail SJ/SO, Add Row sekalipun
+        // - server menolaknya juga, lihat cekTotalSumber().
+        var cekTotal = cekTotalSumber();
+        if (cekTotal.ada && warna.length && !cekTotal.ok) {
+            kurang.push('Invoice Summary total (CM) <b>' + rupiah(cekTotal.summary)
+                + '</b> must equal the Detail SJ/SO total <b>' + rupiah(cekTotal.sumber)
+                + '</b> (difference <b>' + teksSelisih(cekTotal.selisih) + '</b>) &ndash; adjust Qty Invoiced'
+                + ' / Unit Cost (CM) or remove the extra row. SJ that should not be billed must be removed from Detail SJ');
+            if (!pertama) { pertama = $('#inv-cek-total'); }
         }
 
         // SJ tanpa SO harus punya harga - server menolaknya juga, tapi lebih
