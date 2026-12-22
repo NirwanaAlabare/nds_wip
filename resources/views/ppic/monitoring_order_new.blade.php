@@ -193,7 +193,7 @@
         #mo .sarr{font-size:10px;opacity:.45;margin-left:3px}
         #mo .sarr.on{opacity:1;color:#0f1b3d}
         #mo th.sorted{box-shadow:inset 0 -3px 0 #0f1b3d!important}
-        #mo .help{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}
+        #mo .help{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:12px}
         #mo .dt .dfc{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
         #mo .dt .dfc b{font-weight:800;color:#c2611a}
         #mo .dt .dfc small{font-size:11px;font-weight:700;color:var(--muted)}
@@ -201,6 +201,11 @@
         #mo .dt td.dft{background:#fff6ef!important;font-weight:800;color:#c2611a}
         #mo .help div{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:600;color:var(--ink2)}
         #mo .help b{color:var(--ink);display:block;font-size:13px;margin-bottom:2px;font-weight:800}
+        /* tanda info Sewing In (baru tercatat di sebagian line) */
+        #mo .nfo{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#e0f2f8;color:#2a7f9e;font-size:10.5px;font-weight:900;font-style:normal;vertical-align:middle;cursor:help;margin-left:3px;line-height:1}
+        #mo .help b .nfo{display:inline-grid}
+        #mo .sin-note{display:flex;gap:8px;align-items:center;margin-top:10px;background:#f0f9fc;border:1px solid #cfe9f2;border-radius:10px;padding:7px 12px;font-size:12.5px;font-weight:600;color:#2c5b6b}
+        #mo .sin-note .nfo{margin:0;flex:none}
 
         /* ===== DEFECT PER BAGIAN ===== */
         #mo .defect{border-left:4px solid #e0782f}
@@ -533,6 +538,7 @@
                     </div>
                     <div class="hbar" id="hbar"></div>
                     <div class="axis"><div></div><div id="axis"></div><div></div></div>
+                    <div class="sin-note"><span class="nfo">i</span> <span><b>Sewing In</b> baru tercatat di <b>Line 1–6</b>. Line lain belum pakai sistem ini, jadi angkanya bisa lebih kecil dari Sewing.</span></div>
                 </div>
                 <div class="mcard" id="chartHeat">
                     <div class="sec-head">
@@ -592,6 +598,7 @@
                     <div><b>Blc (Balance)</b>Qty − Qty PO. <span style="color:var(--red)">Minus = masih kurang</span>, <span style="color:var(--green)">0 = sudah pas PO</span>.</div>
                     <div><b>Reject</b>Jumlah pcs reject di Sewing, Finishing Proses dan QC Finishing.</div>
                     <div><b>Bar kecil di sel</b>Progres size tersebut terhadap Qty PO-nya (warna mengikuti status).</div>
+                    <div><b>Sewing In <span class="nfo">i</span></b>Qty set yang masuk ke line sewing. Baru tercatat di <b>Line 1–6</b>, line lain menyusul.</div>
                     <div><b>Defect</b>Pcs yang masih perlu diperbaiki di bagian Sewing, Mending, Spot Cleaning atau Painting, dari semua proses tempat defect ditemukan. <span style="color:var(--green)">0 = bersih</span>.</div>
                 </div>
             </div>
@@ -677,7 +684,7 @@
                         <div class="ok"><b>Cek selisih</b><span>proses mana yang masih kurang</span></div>
                     </div>
                     <ul>
-                        <li>Urutan proses: Cutting → Loading → Sewing → (Finishing Proses) → QC Finishing → Packing → Packing Scan → Shipment.</li>
+                        <li>Urutan proses: Cutting → Loading → Sewing In → Sewing → (Finishing Proses) → QC Finishing → Packing → Packing Scan → Shipment.</li>
                         <li><b>Finishing Proses</b> hanya muncul kalau order tersebut memang punya data finishing proses.</li>
                     </ul>
                 </section>
@@ -804,6 +811,8 @@
         const STAGES_ALL = [
             {k:'cut',  n:'Cutting',          short:'CUT',  hex:'#f2a96f', xl:'FF9130', q:'final_cut',                 b:'blc_cut'},
             {k:'load', n:'Loading',          short:'LOAD', hex:'#94a4ef', xl:'87A2FF', q:'final_loading',             b:'blc_loading'},
+            {k:'sin',  n:'Sewing In',        short:'SEW.IN', hex:'#7cc6de', xl:'7CC6DE', q:'final_sewing_in',         b:'blc_sewing_in',
+                note:'Sistem Sewing In baru jalan di Line 1–6. Order yang dijahit di line lain belum tercatat, jadi angkanya bisa lebih kecil dari Sewing.'},
             {k:'sew',  n:'Sewing',           short:'SEW',  hex:'#e8c766', xl:'FFF574', q:'final_output_rfts',         b:'blc_output_rfts',         rj:'rsew', rjf:'qty_reject_sewing'},
             {k:'fin',  n:'Finishing Proses', short:'FIN',  hex:'#ee9f92', xl:'FFB4A2', q:'final_output_fns_proses',   b:'blc_output_fns_proses',   rj:'rfin', rjf:'qty_reject_fns_proses', optional:true},
             {k:'qc',   n:'QC Finishing',     short:'QCF',  hex:'#76cbbd', xl:'96E5D1', q:'final_output_finishing',    b:'blc_output_finishing',    rj:'rqc',  rjf:'qty_reject_qc_finishing'},
@@ -814,6 +823,7 @@
 
         /* ---------- helper ---------- */
         const num = v => Number(v) || 0;
+        const NB = s => s.note ? ` <span class="nfo" title="${s.note}">i</span>` : ''; // tanda info kecil (Sewing In)
         const fmt = v => num(v).toLocaleString('id-ID');
         const pct = (a, b) => b ? a / b * 100 : 0;
         const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1001,7 +1011,7 @@
             document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x.dataset.m === 'ringkas'));
             document.querySelectorAll('#balF button').forEach(x => x.classList.toggle('on', x.dataset.f === 'all'));
             document.getElementById('balStage').innerHTML = '<option value="">di semua proses</option>' +
-                STAGES.map(s => `<option value="${s.k}">di proses ${s.n}</option>`).join('');
+                STAGES.map(s => `<option value="${s.k}">di proses ${s.n}${s.note ? ' (Line 1–6)' : ''}</option>`).join('');
             $('#balStage').val('').trigger('change.select2');
             markFilled();
 
@@ -1062,7 +1072,7 @@
         function renderBars(t) {
             document.getElementById('hbar').innerHTML = STAGES.map(s => {
                 const v = t[s.k], p = pct(v, t.po), kurang = t.po - v;
-                return `<div class="hb"><div class="n">${s.n}</div>
+                return `<div class="hb"><div class="n">${s.n}${NB(s)}</div>
                     <div class="track"><div class="fill ${p < 28 ? 'out' : ''}" style="width:0;background:${s.hex}" data-w="${Math.min(p, 100)}"><span class="num">${fmt(v)} · ${(Math.floor(p * 100) / 100).toLocaleString('id-ID', {maximumFractionDigits: 2})}%</span></div><div class="target"></div></div>
                     <div class="r num">${kurang > 0 ? `<span class="kurang">▼ -${fmt(kurang)}</span>` : `<span class="done">✔ sesuai PO</span>`} <span style="color:var(--muted)">/ ${fmt(t.po)}</span></div></div>`;
             }).join('');
@@ -1083,7 +1093,7 @@
             const multiWs = new Set(rs.map(r => r.ws)).size > 1;
             const multiColor = new Set(rs.map(r => r.ws + '|' + r.color)).size > 1;
             const multiTgl = new Set(rs.map(r => r.tgl)).size > 1;
-            let h = `<tr><th class="sz"><span style="border-bottom:3px solid transparent">Size</span></th><th class="po"><span style="border-bottom:3px solid transparent">PO</span></th>${STAGES.map(s => `<th title="${s.n}"><span style="border-bottom:3px solid ${s.hex}">${s.short}</span></th>`).join('')}</tr>`;
+            let h = `<tr><th class="sz"><span style="border-bottom:3px solid transparent">Size</span></th><th class="po"><span style="border-bottom:3px solid transparent">PO</span></th>${STAGES.map(s => `<th title="${s.note ? s.n + ' — ' + s.note : s.n}" style="width:${(100 / STAGES.length).toFixed(2)}%"><span style="border-bottom:3px solid ${s.hex}">${s.short}${s.note ? '*' : ''}</span></th>`).join('')}</tr>`;
             h += rs.map(r => {
                 const sub = [multiWs ? r.ws : '', multiColor ? r.color : '', multiTgl ? r.tgl : ''].filter(Boolean).join(' · ');
                 return `<tr><td class="sz">${sub ? `<small style="color:var(--muted);font-weight:800">${sub}</small><br>` : ''}${r.size}</td><td class="po" style="color:var(--ink2)">${fmt(r.po)}</td>${STAGES.map(s => {
@@ -1187,7 +1197,7 @@
             let html;
 
             if (mode === 'ringkas') {
-                html = `<thead><tr>${idCols.map(([k, l]) => th(k, l, {cls: fc(k), st: fz(k)})).join('')}${STAGES.map(s => th(s.k, s.n, {cls: 'grp', st: `background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}`})).join('')}${hasRj ? th('rjAll', 'Reject') : ''}${th('dfAll', 'Defect', {st: 'background:#fde9d9;box-shadow:inset 0 -3px 0 #e0782f'})}</tr></thead><tbody>`;
+                html = `<thead><tr>${idCols.map(([k, l]) => th(k, l, {cls: fc(k), st: fz(k)})).join('')}${STAGES.map(s => th(s.k, s.n + NB(s), {cls: 'grp', st: `background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}`})).join('')}${hasRj ? th('rjAll', 'Reject', {st: 'background:#fcecec;box-shadow:inset 0 -3px 0 #d9534f'}) : ''}${th('dfAll', 'Defect', {st: 'background:#fde9d9;box-shadow:inset 0 -3px 0 #e0782f'})}</tr></thead><tbody>`;
                 html += rs.length ? rs.map(r => `<tr>${idCells(r)}
                     ${STAGES.map(s => {
                         const p = pct(r[s.k], r.po), st = status(p, r[s.k]), k = r.b[s.k];
@@ -1199,7 +1209,7 @@
                     ${hasRj ? `<td class="${t.rjAll ? 'rej' : 'zero'}">${fmt(t.rjAll)}</td>` : ''}${dfCell(t, true)}</tr></tfoot>`;
             } else {
                 html = `<thead><tr>${idCols.map(([k, l]) => th(k, l, {rs: 2, cls: fc(k), st: fz(k)})).join('')}
-                    ${STAGES.map(s => `<th colspan="${s.rj ? 3 : 2}" class="grp" style="background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}">${s.n}</th>`).join('')}<th colspan="${DF_PARTS.length + 1}" class="grp" style="background:#fde9d9;box-shadow:inset 0 -3px 0 #e0782f">Defect per Bagian</th></tr>
+                    ${STAGES.map(s => `<th colspan="${s.rj ? 3 : 2}" class="grp" style="background:${tint(s.hex, .22)};box-shadow:inset 0 -3px 0 ${s.hex}">${s.n}${NB(s)}</th>`).join('')}<th colspan="${DF_PARTS.length + 1}" class="grp" style="background:#fde9d9;box-shadow:inset 0 -3px 0 #e0782f">Defect per Bagian</th></tr>
                     <tr>${STAGES.map(s => th(s.k, 'Qty', {cls: 'grp', st: `background:${tint(s.hex, .13)}`}) + th('blc_' + s.k, 'Blc', {st: `background:${tint(s.hex, .09)}`}) + (s.rj ? th(s.rj, 'Reject', {st: `background:${tint(s.hex, .06)}`}) : '')).join('')}${DF_PARTS.map((p, i) => th(p.k, p.n, {cls: i ? '' : 'grp', st: `background:${tint(p.hex, .18)}`})).join('')}${th('dfAll', 'Total', {st: 'background:#fde9d9'})}</tr></thead><tbody>`;
                 const ncol = idCols.length + STAGES.reduce((a, s) => a + (s.rj ? 3 : 2), 0) + DF_PARTS.length + 1;
                 html += rs.length ? rs.map(r => `<tr>${idCells(r)}
@@ -1925,7 +1935,8 @@
                             const len = cell.value instanceof Date ? 10 : cell.value.toString().length;
                             maxLength = Math.max(maxLength, len);
                         });
-                        column.width = maxLength + 2;
+                        // kolom proses (Cutting s/d Defect per Bagian): minimal selebar kolom "Reject", lebih lebar kalau isinya panjang (mis. Spot Cleaning)
+                        column.width = cols[ci] && cols[ci].g ? Math.max(maxLength, 'Reject'.length) + 2 : maxLength + 2;
                     });
                     // judul grup harus muat di gabungan kolomnya
                     [...new Set(cols.filter(c => c.g).map(c => c.g))].forEach(g => {

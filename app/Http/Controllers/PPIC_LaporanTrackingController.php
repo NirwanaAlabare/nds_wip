@@ -1813,6 +1813,33 @@ class PPIC_LaporanTrackingController extends Controller
             GROUP BY
             ws, color, size,styleno_prod, reff_no
             ),
+            sewing_in_q as (
+            select
+            m.ws,
+            m.color,
+            m.size,
+            m.styleno_prod,
+            m.reff_no,
+            SUM(s.qty_set) qty_sewing_in
+            from
+            (
+                SELECT
+                    sid.so_det_id,
+                    si.qty_set
+                FROM laravel_nds.sewing_in si
+                INNER JOIN
+                (
+                    SELECT sewing_in_id, MIN(so_det_id) so_det_id
+                    FROM laravel_nds.sewing_in_detail
+                    GROUP BY sewing_in_id
+                ) sid on sid.sewing_in_id = si.id
+                WHERE si.cancel = 'N'
+            ) s
+            left join laravel_nds.master_sb_ws m on s.so_det_id = m.id_so_det
+            where buyer = '$buyer' $cond_reff_nds $cond_ws_nds $cond_color_nds $cond_size_nds
+            GROUP BY
+            ws, color, size,styleno_prod, reff_no
+            ),
             mut_trans as (
             SELECT
             ws, color, size,styleno_prod, reff_no,
@@ -1915,6 +1942,7 @@ class PPIC_LaporanTrackingController extends Controller
             a.qty_po,
             qty_cut,
             qty_loading,
+            qty_sewing_in,
             qty_sewing output_rfts,
             qty_finishing output_finishing,
             qty_rft_packing output_rfts_packing,
@@ -1929,7 +1957,8 @@ class PPIC_LaporanTrackingController extends Controller
             SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) AS prev_tot_po,
             qty_cut  - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_cut,
             qty_loading - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_loading,
-            qty_sewing - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_output_rfts,
+            qty_sewing_in - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_sewing_in,
+            qty_sewing -	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_output_rfts,
             qty_finishing - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_output_finishing,
             qty_rft_packing - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_output_rfts_packing,
             qty_fns_proses - 	SUM(a.qty_po) OVER (PARTITION BY a.ws, a.color, a.size ORDER BY a.tgl_shipment) balance_output_fns_proses,
@@ -1948,6 +1977,7 @@ class PPIC_LaporanTrackingController extends Controller
             left join reject_sewing sr on a.ws = sr.ws and a.color = sr.color and a.size = sr.size and a.styleno_prod = sr.styleno_prod and a.reff_no = sr.reff_no
             left join reject_finishing_proses rfp on a.ws = rfp.ws and a.color = rfp.color and a.size = rfp.size and a.styleno_prod = rfp.styleno_prod and a.reff_no = rfp.reff_no
             left join reject_qc_finishing rqc on a.ws = rqc.ws and a.color = rqc.color and a.size = rqc.size and a.styleno_prod = rqc.styleno_prod and a.reff_no = rqc.reff_no
+            left join sewing_in_q swi on a.ws = swi.ws and a.color = swi.color and a.size = swi.size and a.styleno_prod = swi.styleno_prod and a.reff_no = swi.reff_no
             )
 
             SELECT
@@ -2000,6 +2030,26 @@ class PPIC_LaporanTrackingController extends Controller
             when LAG(balance_loading) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_loading and LAG(balance_loading) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
             then '0'
             end,0) - qty_po blc_loading,
+
+            coalesce(qty_sewing_in,0) qty_sewing_in,
+            coalesce(case
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_sewing_in >= qty_po then qty_po
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_sewing_in <= qty_po then qty_sewing_in
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) >= qty_po then qty_po
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_sewing_in and LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) > '0'
+            then LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment)
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_sewing_in and LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
+            then '0'
+            end,0) as final_sewing_in,
+            coalesce(case
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_sewing_in >= qty_po then qty_po
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) is null and qty_sewing_in <= qty_po then qty_sewing_in
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) >= qty_po then qty_po
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_sewing_in and LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) > '0'
+            then LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment)
+            when LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) <= qty_sewing_in and LAG(balance_sewing_in) OVER (PARTITION BY ws, color, size ORDER BY tgl_shipment) < '0'
+            then '0'
+            end,0) - qty_po blc_sewing_in,
 
             coalesce(output_rfts,0) output_rfts,
             coalesce(case
