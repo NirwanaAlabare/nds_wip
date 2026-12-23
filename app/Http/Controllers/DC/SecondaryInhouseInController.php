@@ -153,20 +153,20 @@ class SecondaryInhouseInController extends Controller
         }
 
         $addIn("msb.buyer", $request->detail_sec_filter_buyer);
-        $addIn("s.act_costing_ws", $request->detail_sec_filter_ws);
+        $addIn("COALESCE(msb.ws, s.act_costing_ws)", $request->detail_sec_filter_ws);
         $addIn("msb.styleno", $request->detail_sec_filter_style);
-        $addIn("s.color", $request->detail_sec_filter_color);
+        $addIn("COALESCE(msb.color, s.color)", $request->detail_sec_filter_color);
         $addIn("dc.lokasi", $request->detail_sec_filter_lokasi);
 
         $additionalQuery = count($where) > 0 ? " and " . implode(" and ", $where) : "";
 
         $sql = "
             select
-                sii.tgl_trans, s.act_costing_ws, msb.buyer, msb.styleno,
+                sii.tgl_trans, COALESCE(msb.ws, s.act_costing_ws) act_costing_ws, msb.buyer, msb.styleno,
                 COALESCE(CONCAT(p_com.panel, (CASE WHEN p_com.panel_status IS NOT NULL THEN CONCAT(' - ', p_com.panel_status) ELSE '' END)), CONCAT(p.panel, (CASE WHEN p.panel_status IS NOT NULL THEN CONCAT(' - ', p.panel_status) ELSE '' END))) panel,
                 mp.nama_part,
                 CONCAT(mp.nama_part, (CASE WHEN pd.part_status IS NOT NULL THEN CONCAT(' - ', pd.part_status) ELSE '' END)) part_label,
-                s.color, s.size, dc.tujuan, dc.lokasi as proses, COALESCE(sum(sii.qty_in), 0) qty_in
+                COALESCE(msb.color, s.color) color, COALESCE(msb.size, s.size) size, dc.tujuan, dc.lokasi as proses, COALESCE(sum(sii.qty_in), 0) qty_in
             from
                 dc_in_input dc
                 left join stocker_input s on dc.id_qr_stocker = s.id_qr_stocker
@@ -181,7 +181,7 @@ class SecondaryInhouseInController extends Controller
                 dc.tujuan = 'SECONDARY DALAM' and (s.cancel IS NULL OR s.cancel != 'y')
                 " . $additionalQuery . "
             group by
-                sii.tgl_trans, s.act_costing_ws, msb.buyer, msb.styleno, s.color, s.size, mp.nama_part, dc.tujuan, dc.lokasi
+                sii.tgl_trans, COALESCE(msb.ws, s.act_costing_ws), msb.buyer, msb.styleno, COALESCE(msb.color, s.color), COALESCE(msb.size, s.size), mp.nama_part, dc.tujuan, dc.lokasi
         ";
 
         return DB::query()->fromRaw("($sql) as sec_detail", $bindings);
@@ -311,11 +311,11 @@ class SecondaryInhouseInController extends Controller
                         $cekdata = DB::select("
                             SELECT
                                 dc.id_qr_stocker,
-                                s.act_costing_ws,
+                                COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
                                 msb.buyer,
                                 COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
                                 msb.styleno as style,
-                                s.color,
+                                COALESCE(msb.color, s.color),
                                 COALESCE(msb.size, s.size) size,
                                 mp.nama_part,
                                 dc.tujuan,
@@ -379,11 +379,11 @@ class SecondaryInhouseInController extends Controller
                                         $cekdata =  DB::select("
                                             SELECT
                                                 dc.id_qr_stocker,
-                                                s.act_costing_ws,
+                                                COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
                                                 msb.buyer,
                                                 COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
                                                 msb.styleno as style,
-                                                s.color,
+                                                COALESCE(msb.color, s.color) color,
                                                 COALESCE(msb.size, s.size) size,
                                                 mp.nama_part,
                                                 ms.tujuan,
@@ -433,11 +433,11 @@ class SecondaryInhouseInController extends Controller
                                     $cekdata =  DB::select("
                                         SELECT
                                             dc.id_qr_stocker,
-                                            s.act_costing_ws,
+                                            COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
                                             msb.buyer,
                                             COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
                                             msb.styleno as style,
-                                            s.color,
+                                            COALESCE(msb.color, s.color) color,
                                             COALESCE(msb.size, s.size) size,
                                             mp.nama_part,
                                             ms.tujuan,
@@ -470,11 +470,11 @@ class SecondaryInhouseInController extends Controller
                                 $cekdata =  DB::select("
                                     SELECT
                                         dc.id_qr_stocker,
-                                        s.act_costing_ws,
+                                        COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
                                         msb.buyer,
                                         COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
                                         msb.styleno as style,
-                                        s.color,
+                                        COALESCE(msb.color, s.color) color,
                                         COALESCE(msb.size, s.size) size,
                                         mp.nama_part,
                                         dc.tujuan,
@@ -516,11 +516,11 @@ class SecondaryInhouseInController extends Controller
                     $cekdata =  DB::select("
                         SELECT
                             dc.id_qr_stocker,
-                            s.act_costing_ws,
+                            COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
                             msb.buyer,
                             COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
                             msb.styleno as style,
-                            s.color,
+                            COALESCE(msb.color, s.color) color,
                             COALESCE(msb.size, s.size) size,
                             mp.nama_part,
                             dc.tujuan,
@@ -604,11 +604,11 @@ class SecondaryInhouseInController extends Controller
             SELECT
             si.id,
             dc.id_qr_stocker,
-            s.act_costing_ws,
+            COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
             msb.buyer,
             COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
             msb.styleno as style,
-            s.color,
+            COALESCE(msb.color, s.color) color,
             COALESCE(msb.size, s.size) size,
             COALESCE(CONCAT(p_com.panel, (CASE WHEN p_com.panel_status IS NOT NULL THEN CONCAT(' - ', p_com.panel_status) ELSE '' END)), CONCAT(p.panel, (CASE WHEN p.panel_status IS NOT NULL THEN CONCAT(' - ', p.panel_status) ELSE '' END))) panel,
             CONCAT(mp.nama_part, (CASE WHEN pd.part_status IS NOT NULL THEN CONCAT(' - ', pd.part_status) ELSE '' END)) nama_part,
@@ -856,7 +856,7 @@ class SecondaryInhouseInController extends Controller
                     s.act_costing_ws,
                     msb.buyer,
                     COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
-                    style,
+                    COALESCE(msb.styleno, mi.style, b.style, c.style) as style,
                     s.color,
                     COALESCE ( msb.size, s.size ) size,
                     mp.nama_part,
