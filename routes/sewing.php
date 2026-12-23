@@ -335,6 +335,10 @@ Route::middleware('auth')->group(function () {
     Route::controller(ReportEfficiencyNewController::class)->prefix("report-efficiency-new")->middleware('role:sewing')->group(function () {
         Route::get('/', 'index')->name('reportEfficiencynew');
         Route::get('/export_excel_rep_eff_new', 'export_excel_rep_eff_new')->name('export_excel_rep_eff_new');
+        Route::get('/dashboard', 'dashboard')->name('reportDashboardEfficiency');
+        Route::get('/dashboard-data', 'dashboardData')->name('reportDashboardEfficiencyData');
+        Route::get('/dashboard-cm', 'dashboardCm')->name('reportDashboardEfficiencyCm');
+        Route::get('/dashboard-line-detail', 'dashboardLineDetail')->name('reportDashboardEfficiencyLine');
     });
 
     // Report Defect Reject
