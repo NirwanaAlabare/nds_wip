@@ -10793,7 +10793,7 @@ class ReportCuttingController extends Controller
                             LEFT JOIN master_part mp ON pd.master_part_id = mp.id
                             LEFT JOIN form_cut_scrap_size fss ON fcsp.id = fss.form_scrap_part_id
                             LEFT JOIN master_sb_ws msb on msb.id_so_det = fss.so_det_id
-                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)
+                            left join part_custom pcust on pcust.part_id = p.id and pcust.part_detail_id = pd.id and pcust.color = msb.color and (CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$start_date."' ELSE 1=1 END)
                             WHERE fcs.status = 'complete' and fcs.waktu_selesai < '".$start_date." 00:00:00'
                         ),
 
@@ -12381,7 +12381,7 @@ class ReportCuttingController extends Controller
         $end_date = $request->input('end_date'); // example: 2025
         $tgl_saldo = '2026-03-01';
 
-        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$start_date."' ELSE 1=1 END)";
         $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
         $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
         $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
@@ -12702,7 +12702,7 @@ class ReportCuttingController extends Controller
         $end_date = $request->input('end_date'); // example: 2025
         $tgl_saldo = '2026-03-01';
 
-        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$start_date."' ELSE 1=1 END)";
         $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
         $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
         $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
@@ -12896,7 +12896,7 @@ class ReportCuttingController extends Controller
         $end_date = $request->end_date;
         $tgl_saldo = '2026-03-01';
 
-        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$start_date."' ELSE 1=1 END)";
         $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
         $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
         $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
@@ -13274,7 +13274,7 @@ class ReportCuttingController extends Controller
         $end_date = $request->end_date;
         $tgl_saldo = '2026-03-01';
 
-        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku < '".$start_date." 00:00:00' ELSE 1=1 END)";
+        $partCustomDcOld = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= '".$start_date."' ELSE 1=1 END)";
         $partCustomDcNew = "(CASE WHEN pcust.tanggal_berlaku IS NOT NULL THEN pcust.tanggal_berlaku <= COALESCE ( DATE( f.waktu_selesai ), DATE( f.waktu_mulai ), DATE( f.tgl_input )) ELSE 1=1 END)";
         $partCustomDc = "(CASE WHEN a.tgl_trans < '2026-10-31' OR a.tgl_trans > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
         $partCustomStocker = "(CASE WHEN DATE(s.created_at) < '2026-10-31' OR DATE(s.created_at) > '2026-11-30' THEN ".$partCustomDcOld." ELSE ".$partCustomDcNew." END)";
