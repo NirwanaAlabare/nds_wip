@@ -383,13 +383,13 @@ class DCInController extends Controller
                 $additionalQuery .= " and m.buyer in (" . addQuotesAround(implode("\n", $request->detail_dc_filter_buyer)) . ")";
             }
             if ($request->detail_dc_filter_ws && count($request->detail_dc_filter_ws) > 0) {
-                $additionalQuery .= " and m.ws in (" . addQuotesAround(implode("\n", $request->detail_dc_filter_ws)) . ")";
+                $additionalQuery .= " and COALESCE(m.ws, s.act_costing_ws) in (" . addQuotesAround(implode("\n", $request->detail_dc_filter_ws)) . ")";
             }
             if ($request->detail_dc_filter_style && count($request->detail_dc_filter_style) > 0) {
                 $additionalQuery .= " and styleno in (" . addQuotesAround(implode("\n", $request->detail_dc_filter_style)) . ")";
             }
             if ($request->detail_dc_filter_color && count($request->detail_dc_filter_color) > 0) {
-                $additionalQuery .= " and s.color in (" . addQuotesAround(implode("\n", $request->detail_dc_filter_color)) . ")";
+                $additionalQuery .= " and COALESCE(m.color, s.color) in (" . addQuotesAround(implode("\n", $request->detail_dc_filter_color)) . ")";
             }
             if ($request->detail_dc_filter_lokasi && count($request->detail_dc_filter_lokasi) > 0) {
                 $additionalQuery .= " and dc.lokasi in (" . addQuotesAround(implode("\n", $request->detail_dc_filter_lokasi)) . ")";
@@ -924,7 +924,7 @@ class DCInController extends Controller
     // mass insert tmp dc in
     public function mass_insert_tmp_dc_in(Request $request)
     {
-        $thisStocker = Stocker::selectRaw("stocker_input.id_qr_stocker, stocker_input.act_costing_ws, stocker_input.color, form_cut_input.no_cut, form_cut_piece.no_cut")->leftJoin("form_cut_input", "form_cut_input.id", "=", "stocker_input.form_cut_id")->leftJoin("form_cut_piece", "form_cut_piece.id", "=", "stocker_input.form_piece_id")->where("id_qr_stocker", $request->txtqrstocker)->whereRaw("(stocker_input.cancel is null or stocker_input.cancel != 'y')")->first();
+        $thisStocker = Stocker::selectRaw("stocker_input.id_qr_stocker, stocker_input.act_costing_ws, stocker_input.color, COALESCE(form_cut_input.no_cut, form_cut_piece.no_cut) no_cut")->leftJoin("form_cut_input", "form_cut_input.id", "=", "stocker_input.form_cut_id")->leftJoin("form_cut_piece", "form_cut_piece.id", "=", "stocker_input.form_piece_id")->where("id_qr_stocker", $request->txtqrstocker)->whereRaw("(stocker_input.cancel is null or stocker_input.cancel != 'y')")->first();
 
         if ($thisStocker) {
             // Check Close Order

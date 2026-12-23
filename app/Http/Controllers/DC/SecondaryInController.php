@@ -74,10 +74,10 @@ class SecondaryInController extends Controller
 
             // filter dropdown (multi select), memakai ekspresi yang sama dengan kolom yang ditampilkan
             $addIn($tipeExpr, $request->sec_filter_tipe);
-            $addIn("p.buyer", $request->sec_filter_buyer);
-            $addIn("s.act_costing_ws", $request->sec_filter_ws);
-            $addIn("p.style", $request->sec_filter_style);
-            $addIn("s.color", $request->sec_filter_color);
+            $addIn("COALESCE(msb.buyer, p.buyer)", $request->sec_filter_buyer);
+            $addIn("COALESCE(msb.ws, s.act_costing_ws)", $request->sec_filter_ws);
+            $addIn("COALESCE(msb.styleno, p.style)", $request->sec_filter_style);
+            $addIn("COALESCE(msb.color, s.color)", $request->sec_filter_color);
             $addIn($panelExpr, $request->sec_filter_panel);
             $addIn($partExpr, $request->sec_filter_part);
             $addIn("COALESCE(msb.size, s.size)", $request->sec_filter_size);
@@ -132,10 +132,10 @@ class SecondaryInController extends Controller
                 $tipeExpr tipe,
                 DATE_FORMAT(a.tgl_trans, '%d-%m-%Y') tgl_trans_fix,
                 a.tgl_trans,
-                s.act_costing_ws,
-                s.color,
-                p.buyer,
-                p.style,
+                COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
+                COALESCE(msb.color, s.color) color,
+                COALESCE(msb.buyer, p.buyer) buyer,
+                COALESCE(msb.styleno, p.style) style,
                 $panelExpr panel,
                 $panelRaw panel_only,
                 $panelStatusRaw panel_status,
@@ -197,10 +197,10 @@ class SecondaryInController extends Controller
                 $tipeExpr tipe,
                 DATE_FORMAT(a.tgl_trans, '%d-%m-%Y') tgl_trans_fix,
                 a.tgl_trans,
-                s.act_costing_ws,
-                s.color,
-                p.buyer,
-                p.style,
+                COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
+                COALESCE(msb.color, s.color) color,
+                COALESCE(msb.buyer, p.buyer) buyer,
+                COALESCE(msb.styleno, p.style) style,
                 $panelExpr panel,
                 $panelRaw panel_only,
                 $panelStatusRaw panel_status,
@@ -290,10 +290,10 @@ class SecondaryInController extends Controller
             $bindings[] = $to;
         }
 
-        $addIn("p.buyer", $request->detail_sec_filter_buyer);
-        $addIn("s.act_costing_ws", $request->detail_sec_filter_ws);
-        $addIn("p.style", $request->detail_sec_filter_style);
-        $addIn("s.color", $request->detail_sec_filter_color);
+        $addIn("COALESCE(msb.buyer, p.buyer)", $request->detail_sec_filter_buyer);
+        $addIn("COALESCE(msb.ws, s.act_costing_ws)", $request->detail_sec_filter_ws);
+        $addIn("COALESCE(msb.styleno, p.style)", $request->detail_sec_filter_style);
+        $addIn("COALESCE(msb.color, s.color)", $request->detail_sec_filter_color);
         $addIn("COALESCE(mx.proses, ms.proses, dc.lokasi)", $request->detail_sec_filter_lokasi);
 
         $additionalQuery = count($where) > 0 ? " and " . implode(" and ", $where) : "";
@@ -308,10 +308,10 @@ class SecondaryInController extends Controller
                         (CASE WHEN fp.id > 0 THEN 'PIECE' ELSE (CASE WHEN fr.id > 0 THEN 'REJECT' ELSE 'NORMAL' END) END) tipe,
                         DATE_FORMAT(a.tgl_trans, '%d-%m-%Y') tgl_trans_fix,
                         a.tgl_trans,
-                        s.act_costing_ws,
-                        s.color,
-                        p.buyer,
-                        p.style,
+                        COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
+                        COALESCE(msb.color, s.color) color,
+                        COALESCE(msb.buyer, p.buyer) buyer,
+                        COALESCE(msb.styleno, p.style) style,
                         COALESCE(mx.tujuan, ms.tujuan, dc.tujuan) tujuan,
                         COALESCE(mx.proses, ms.proses, dc.lokasi) lokasi,
                         COALESCE(s.lokasi, '-') lokasi_rak,
@@ -1632,7 +1632,7 @@ class SecondaryInController extends Controller
                     s.act_costing_ws,
                     msb.buyer,
                     COALESCE(a.no_cut, c.no_cut, '-') as no_cut,
-                    style,
+                    COALESCE(msb.styleno, mi.style, b.style, c.style) as style,
                     s.color,
                     COALESCE ( msb.size, s.size ) size,
                     dc.tujuan,
@@ -2120,7 +2120,7 @@ class SecondaryInController extends Controller
 
         $data = DB::select("
             select
-                s.act_costing_ws, m.buyer,s.color,styleno, COALESCE(sum(dc.qty_awal - dc.qty_reject + dc.qty_replace), 0) qty_in, COALESCE(sum(si.qty_reject), 0) qty_reject, COALESCE(sum(si.qty_replace), 0) qty_replace, COALESCE(sum(si.qty_in), 0) qty_out, COALESCE(sum(dc.qty_awal - dc.qty_reject + dc.qty_replace -  si.qty_in), 0) balance, dc.tujuan,dc.lokasi
+                COALESCE(m.ws, s.act_costing_ws) act_costing_ws, m.buyer, COALESCE(m.color, s.color) color, styleno, COALESCE(sum(dc.qty_awal - dc.qty_reject + dc.qty_replace), 0) qty_in, COALESCE(sum(si.qty_reject), 0) qty_reject, COALESCE(sum(si.qty_replace), 0) qty_replace, COALESCE(sum(si.qty_in), 0) qty_out, COALESCE(sum(dc.qty_awal - dc.qty_reject + dc.qty_replace -  si.qty_in), 0) balance, dc.tujuan,dc.lokasi
             from
                 dc_in_input dc
                 left join stocker_input s on dc.id_qr_stocker = s.id_qr_stocker
@@ -2133,7 +2133,7 @@ class SecondaryInController extends Controller
                 by m.ws,m.buyer,m.styleno,m.color,dc.lokasi
             union
             select
-                s.act_costing_ws, buyer,s.color,styleno, COALESCE(sum(sii.qty_in), 0) qty_in, COALESCE(sum(si.qty_reject), 0) qty_reject, COALESCE(sum(si.qty_replace), 0) qty_replace, COALESCE(sum(si.qty_in), 0) qty_out, COALESCE(sum(sii.qty_in - si.qty_in), 0) balance, dc.tujuan, dc.lokasi
+                COALESCE(m.ws, s.act_costing_ws) act_costing_ws, m.buyer, COALESCE(m.color, s.color) color, styleno, COALESCE(sum(sii.qty_in), 0) qty_in, COALESCE(sum(si.qty_reject), 0) qty_reject, COALESCE(sum(si.qty_replace), 0) qty_replace, COALESCE(sum(si.qty_in), 0) qty_out, COALESCE(sum(sii.qty_in - si.qty_in), 0) balance, dc.tujuan, dc.lokasi
             from
                 dc_in_input dc
                 left join stocker_input s on dc.id_qr_stocker = s.id_qr_stocker
