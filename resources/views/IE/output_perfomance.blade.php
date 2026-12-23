@@ -126,6 +126,59 @@
             color: #d9820b;
         }
 
+        /* Kotak highlight Line + Leader */
+        .oppa-hero-ident {
+            margin: .9rem 0 1rem;
+            padding: .7rem 1rem;
+            border-radius: .75rem;
+            border-left: 5px solid;
+        }
+
+        .oppa-hero-ident.rft {
+            background: rgba(55, 176, 106, .14);
+            border-color: #37b06a;
+        }
+
+        .oppa-hero-ident.out {
+            background: rgba(224, 161, 61, .16);
+            border-color: #e0a13d;
+        }
+
+        .oppa-hero-ident.eff {
+            background: rgba(61, 124, 224, .14);
+            border-color: #3d7ce0;
+        }
+
+        .oppa-hero-ident .oppa-hero-line2 {
+            margin-top: 0;
+            line-height: 1.15;
+        }
+
+        .oppa-hero-leader {
+            display: inline-flex;
+            align-items: center;
+            gap: .45rem;
+            margin-top: .45rem;
+            padding: .3rem .85rem;
+            border-radius: 2rem;
+            color: #fff;
+            font-weight: 700;
+            font-size: .9rem;
+            letter-spacing: .02em;
+        }
+
+        .oppa-hero-leader.rft {
+            background: #37b06a;
+        }
+
+        .oppa-hero-leader.out {
+            background: #e0a13d;
+        }
+
+        .oppa-hero-leader.eff {
+            background: #3d7ce0;
+        }
+
         .oppa-hero-divider {
             border: none;
             border-top: 2px solid;
@@ -272,11 +325,12 @@
 
         $fmtLineDate = function ($row) {
             if (!$row) {
-                return ['line' => '-', 'date' => '-', 'date_short' => '-'];
+                return ['line' => '-', 'leader' => '-', 'date' => '-', 'date_short' => '-'];
             }
             $carbon = isset($row->tgl_trans) ? \Carbon\Carbon::parse($row->tgl_trans) : null;
             return [
                 'line' => $row->sewing_line ?? '-',
+                'leader' => !empty($row->leader_name) ? strtoupper($row->leader_name) : '-',
                 'date' => $carbon ? $carbon->locale('id')->isoFormat('dddd, DD-MM-YYYY') : '-',
                 'date_short' => $carbon ? $carbon->locale('id')->isoFormat('DD MMM YYYY') : '-',
             ];
@@ -350,8 +404,10 @@
                                 <div class="oppa-hero-unit">pcs</div>
                             </div>
                         </div>
-                        <div class="oppa-hero-line2 rft">{{ $d['line'] }}</div>
-                        <hr class="oppa-hero-divider rft">
+                        <div class="oppa-hero-ident rft">
+                            <div class="oppa-hero-line2 rft">{{ $d['line'] }}</div>
+                            <div class="oppa-hero-leader rft"><i class="fas fa-user-tie"></i> {{ $d['leader'] }}</div>
+                        </div>
                         <div class="oppa-hero-caption2">Total Output</div>
 
                         <div class="oppa-hero-row2">
@@ -396,8 +452,10 @@
                                 <div class="oppa-hero-unit">pcs</div>
                             </div>
                         </div>
-                        <div class="oppa-hero-line2 out">{{ $d['line'] }}</div>
-                        <hr class="oppa-hero-divider out">
+                        <div class="oppa-hero-ident out">
+                            <div class="oppa-hero-line2 out">{{ $d['line'] }}</div>
+                            <div class="oppa-hero-leader out"><i class="fas fa-user-tie"></i> {{ $d['leader'] }}</div>
+                        </div>
                         <div class="oppa-hero-caption2">Total Output</div>
 
                         <div class="oppa-hero-row2">
@@ -442,8 +500,10 @@
                                 <div class="oppa-hero-unit">efficiency</div>
                             </div>
                         </div>
-                        <div class="oppa-hero-line2 eff">{{ $d['line'] }}</div>
-                        <hr class="oppa-hero-divider eff">
+                        <div class="oppa-hero-ident eff">
+                            <div class="oppa-hero-line2 eff">{{ $d['line'] }}</div>
+                            <div class="oppa-hero-leader eff"><i class="fas fa-user-tie"></i> {{ $d['leader'] }}</div>
+                        </div>
                         <div class="oppa-hero-caption2">Total Output</div>
 
                         <div class="oppa-hero-row2">
