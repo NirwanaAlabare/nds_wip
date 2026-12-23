@@ -152,7 +152,7 @@ class ReportFinishingProsesController extends Controller
                                     0 AS rework,
                                     COUNT( DISTINCT a.id ) AS reject,
                                     0 AS output
-                                from signalbit_erp.output_undo_packing a
+                                from signalbit_erp.output_undo_secondary_out a
                                 inner join signalbit_erp.output_reject_in reject_in on reject_in.reject_id = a.output_reject_id and reject_in.output_type = 'finishing_proses' and reject_in.status = 'reworked'
                                 inner join signalbit_erp.master_plan mp on a.master_plan_id = mp.id
                                 where a.updated_at BETWEEN ? and ? and mp.cancel = 'N'
@@ -202,6 +202,7 @@ class ReportFinishingProsesController extends Controller
                             color,
                             size
                     ", [
+                        $start, $end,
                         $start, $end,
                         $start, $end,
                         $start, $end,
@@ -337,7 +338,7 @@ class ReportFinishingProsesController extends Controller
                                     0 AS rework,
                                     COUNT( DISTINCT a.id ) AS reject,
                                     0 AS output
-                                from signalbit_erp.output_undo_packing a
+                                from signalbit_erp.output_undo_secondary_out a
                                 inner join signalbit_erp.output_reject_in reject_in on reject_in.reject_id = a.output_reject_id and reject_in.output_type = 'finishing_proses' and reject_in.status = 'reworked'
                                 inner join signalbit_erp.master_plan mp on a.master_plan_id = mp.id
                                 where a.updated_at BETWEEN ? and ? and mp.cancel = 'N'
@@ -385,6 +386,7 @@ class ReportFinishingProsesController extends Controller
                             color,
                             size
                     ", [
+                        $start, $end,
                         $start, $end,
                         $start, $end,
                         $start, $end,

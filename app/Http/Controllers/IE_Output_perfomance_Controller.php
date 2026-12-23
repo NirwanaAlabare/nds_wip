@@ -42,6 +42,7 @@ class IE_Output_perfomance_Controller extends Controller
 SELECT
     tgl_trans,
     sewing_line,
+    leader_name,
     man_power,
     smv,
     styleno,
@@ -67,7 +68,8 @@ SELECT
         ELSE NULL
     END AS top_eff
 
-FROM summary;
+FROM summary
+LEFT JOIN output_employee_line a ON summary.tgl_trans = a.tanggal AND summary.sewing_line = a.line_name;
         ", [$request->input('styleno')]);
 
         $lastUpdated = DB::connection('mysql_sb')->selectOne("SELECT updated_at

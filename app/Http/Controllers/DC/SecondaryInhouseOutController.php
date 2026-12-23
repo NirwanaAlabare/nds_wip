@@ -64,10 +64,10 @@ class SecondaryInhouseOutController extends Controller
 
         // filter dropdown (multi select), memakai ekspresi yang sama dengan kolom yang ditampilkan
         $addIn($tipeExpr, $request->sec_filter_tipe);
-        $addIn("p.buyer", $request->sec_filter_buyer);
-        $addIn("s.act_costing_ws", $request->sec_filter_ws);
-        $addIn("p.style", $request->sec_filter_style);
-        $addIn("s.color", $request->sec_filter_color);
+        $addIn("COALESCE(msb.buyer, p.buyer)", $request->sec_filter_buyer);
+        $addIn("COALESCE(msb.ws, s.act_costing_ws)", $request->sec_filter_ws);
+        $addIn("COALESCE(msb.styleno, p.style)", $request->sec_filter_style);
+        $addIn("COALESCE(msb.color, s.color)", $request->sec_filter_color);
         $addIn($panelExpr, $request->sec_filter_panel);
         $addIn($partExpr, $request->sec_filter_part);
         $addIn("COALESCE(msb.size, s.size)", $request->sec_filter_size);
@@ -86,10 +86,10 @@ class SecondaryInhouseOutController extends Controller
                 $tipeExpr AS tipe,
                 DATE_FORMAT(a.tgl_trans, '%d-%m-%Y') AS tgl_trans_fix,
                 a.tgl_trans,
-                s.act_costing_ws,
-                s.color,
-                p.buyer,
-                p.style,
+                COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
+                COALESCE(msb.color, s.color) color,
+                COALESCE(msb.buyer, p.buyer) buyer,
+                COALESCE(msb.styleno, p.style) style,
                 $panelExpr panel,
                 $panelRaw panel_only,
                 $panelStatusRaw panel_status,
@@ -197,10 +197,10 @@ class SecondaryInhouseOutController extends Controller
             $bindings[] = $to;
         }
 
-        $addIn("p.buyer", $request->detail_sec_filter_buyer);
-        $addIn("s.act_costing_ws", $request->detail_sec_filter_ws);
-        $addIn("p.style", $request->detail_sec_filter_style);
-        $addIn("s.color", $request->detail_sec_filter_color);
+        $addIn("COALESCE(msb.buyer, p.buyer)", $request->detail_sec_filter_buyer);
+        $addIn("COALESCE(msb.ws, s.act_costing_ws)", $request->detail_sec_filter_ws);
+        $addIn("COALESCE(msb.styleno, p.style)", $request->detail_sec_filter_style);
+        $addIn("COALESCE(msb.color, s.color)", $request->detail_sec_filter_color);
         $addIn("COALESCE(mx.proses, dc.lokasi)", $request->detail_sec_filter_lokasi);
 
         $additionalQuery = count($where) > 0 ? " and " . implode(" and ", $where) : "";
@@ -214,10 +214,10 @@ class SecondaryInhouseOutController extends Controller
                         (CASE WHEN fp.id > 0 THEN 'PIECE' WHEN fr.id > 0 THEN 'REJECT' ELSE 'NORMAL' END) AS tipe,
                         DATE_FORMAT(a.tgl_trans, '%d-%m-%Y') AS tgl_trans_fix,
                         a.tgl_trans,
-                        s.act_costing_ws,
-                        s.color,
-                        p.buyer,
-                        p.style,
+                        COALESCE(msb.ws, s.act_costing_ws) act_costing_ws,
+                        COALESCE(msb.color, s.color) color,
+                        COALESCE(msb.buyer, p.buyer) buyer,
+                        COALESCE(msb.styleno, p.style) style,
                         COALESCE(mx.qty_awal, a.qty_awal) qty_awal,
                         COALESCE(mx.qty_reject, a.qty_reject) qty_reject,
                         COALESCE(mx.qty_replace, a.qty_replace) qty_replace,
