@@ -16,6 +16,7 @@ use App\Models\Bpb;
 use App\Models\Tempbpb;
 use App\Models\InMaterialLokTemp;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use App\Models\Marker\MarkerDetail;
 use App\Models\InMaterialLokasi;
@@ -2107,13 +2108,17 @@ public function saveBarcodeRiTemp(Request $request)
     $selections = $request->input('selections', []);
     $tipe = $request->tipe;
 
-    if (!is_array($id_barcode_array) || count($id_barcode_array) == 0) {
+    $id_barcode_array = is_array($id_barcode_array) ? $id_barcode_array : [];
+    $id_barcode_array = array_values(array_unique(array_filter(
+        array_map(fn($b) => is_scalar($b) ? strtoupper(trim((string) $b)) : '', $id_barcode_array),
+        fn($b) => $b !== ''
+    )));
+
+    if (count($id_barcode_array) == 0) {
         return response()->json(['saved' => 0, 'not_found' => [], 'duplicate' => [], 'need_selection' => []]);
     }
 
-    if (!is_array($selections)) {
-        $selections = [];
-    }
+    $selections = is_array($selections) ? array_change_key_case($selections, CASE_UPPER) : [];
 
     $username = Auth::user()->name;
 
@@ -2122,29 +2127,28 @@ public function saveBarcodeRiTemp(Request $request)
     // ambiguous barcodes are held back and returned as need_selection instead of guessed
     $det_item = $this->queryBarcodeDetailRi($id_barcode_array, $tipe);
 
-    $found_barcodes = $det_item->pluck('id_roll')->unique()->values()->toArray();
-    $not_found = array_values(array_udiff(array_unique($id_barcode_array), $found_barcodes,'strcasecmp'));
+    $per_roll = $det_item->groupBy(fn($i) => strtoupper($i->id_roll));
+    $found_barcodes = $per_roll->keys()->all();
+    $not_found = array_values(array_diff($id_barcode_array, $found_barcodes));
 
     // one row per barcode in temp — dedup by id_roll only
     $existing_rolls = InMaterialBarcodeRiTemp::where('created_by', $username)
         ->whereIn('id_roll', $found_barcodes)
         ->pluck('id_roll')
+        ->map(fn($r) => strtoupper($r))
         ->all();
 
     $to_insert = collect();
     $duplicate = [];
     $need_selection = [];
 
-    foreach ($det_item->groupBy('id_roll') as $id_roll => $matches) {
+    foreach ($per_roll as $id_roll => $matches) {
         if (in_array($id_roll, $existing_rolls)) {
             $duplicate[] = $id_roll;
             continue;
         }
 
-        if ($matches->count() > 1) {
-            $ada_sisa = $matches->filter(fn($m) => (float) $m->qty > 0)->values();
-            $matches = $ada_sisa->isNotEmpty() ? $ada_sisa : $matches->sortByDesc('tgl_out')->take(1)->values();
-        }
+        $matches = $this->kandidatGkOutRi($matches);
 
         if ($matches->count() > 1) {
             // user selects one or more GK/OUTs; reference data from the first selection,
@@ -2231,88 +2235,102 @@ public function downloadTemplateBarcodeRi()
 
 public function uploadBarcodeRiTemp(Request $request)
 {
-    $this->validate($request, [
-        'file' => 'required|mimes:csv,xls,xlsx'
-    ]);
-
     $file = $request->file('file');
+    $ext = $file ? strtolower($file->getClientOriginalExtension()) : '';
+
+    if (!$file || !$file->isValid() || !in_array($ext, ['xlsx', 'xls', 'csv'])) {
+        return response()->json(['message' => 'File harus berformat .xlsx, .xls atau .csv.'], 422);
+    }
+
     $nama_file = rand() . '_' . $file->getClientOriginalName();
     $file->move('file_upload', $nama_file);
     $file_path = public_path('file_upload/' . $nama_file);
 
-    $rows = FastExcel::open($file_path)->getFirstSheet()->readRows();
-
-    @unlink($file_path);
-
-    array_shift($rows);
+    try {
+        $rows = $this->bacaFileBarcodeRi($file_path, $ext);
+    } catch (\Throwable $e) {
+        Log::warning('Upload barcode RI gagal dibaca: ' . $e->getMessage());
+        return response()->json(['message' => 'File tidak bisa dibaca. Gunakan file dari tombol Template.'], 422);
+    } finally {
+        @unlink($file_path);
+    }
 
     $uploadRows = [];
 
     foreach ($rows as $row) {
-        $no_barcode = trim((string) ($row['A'] ?? ''));
-        $no_bppb    = trim((string) ($row['B'] ?? ''));
+        $no_barcode = strtoupper(trim((string) ($row['A'] ?? '')));
         $qty        = $row['C'] ?? null;
-        $kode_lok   = trim((string) ($row['D'] ?? ''));
 
         if ($no_barcode === '') {
             continue;
         }
 
+        if (is_string($qty)) {
+            $qty = str_replace(',', '.', trim($qty));
+        }
+
         $uploadRows[$no_barcode] = [
-            'no_bppb'  => $no_bppb,
+            'no_bppb'  => trim((string) ($row['B'] ?? '')),
             'qty'      => $qty,
-            'kode_lok' => $kode_lok,
+            'kode_lok' => trim((string) ($row['D'] ?? '')),
         ];
     }
 
     if (empty($uploadRows)) {
-        return response()->json(['saved' => 0, 'not_found' => [], 'mismatched' => [], 'duplicate' => []]);
+        return response()->json(['message' => 'Tidak ada barcode di file. Isi kolom no_barcode mulai baris ke-2.'], 422);
     }
 
     $username = Auth::user()->name;
 
-    // resolve every (id_roll, no_bppb) match from the file -- a barcode can exist on more
-    // than one GK/OUT document with different qty, so the uploaded no_bppb pins down which one
-    $det_item = $this->queryBarcodeDetailRi(array_keys($uploadRows));
+    $det_item = $this->queryBarcodeDetailRi(array_map('strval', array_keys($uploadRows)), $request->input('tipe'));
+    $per_roll = $det_item->groupBy(fn($i) => strtoupper($i->id_roll));
 
-    $queried_barcodes = $det_item->pluck('id_roll')->unique()->values()->all();
-    $not_found = array_values(array_diff(array_keys($uploadRows), $queried_barcodes));
+    $not_found = array_values(array_diff(array_map('strval', array_keys($uploadRows)), $per_roll->keys()->all()));
 
-    $existing_pairs = InMaterialBarcodeRiTemp::where('created_by', $username)
-        ->whereIn('id_roll', $queried_barcodes)
-        ->get(['id_roll', 'id_bppb'])
-        ->map(function ($row) {
-            return $row->id_roll . '|' . $row->id_bppb;
-        })
+    $existing_rolls = InMaterialBarcodeRiTemp::where('created_by', $username)
+        ->whereIn('id_roll', $per_roll->keys()->all())
+        ->pluck('id_roll')
+        ->map(fn($r) => strtoupper($r))
         ->all();
 
     $matched = collect();
-    $matched_barcodes = [];
+    $mismatched = [];
     $duplicate = [];
     $qty_overrides = [];
 
-    $sisa_per_roll = $det_item->groupBy('id_roll')->map(fn($g) => $g->sum(fn($i) => (float) $i->qty));
+    foreach ($per_roll as $roll => $matches) {
+        $upload = $uploadRows[$roll];
 
-    foreach ($det_item->sortByDesc(fn($i) => (float) $i->qty > 0 ? 1 : 0) as $item) {
-        $upload = $uploadRows[$item->id_roll];
+        if ($upload['no_bppb'] !== '') {
+            $matches = $matches->filter(fn($m) => strcasecmp(trim($m->no_bppb), $upload['no_bppb']) === 0)->values();
 
-        if ($upload['no_bppb'] !== '' && $upload['no_bppb'] !== $item->no_bppb) {
+            if ($matches->isEmpty()) {
+                $mismatched[] = $roll;
+                continue;
+            }
+        } else {
+            // tanpa no_bppb: sama dengan pilihan awal di modal scan
+            $matches = $this->kandidatGkOutRi($matches);
+            $sudah_diterima = $matches->filter(fn($m) => ($m->sumber_qty ?? null) !== 'out');
+            if ($matches->count() > 1 && $sudah_diterima->isNotEmpty()) {
+                $matches = $sudah_diterima->values();
+            }
+        }
+
+        if (in_array($roll, $existing_rolls)) {
+            $duplicate[] = $roll;
             continue;
         }
 
-        $matched_barcodes[] = $item->id_roll;
+        $existing_rolls[] = $roll;
 
-        $key = $item->id_roll . '|' . $item->id_bppb;
+        $item = clone $matches->first();
+        $item->qty = $matches->sum(fn($m) => (float) $m->qty);
+        $item->kode_lok = $upload['kode_lok'] ?: null;
 
-        if (in_array($key, $existing_pairs)) {
-            $duplicate[] = $item->id_roll;
-            continue;
+        if (is_numeric($upload['qty'])) {
+            $qty_overrides[$item->id_roll] = (float) $upload['qty'];
         }
-
-        $existing_pairs[] = $key;
-        $qty_default = $upload['no_bppb'] !== '' ? $item->qty : $sisa_per_roll[$item->id_roll];
-        $qty_overrides[$item->id_roll] = is_numeric($upload['qty']) ? floatval($upload['qty']) : $qty_default;
-        $item->kode_lok = ($upload['kode_lok'] ?? '') ?: null;
 
         $matched->push($item);
     }
@@ -2323,21 +2341,17 @@ public function uploadBarcodeRiTemp(Request $request)
         $supplier_conflict = $this->checkSupplierConflict($matched, $username);
 
         if ($supplier_conflict) {
-            $mismatched = array_values(array_diff($queried_barcodes, array_unique($matched_barcodes)));
-
             return response()->json([
                 'saved'            => 0,
                 'not_found'        => $not_found,
                 'mismatched'       => $mismatched,
-                'duplicate'        => array_values(array_unique($duplicate)),
+                'duplicate'        => $duplicate,
                 'supplier_conflict'=> $supplier_conflict,
             ]);
         }
     }
 
     $saved = $this->insertBarcodeRiTemp($matched, $qty_overrides);
-
-    $mismatched = array_values(array_diff($queried_barcodes, array_unique($matched_barcodes)));
 
     $sup = InMaterialBarcodeRiTemp::where('created_by', $username)
         ->whereNotNull('id_supplier')->first(['id_supplier', 'nama_supplier']);
@@ -2346,11 +2360,39 @@ public function uploadBarcodeRiTemp(Request $request)
         'saved'         => $saved,
         'not_found'     => $not_found,
         'mismatched'    => $mismatched,
-        'duplicate'     => array_values(array_unique($duplicate)),
+        'duplicate'     => $duplicate,
         'id_supplier'   => $sup->id_supplier   ?? null,
         'nama_supplier' => $sup->nama_supplier ?? null,
         'no_invoice'    => $this->getTempNoInvoice($username),
     ]);
+}
+
+// Baris data mulai baris ke-2, kolom A-D sesuai template
+private function bacaFileBarcodeRi(string $path, string $ext): array
+{
+    if ($ext === 'xlsx') {
+        $rows = FastExcel::open($path)->getFirstSheet()->readRows();
+    } else {
+        $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader($ext === 'csv' ? 'Csv' : 'Xls');
+        $reader->setReadDataOnly(true);
+        $rows = $reader->load($path)->getSheet(0)->toArray(null, true, false, true);
+    }
+
+    array_shift($rows);
+
+    return $rows;
+}
+
+// Barcode di lebih dari satu GK/OUT: yang masih ada sisanya, kalau semua 0 ambil GK/OUT terakhir
+private function kandidatGkOutRi($matches)
+{
+    if ($matches->count() <= 1) {
+        return $matches->values();
+    }
+
+    $ada_sisa = $matches->filter(fn($m) => (float) $m->qty > 0)->values();
+
+    return $ada_sisa->isNotEmpty() ? $ada_sisa : $matches->sortByDesc('tgl_out')->take(1)->values();
 }
 
 public function getSupplierBarcodeRiTemp()
