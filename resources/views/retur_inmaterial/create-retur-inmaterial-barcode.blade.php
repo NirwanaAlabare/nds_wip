@@ -711,7 +711,7 @@
         let tipe = $('#txt_tipe').val();
         if (!input) return;
 
-        let barcodes = [...new Set(input.split(/[\s,;]+/).map(b => b.trim()).filter(b => b !== ''))];
+        let barcodes = [...new Set(input.split(/[\s,;]+/).map(b => b.trim().toUpperCase()).filter(b => b !== ''))];
         if (barcodes.length === 0) return;
 
         let $btn = $(btn);
@@ -945,6 +945,7 @@
 
         let formData = new FormData();
         formData.append('file', fileInput.files[0]);
+        formData.append('tipe', $('#txt_tipe').val() || '');
 
         let $btn = $(btn);
         setBtnLoading($btn, 'Mengupload...');
@@ -1002,10 +1003,19 @@
             },
             error: function (jqXHR) {
                 let res = jqXHR.responseJSON;
+                let pesan = 'Gagal mengupload file.';
+
+                if (jqXHR.status === 422 && res && res.message) {
+                    pesan = res.message;
+                } else if (jqXHR.status === 419) {
+                    pesan = 'Sesi habis, muat ulang halaman lalu upload lagi.';
+                } else if (jqXHR.status === 413) {
+                    pesan = 'Ukuran file terlalu besar.';
+                }
 
                 iziToast.error({
                     title: 'Error',
-                    message: (res && res.message) ? res.message : 'Gagal mengupload file.',
+                    message: pesan,
                     position: 'topCenter'
                 });
             },
