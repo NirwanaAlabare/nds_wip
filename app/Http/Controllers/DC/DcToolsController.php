@@ -9,6 +9,7 @@ use App\Models\Dc\SecondaryInhouse;
 use App\Models\Dc\SecondaryIn;
 use App\Models\Dc\LoadingLine;
 use App\Models\Dc\LoadingLinePlan;
+use App\Models\Dc\Trolley;
 use App\Models\Dc\TrolleyStocker;
 use App\Models\Stocker\YearSequence;
 use App\Models\SignalBit\UserLine;
@@ -27,6 +28,15 @@ class DcToolsController extends Controller
 
     // subject_type log yang ditampilkan di Logs DC (diisi otomatis oleh logHistory dari nama controller)
     const LOGS_DC_SUBJECTS = ['DCIn', 'SecondaryInhouseIn', 'SecondaryInhouseOut', 'SecondaryIn', 'TrolleyStocker', 'LoadingOut'];
+
+    // Model yang ditampilkan di Activity Log DC (tabel activity_log, dicatat otomatis oleh trait LogsActivity)
+    const ACTIVITY_LOG_MODELS = [
+        'dc_in'             => DCIn::class,
+        'secondary_inhouse' => SecondaryInhouse::class,
+        'secondary_in'      => SecondaryIn::class,
+        'trolley_stocker'   => TrolleyStocker::class,
+        'loading_line'      => LoadingLine::class,
+    ];
 
     public function index() {
         return view('dc.tools.tools', [
@@ -399,7 +409,8 @@ class DcToolsController extends Controller
 
                         $stockerIds = $similarStocker->pluck("id")->toArray();
 
-                        $loadingLinesUpdate = LoadingLine::whereIn("stocker_id", $stockerIds)->update([
+                        // Update per model (bukan query massal) supaya tercatat di activity_log
+                        LoadingLine::whereIn("stocker_id", $stockerIds)->get()->each->update([
                             "loading_plan_id" => $loadingLinePlan->id,
                             "line_id" => $loadingLineId,
                             "nama_line" => $loadingLineName,
@@ -1104,6 +1115,131 @@ class DcToolsController extends Controller
             ->orderColumn('activity', 'l.activity $1')
             ->orderColumn('user_name', 'users.username $1')
             ->toJson();
+    }
+
+    /**
+     * Halaman Activity Log DC : perubahan data (created / updated / deleted) DC In, Secondary Inhouse, Secondary In,
+     * Trolley Stocker & Loading Line dari activity_log.
+     *
+     * Hanya perubahan lewat model yang tercatat di sini. Simpan massal (insert / upsert, mis. scan DC In,
+     * alokasi & kirim trolley) tercatat di Logs DC (activity_log_history).
+     */
+    public function activityLogDc()
+    {
+        return view('dc.tools.activity-log-dc', [
+            'page' => 'dashboard-dc',
+        ]);
+    }
+
+    /**
+     * DataTable Activity Log DC.
+     */
+    public function getActivityLogDc(Request $request)
+    {
+        // Rentang [awal 00:00:00, akhir+1 00:00:00) supaya index (subject_type, created_at) bisa dipakai
+        $dari   = date('Y-m-d 00:00:00', strtotime($request->tanggal_awal ?: date('Y-m-d')));
+        $sampai = date('Y-m-d 00:00:00', strtotime(($request->tanggal_akhir ?: date('Y-m-d')) . ' +1 day'));
+
+        $models = self::ACTIVITY_LOG_MODELS;
+        $types  = isset($models[$request->modul]) ? [$models[$request->modul]] : array_values($models);
+
+        $data = DB::table('activity_log as l')
+            ->leftJoin('users', 'users.id', '=', 'l.causer_id')
+            ->select('l.id', 'l.created_at', 'l.subject_type', 'l.subject_id', 'l.description as activity', 'l.properties', 'users.username as user_name')
+            ->whereIn('l.subject_type', $types)
+            ->where('l.created_at', '>=', $dari)
+            ->where('l.created_at', '<', $sampai)
+            ->when($request->activity, fn ($q, $activity) => $q->where('l.description', $activity))
+            ->when(trim((string) $request->stocker), function ($q, $stocker) {
+                // Trolley Stocker & Loading Line menyimpan stocker_id, bukan id_qr_stocker
+                $stockerId = Stocker::where('id_qr_stocker', $stocker)->value('id');
+
+                $q->where(function ($q) use ($stocker, $stockerId) {
+                    $q->where('l.properties', 'like', '%"id_qr_stocker":"' . addcslashes($stocker, '%_\\') . '"%');
+
+                    if ($stockerId) {
+                        $q->orWhere(function ($q) use ($stockerId) {
+                            $q->whereIn('l.subject_type', [TrolleyStocker::class, LoadingLine::class])
+                                ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(l.properties, '$.attributes.stocker_id')) = ?", [(string) $stockerId]);
+                        });
+                    }
+                });
+            });
+
+        // escapeColumns([]) : properties harus tetap JSON mentah, nilai di-escape di view
+        $payload = DataTables::of($data)
+            ->skipTotalRecords()
+            ->escapeColumns([])
+            ->filterColumn('user_name', fn ($q, $keyword) => $q->where('users.username', 'like', '%' . $keyword . '%'))
+            ->orderColumn('created_at', 'l.created_at $1, l.id $1')
+            ->orderColumn('user_name', 'users.username $1')
+            ->make(true)
+            ->getData(true);
+
+        $payload['data'] = $this->formatActivityLogDc($payload['data'] ?? []);
+
+        return response()->json($payload);
+    }
+
+    /**
+     * Baris activity_log -> modul, no. stocker, route & daftar perubahan (field, old, new).
+     */
+    private function formatActivityLogDc(array $rows): array
+    {
+        $rows = collect($rows)->map(function ($row) {
+            $row['properties'] = json_decode($row['properties'], true) ?: [];
+            return $row;
+        });
+
+        $moduls = array_flip(self::ACTIVITY_LOG_MODELS);
+
+        $stockers = Stocker::whereIn('id', $rows->pluck('properties.attributes.stocker_id')->filter()->unique()->values())->pluck('id_qr_stocker', 'id');
+
+        $trolleyIds = $rows->pluck('properties.attributes.trolley_id')->merge($rows->pluck('properties.old.trolley_id'));
+        $trolleys = Trolley::whereIn('id', $trolleyIds->filter()->unique()->values())->pluck('nama_trolley', 'id');
+
+        return $rows->map(function ($row) use ($moduls, $stockers, $trolleys) {
+            $attributes = $row['properties']['attributes'] ?? [];
+            $old        = $row['properties']['old'] ?? [];
+            $isUpdate   = $row['activity'] == 'updated';
+            $stockerId  = $attributes['stocker_id'] ?? null;
+
+            $display = function ($field, $value) use ($trolleys) {
+                return $field == 'trolley_id' && isset($trolleys[$value]) ? $trolleys[$value] : $value;
+            };
+
+            $changes = [];
+            foreach ($attributes as $field => $value) {
+                if (in_array($field, ['id', 'created_at', 'updated_at'])) {
+                    continue;
+                }
+
+                $oldValue = $old[$field] ?? null;
+
+                // Updated : hanya yang berubah. Created / deleted : semua nilai yang terisi, selain stocker (sudah ada kolomnya)
+                if ($isUpdate ? (string) $value === (string) $oldValue : ($value === null || $value === '' || in_array($field, ['id_qr_stocker', 'stocker_id']))) {
+                    continue;
+                }
+
+                $changes[] = [
+                    'field' => $field,
+                    'old'   => $display($field, $oldValue),
+                    'new'   => $display($field, $value),
+                ];
+            }
+
+            return [
+                'id'         => $row['id'],
+                'created_at' => $row['created_at'],
+                'user_name'  => $row['user_name'],
+                'modul'      => $moduls[$row['subject_type']] ?? $row['subject_type'],
+                'activity'   => $row['activity'],
+                'subject_id' => $row['subject_id'],
+                'stocker'    => $attributes['id_qr_stocker'] ?? $stockers[$stockerId] ?? ($stockerId ? 'ID '.$stockerId : null),
+                'changes'    => $changes,
+                'route'      => $row['properties']['route'] ?? null,
+            ];
+        })->all();
     }
 
     /**

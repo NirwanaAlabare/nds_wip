@@ -45,6 +45,14 @@ class CuttingToolsController extends Controller
 {
     const MODIFY_FORM_MARKER_LOG = 'modify_form_marker';
 
+    // Model pemakaian roll => kolom ID roll, qty roll-nya dihitung ulang setelah restore dari activity_log
+    const RESTORE_ROLL_COLUMNS = [
+        "App\Models\Cutting\FormCutInputDetail"             => "id_roll",
+        "App\Models\Cutting\Piping"                         => "id_roll",
+        "App\Models\Cutting\FormCutAlokasiGantiRejectPanel" => "barcode",
+        "App\Models\Cutting\FormCutRejectBarcode"           => "barcode",
+    ];
+
     public function index() {
         $orders = ActCosting::select('id', 'kpno', 'styleno')->where('status', '!=', 'CANCEL')->where('cost_date', '>=', '2023-01-01')->where('type_ws', 'STD')->orderBy('cost_date', 'desc')->orderBy('kpno', 'asc')->get();
 
@@ -54,6 +62,227 @@ class CuttingToolsController extends Controller
         ]);
     }
 
+    /**
+     * Preview restore by ID : tampilkan nilai saat ini vs setelah restore, tanpa menyimpan apa pun.
+     * Validasinya sama dengan restoreActivityLog (checkRestoreLog / checkReverseFormMarker).
+     */
+    public function previewRestoreActivityLog(Request $request)
+    {
+        $validatedRequest = $request->validate([
+            "log_id" => "required|numeric",
+        ]);
+
+        try {
+            $check = $this->checkRestoreLog($validatedRequest['log_id']);
+
+            if (isset($check['error'])) {
+                return response()->json(['message' => $check['error']], $check['status']);
+            }
+
+            $log = $check['log'];
+
+            if ($check['mode'] == 'reverse') {
+                $preview = $this->previewReverseFormMarker($log);
+
+                if (isset($preview['error'])) {
+                    return response()->json(['message' => $preview['error']], $preview['status']);
+                }
+            } else {
+                $preview = $this->previewRestoreModel($check);
+            }
+
+            return response()->json(array_merge([
+                'mode' => $check['mode'],
+                'log'  => [
+                    'id'           => $log->id,
+                    'created_at'   => $log->created_at,
+                    'activity'     => $log->description,
+                    'subject_type' => class_basename($log->subject_type),
+                    'subject_id'   => $log->subject_id,
+                    'user'         => $log->causer_id ? DB::table('users')->where('id', $log->causer_id)->value('username') : null,
+                ],
+            ], $preview));
+        } catch (\Exception $e) {
+            return response()->json(['message' => 'Terjadi kesalahan: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * Preview log "deleted" / "updated". Model hanya di-fill (tidak di-save), jadi nilai yang tampil
+     * sudah melewati cast / mutator yang sama dengan saat restore.
+     */
+    private function previewRestoreModel(array $check): array
+    {
+        $log      = $check['log'];
+        $notes    = [];
+        $rows     = [];
+        $isCreate = $check['mode'] == 'create';
+
+        $restored = $isCreate ? new $check['modelClass'] : clone $check['model'];
+        $restored->fill($check['attributes']);
+        $restoredValues = $restored->getAttributes();
+
+        foreach (array_keys($check['attributes']) as $field) {
+            if (!array_key_exists($field, $restoredValues)) {
+                continue;
+            }
+
+            $rows[] = [
+                'group'    => null,
+                'field'    => $field,
+                'current'  => $isCreate ? null : $check['model']->getRawOriginal($field),
+                'restored' => $restoredValues[$field],
+                'changed'  => $isCreate || $restored->isDirty($field),
+            ];
+        }
+
+        if (!$isCreate) {
+            // Nilai sekarang berbeda dengan hasil update di log ini = sudah diubah lagi setelahnya
+            $afterLog = clone $check['model'];
+            $afterLog->fill(array_intersect_key($check['logged'], $check['attributes']));
+            $changedLater = array_diff(array_keys($afterLog->getDirty()), ['created_at', 'updated_at']);
+
+            if ($changedLater) {
+                $notes[] = 'Data sudah berubah lagi setelah log ini (' . implode(', ', $changedLater) . '). Restore akan menimpa perubahan yang lebih baru.';
+            }
+        }
+
+        $rollColumn = self::RESTORE_ROLL_COLUMNS[$check['modelClass']] ?? null;
+        if ($rollColumn && !empty($restoredValues[$rollColumn])) {
+            $notes[] = 'Qty roll ' . $restoredValues[$rollColumn] . ' beserta pemakaian lainnya akan dihitung ulang setelah restore.';
+        }
+
+        return ['rows' => $rows, 'notes' => $notes];
+    }
+
+    /**
+     * Preview reverse Modify Form Marker : marker form, alokasi part & stocker yang akan dikembalikan.
+     */
+    private function previewReverseFormMarker($log): array
+    {
+        $check = $this->checkReverseFormMarker($log);
+
+        if (isset($check['error'])) {
+            return $check;
+        }
+
+        $snapshot = $check['snapshot'];
+        $form     = $check['form'];
+        $rows     = [];
+        $notes    = [];
+
+        $addRow = function ($group, $field, $current, $restored) use (&$rows) {
+            $rows[] = [
+                'group'    => $group,
+                'field'    => $field,
+                'current'  => $current,
+                'restored' => $restored,
+                'changed'  => $current != $restored,
+            ];
+        };
+
+        $addRow('Form ' . $form->no_form, 'marker_id', $form->marker_id, $snapshot['old_marker_id']);
+        $addRow('Form ' . $form->no_form, 'id_marker', $form->id_marker, $snapshot['old_id_marker']);
+
+        $partForms = PartForm::whereIn('id', array_keys($snapshot['part_forms'] ?? []))->pluck('part_id', 'id');
+        foreach (($snapshot['part_forms'] ?? []) as $partFormId => $partId) {
+            if ($partForms->has($partFormId)) {
+                $addRow('Part Form #' . $partFormId, 'part_id', $partForms[$partFormId], $partId);
+            }
+        }
+
+        // Stocker bisa ratusan, jadi hanya kolom yang berubah yang ditampilkan
+        $snapshotStockers = $snapshot['stockers'] ?? [];
+        $stockers = Stocker::withoutGlobalScopes()->whereIn('id', array_keys($snapshotStockers))->get()->keyBy('id');
+        $changedStocker = 0;
+        foreach ($snapshotStockers as $stockerId => $attributes) {
+            if (!$stockers->has($stockerId)) {
+                continue;
+            }
+
+            $stocker = $stockers[$stockerId];
+            $stocker->fill($attributes);
+            $dirty = $stocker->getDirty();
+
+            foreach ($dirty as $field => $value) {
+                $addRow('Stocker ' . ($stocker->getRawOriginal('id_qr_stocker') ?: '#' . $stockerId), $field, $stocker->getRawOriginal($field), $value);
+            }
+
+            $changedStocker += $dirty ? 1 : 0;
+        }
+
+        if ($snapshotStockers) {
+            $notes[] = $changedStocker . ' dari ' . count($snapshotStockers) . ' stocker akan dikembalikan, lalu range numbering stocker diurutkan ulang.';
+        }
+
+        $newMarker = $check['newMarker'];
+        if ($newMarker && !FormCutInput::where('marker_id', $newMarker->id)->where('id', '!=', $form->id)->exists()) {
+            $notes[] = 'Marker ' . $newMarker->kode . ' (hasil modify) akan di-cancel karena tidak dipakai form lain.';
+        }
+
+        return ['rows' => $rows, 'notes' => $notes];
+    }
+
+    /**
+     * Validasi log yang akan di-restore, dipakai preview & restore.
+     * Gagal : ['error' => pesan, 'status' => kode http].
+     * Berhasil : ['log', 'mode' => create|update|reverse, 'modelClass', 'model', 'attributes', 'logged'].
+     */
+    private function checkRestoreLog($logId): array
+    {
+        $log = DB::table('activity_log')->where('id', $logId)->first();
+
+        if (!$log) {
+            return ['error' => 'Log tidak ditemukan.', 'status' => 404];
+        }
+
+        // Reverse Modify Form Marker
+        if ($log->log_name == self::MODIFY_FORM_MARKER_LOG) {
+            return ['log' => $log, 'mode' => 'reverse'];
+        }
+
+        if (!in_array($log->description, ['deleted', 'updated'])) {
+            return ['error' => 'Hanya bisa melakukan restore untuk event "deleted" atau "updated".', 'status' => 400];
+        }
+
+        $modelClass = $log->subject_type;
+        if (!class_exists($modelClass)) {
+            return ['error' => 'Model class tidak valid: ' . $modelClass, 'status' => 400];
+        }
+
+        $properties = json_decode($log->properties, true);
+
+        if ($log->description == 'deleted') {
+            $attributes = $properties['attributes'] ?? null;
+
+            if (!$attributes) {
+                return ['error' => 'Tidak ada data atribut untuk direstore dari log "deleted".', 'status' => 400];
+            }
+
+            // Data dibuat ulang dengan ID asli, jadi tidak bisa jika ID-nya sudah ada lagi
+            $key = (new $modelClass)->fill($attributes)->getKey();
+            if ($key && $modelClass::withoutGlobalScopes()->whereKey($key)->exists()) {
+                return ['error' => 'Data dengan ID ' . $key . ' sudah ada (kemungkinan sudah pernah di-restore).', 'status' => 400];
+            }
+
+            return ['log' => $log, 'mode' => 'create', 'modelClass' => $modelClass, 'model' => null, 'attributes' => $attributes, 'logged' => $attributes];
+        }
+
+        $oldAttributes = $properties['old'] ?? null;
+        $modelId = $log->subject_id;
+
+        if (!$oldAttributes || !$modelId) {
+            return ['error' => 'Tidak ada data "old" atau "subject_id" untuk direstore dari log "updated".', 'status' => 400];
+        }
+
+        $model = $modelClass::find($modelId);
+        if (!$model) {
+            return ['error' => 'Data dengan ID ' . $modelId . ' tidak ditemukan untuk diupdate.', 'status' => 404];
+        }
+
+        return ['log' => $log, 'mode' => 'update', 'modelClass' => $modelClass, 'model' => $model, 'attributes' => $oldAttributes, 'logged' => $properties['attributes'] ?? []];
+    }
+
     public function restoreActivityLog(Request $request)
     {
         $validatedRequest = $request->validate([
@@ -61,68 +290,36 @@ class CuttingToolsController extends Controller
         ]);
 
         try {
-            $log = DB::table('activity_log')->where('id', $validatedRequest['log_id'])->first();
+            $check = $this->checkRestoreLog($validatedRequest['log_id']);
 
-            if (!$log) {
-                return response()->json(['message' => 'Log tidak ditemukan.'], 404);
+            if (isset($check['error'])) {
+                return response()->json(['message' => $check['error']], $check['status']);
             }
 
-            // Reverse Modify Form Marker
-            if ($log->log_name == self::MODIFY_FORM_MARKER_LOG) {
+            $log = $check['log'];
+
+            if ($check['mode'] == 'reverse') {
                 return $this->reverseFormMarker($log);
             }
 
-            if (!in_array($log->description, ['deleted', 'updated'])) {
-                return response()->json(['message' => 'Hanya bisa melakukan restore untuk event "deleted" atau "updated".'], 400);
-            }
+            $modelClass = $check['modelClass'];
 
-            $modelClass = $log->subject_type;
-            if (!class_exists($modelClass)) {
-                return response()->json(['message' => 'Model class tidak valid: ' . $modelClass], 400);
-            }
-
-            $properties = json_decode($log->properties, true);
-
-            if ($log->description == 'deleted') {
-                $attributes = $properties['attributes'] ?? null;
-
-                if (!$attributes) {
-                    return response()->json(['message' => 'Tidak ada data atribut untuk direstore dari log "deleted".'], 400);
-                }
-
-                $modelClass::create($attributes);
+            if ($check['mode'] == 'create') {
+                $modelClass::create($check['attributes']);
                 $message = 'Data dari log #' . $log->id . ' berhasil dibuat ulang.';
-            } elseif ($log->description == 'updated') {
-                $oldAttributes = $properties['old'] ?? null;
-                $modelId = $log->subject_id;
-
-                if (!$oldAttributes || !$modelId) {
-                    return response()->json(['message' => 'Tidak ada data "old" atau "subject_id" untuk direstore dari log "updated".'], 400);
-                }
-
-                $model = $modelClass::find($modelId);
-                if (!$model) {
-                    return response()->json(['message' => 'Data dengan ID ' . $modelId . ' tidak ditemukan untuk diupdate.'], 404);
-                }
-
-                $model->update($oldAttributes);
-                $message = 'Data dengan ID ' . $modelId . ' berhasil dikembalikan ke kondisi sebelum diupdate (dari log #' . $log->id . ').';
+            } else {
+                $check['model']->update($check['attributes']);
+                $message = 'Data dengan ID ' . $log->subject_id . ' berhasil dikembalikan ke kondisi sebelum diupdate (dari log #' . $log->id . ').';
             }
 
             // Model pemakaian roll: hitung ulang rantai qty roll + scanned_item setelah restore
-            $rollColumns = [
-                "App\Models\Cutting\FormCutInputDetail"             => "id_roll",
-                "App\Models\Cutting\Piping"                         => "id_roll",
-                "App\Models\Cutting\FormCutAlokasiGantiRejectPanel" => "barcode",
-                "App\Models\Cutting\FormCutRejectBarcode"           => "barcode",
-            ];
-
-            if (array_key_exists($modelClass, $rollColumns)) {
+            if (array_key_exists($modelClass, self::RESTORE_ROLL_COLUMNS)) {
+                $rollColumn = self::RESTORE_ROLL_COLUMNS[$modelClass];
                 $model = $modelClass::find($log->subject_id);
 
-                if ($model && $model[$rollColumns[$modelClass]]) {
+                if ($model && $model[$rollColumn]) {
                     $cuttingService = new CuttingService();
-                    $cuttingService->fixChainedQty($model[$rollColumns[$modelClass]], null);
+                    $cuttingService->fixChainedQty($model[$rollColumn], null);
                 }
             }
 
@@ -168,47 +365,68 @@ class CuttingToolsController extends Controller
     }
 
     /**
-     * Reverse updateFormMarker using the snapshot stored in activity_log (log_name modify_form_marker).
+     * Validasi reverse Modify Form Marker, dipakai preview & restore.
+     * Gagal : ['error', 'status']. Berhasil : ['snapshot', 'form', 'oldMarker', 'newMarker'].
      */
-    private function reverseFormMarker($log)
+    private function checkReverseFormMarker($log): array
     {
         $snapshot = json_decode($log->properties, true);
 
         if (!$snapshot || empty($snapshot['form_id']) || empty($snapshot['new_marker_id']) || empty($snapshot['old_marker_id'])) {
-            return response()->json(['message' => 'Snapshot modify marker tidak lengkap.'], 400);
+            return ['error' => 'Snapshot modify marker tidak lengkap.', 'status' => 400];
         }
 
         if (!empty($snapshot['reversed_at'])) {
-            return response()->json(['message' => 'Modify marker ini sudah di-reverse pada '.$snapshot['reversed_at'].'.'], 400);
+            return ['error' => 'Modify marker ini sudah di-reverse pada '.$snapshot['reversed_at'].'.', 'status' => 400];
         }
 
         $form = FormCutInput::find($snapshot['form_id']);
         if (!$form) {
-            return response()->json(['message' => 'Form tidak ditemukan.'], 404);
+            return ['error' => 'Form tidak ditemukan.', 'status' => 404];
         }
 
         if (checkClosingDate($form->waktu_selesai)) {
-            return response()->json(['message' => 'Data tidak dapat disimpan karena periode sudah ditutup.'], 400);
+            return ['error' => 'Data tidak dapat disimpan karena periode sudah ditutup.', 'status' => 400];
         }
 
         // Only reverse when the form still uses the marker created by this modification
         if ($form->marker_id != $snapshot['new_marker_id']) {
-            return response()->json(['message' => 'Marker form sudah berubah lagi setelah modifikasi ini (sekarang '.$form->id_marker.'). Reverse modifikasi yang lebih baru terlebih dahulu.'], 400);
+            return ['error' => 'Marker form sudah berubah lagi setelah modifikasi ini (sekarang '.$form->id_marker.'). Reverse modifikasi yang lebih baru terlebih dahulu.', 'status' => 400];
         }
 
         $oldMarker = Marker::find($snapshot['old_marker_id']);
         if (!$oldMarker) {
-            return response()->json(['message' => 'Marker lama ('.$snapshot['old_id_marker'].') tidak ditemukan.'], 400);
+            return ['error' => 'Marker lama ('.$snapshot['old_id_marker'].') tidak ditemukan.', 'status' => 400];
         }
-        $newMarker = Marker::find($snapshot['new_marker_id']);
 
         // Check Form Cut Input Detail Output
         $hasSwitching = FormCutInputDetailOutput::where("form_cut_input_id", $form->id)
             ->whereColumn("qty_output_original", "!=", "qty_output_aktual")
             ->exists();
         if ($hasSwitching) {
-            return response()->json(['message' => 'Form sudah ada transfer switching.'], 400);
+            return ['error' => 'Form sudah ada transfer switching.', 'status' => 400];
         }
+
+        return [
+            'snapshot'  => $snapshot,
+            'form'      => $form,
+            'oldMarker' => $oldMarker,
+            'newMarker' => Marker::find($snapshot['new_marker_id']),
+        ];
+    }
+
+    /**
+     * Reverse updateFormMarker using the snapshot stored in activity_log (log_name modify_form_marker).
+     */
+    private function reverseFormMarker($log)
+    {
+        $check = $this->checkReverseFormMarker($log);
+
+        if (isset($check['error'])) {
+            return response()->json(['message' => $check['error']], $check['status']);
+        }
+
+        ['snapshot' => $snapshot, 'form' => $form, 'oldMarker' => $oldMarker, 'newMarker' => $newMarker] = $check;
 
         $logPrefix = $form->no_form." / ".$form->id." REVERSE (log #".$log->id.")";
 

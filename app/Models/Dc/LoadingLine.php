@@ -6,10 +6,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\SignalBit\UserLine;
 use App\Models\Stocker\Stocker;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 class LoadingLine extends Model
 {
-    use HasFactory;
+    use HasFactory, LogsActivity;
+
+    protected static $recordEvents = ['created', 'updated', 'deleted'];
+
+    protected static $logAttributes = ['*'];
 
     protected $table = "loading_line";
 

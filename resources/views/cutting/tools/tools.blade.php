@@ -239,7 +239,7 @@
                     <a type="button" class="home-item" data-keywords="logs log history riwayat method" onclick="openLogsMethod()">
                         <div class="card">
                             <div class="card-body">
-                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Logs Method</h5>
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-gears"></i> Select Item Logs</h5>
                             </div>
                         </div>
                     </a>
@@ -843,7 +843,7 @@
 
     {{-- Restore from Log Modal --}}
     <div class="modal fade" id="restoreLogModal" tabindex="-1" aria-labelledby="restoreLogModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-scrollable modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-sb">
                     <h1 class="modal-title fs-5" id="restoreLogModalLabel">
@@ -853,16 +853,41 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-1">
-                        <label class="form-label">Log ID</label>
+                        <label class="form-label" for="log_id_restore">Log ID</label>
                         <div class="input-group">
                             <input type="number" class="form-control" id="log_id_restore" name="log_id_restore" placeholder="Masukkan ID dari activity_log..." />
-                            <button class="btn btn-primary" type="button" id="btn-restore" onclick="restoreLog()">
-                                <i class="fa fa-undo"></i>
-                                Restore
+                            <button class="btn btn-primary" type="button" id="btn-preview-restore" onclick="previewRestoreLog()">
+                                <i class="fa fa-search"></i>
+                                Preview
                             </button>
                         </div>
                         <small class="form-text text-muted">Hanya event `deleted` atau `updated` yang bisa dipulihkan.</small>
                     </div>
+
+                    <div id="restore-log-preview" class="mt-3 d-none">
+                        <div class="fw-bold" id="restore-log-title"></div>
+                        <small class="text-muted" id="restore-log-info"></small>
+                        <div class="alert alert-warning py-2 my-2 d-none" id="restore-log-notes"></div>
+                        <div class="table-responsive mt-2">
+                            <table class="table table-bordered table-sm w-100 mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Kolom</th>
+                                        <th>Saat Ini</th>
+                                        <th>Setelah Restore</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="restore-log-rows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button class="btn btn-primary" type="button" id="btn-restore" onclick="restoreLog()" disabled>
+                        <i class="fa fa-undo"></i>
+                        Restore
+                    </button>
                 </div>
             </div>
         </div>
@@ -874,13 +899,13 @@
                 <div class="modal-content">
                     <div class="modal-header bg-sb text-light">
                         <h5 class="modal-title">
-                            Logs Method
+                            Select Item Logs
                         </h5>
                         <button type="button" class="close" data-bs-dismiss="modal"> <span>&times;</span></button>
                     </div>
 
                     <div class="card-body">
-                        <div class="row mb-3">
+                        <div class="row align-items-end mb-3 g-3">
                             <div class="col-md-3">
                                 <label>Tanggal Awal</label>
                                 <input type="date" class="form-control" name="logs_method_tanggal_awal" id="logs_method_tanggal_awal" value="{{ date('Y-m-d') }}">
@@ -890,11 +915,13 @@
                                 <label>Tanggal Akhir</label>
                                 <input type="date" class="form-control" name="logs_method_tanggal_akhir" id="logs_method_tanggal_akhir" value="{{ date('Y-m-d') }}">
                             </div>
-                        </div>
 
-                        <div class="row mb-2">
-                            <div class="col-md-12">
-                                <a onclick="exportExcelLogsMethod()" class="btn btn-outline-success btn-sm">
+                            <div class="col-auto">
+                                <button type="button" class="btn btn-sb" onclick="logsMethodReload()"><i class="fa fa-search"></i></button>
+                            </div>
+
+                            <div class="col-auto">
+                                <a onclick="exportExcelLogsMethod()" class="btn btn-outline-success">
                                     <i class="fas fa-file-excel fa-sm"></i> Export Excel
                                 </a>
                             </div>
@@ -2563,8 +2590,32 @@
                 });
         }
 
-        function restoreLog() {
-            let logId = $('#log_id_restore').val();
+        // Log ID yang sedang di-preview; hanya ID ini yang bisa di-restore
+        let previewedLogId = null;
+
+        function resetRestorePreview() {
+            previewedLogId = null;
+            $('#btn-restore').prop('disabled', true);
+            $('#restore-log-preview').addClass('d-none');
+        }
+
+        // ID diganti = preview lama tidak berlaku lagi
+        $('#log_id_restore').on('input', resetRestorePreview).on('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                previewRestoreLog();
+            }
+        });
+
+        $('#restoreLogModal').on('hidden.bs.modal', function() {
+            $('#log_id_restore').val('');
+            resetRestorePreview();
+        });
+
+        function previewRestoreLog() {
+            const logId = $('#log_id_restore').val();
+
+            resetRestorePreview();
 
             if (!logId) {
                 Swal.fire({
@@ -2575,6 +2626,84 @@
                 });
                 return;
             }
+
+            $('#btn-preview-restore').prop('disabled', true);
+
+            $.ajax({
+                url: '{{ route('preview-restore-activity-log') }}',
+                type: 'GET',
+                data: {
+                    log_id: logId
+                },
+                success: function(res) {
+                    // ID sudah diganti / modal ditutup selama preview dimuat
+                    if ($('#log_id_restore').val() !== logId) return;
+
+                    renderRestorePreview(res);
+                    previewedLogId = logId;
+                    $('#btn-restore').prop('disabled', false);
+                },
+                error: function(jqXHR) {
+                    let res = jqXHR.responseJSON;
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Tidak Bisa Di-restore',
+                        text: (res && res.message ? res.message : 'Terjadi kesalahan.'),
+                        showConfirmButton: true,
+                    });
+                },
+                complete: function() {
+                    $('#btn-preview-restore').prop('disabled', false);
+                }
+            });
+        }
+
+        function renderRestorePreview(res) {
+            const log = res.log;
+            const changed = res.rows.filter(row => row.changed);
+            const notes = [...res.notes];
+
+            const titles = {
+                create: `Data ${log.subject_type} yang terhapus akan dibuat ulang`,
+                update: `${changed.length} kolom ${log.subject_type} ID ${log.subject_id} akan dikembalikan`,
+                reverse: 'Modify marker form akan di-reverse',
+            };
+
+            if (!changed.length) {
+                notes.unshift('Data saat ini sudah sama dengan hasil restore, tidak ada yang berubah.');
+            }
+
+            $('#restore-log-title').text(titles[res.mode]);
+            $('#restore-log-info').text(`Log #${log.id} | ${log.activity} | ${log.created_at} | oleh ${log.user || '-'}`);
+            $('#restore-log-notes')
+                .toggleClass('d-none', !notes.length)
+                .empty()
+                .append(notes.map(note => $('<div>').text(note)));
+
+            const cell = value => {
+                if (value === null || value === '') return $('<td class="text-muted">').text('-');
+                return $('<td class="text-break">').text(typeof value === 'object' ? JSON.stringify(value) : value);
+            };
+
+            // Kolom yang berubah ditampilkan di atas
+            const rows = changed.concat(res.rows.filter(row => !row.changed));
+
+            $('#restore-log-rows').empty().append(rows.map(row => $('<tr>')
+                .addClass(row.changed ? '' : 'text-muted')
+                .append(
+                    $('<td>').text(row.group ? `${row.group} : ${row.field}` : row.field),
+                    cell(row.current),
+                    cell(row.restored).addClass(row.changed ? 'fw-bold text-primary' : '')
+                )
+            ));
+
+            $('#restore-log-preview').removeClass('d-none');
+        }
+
+        function restoreLog() {
+            const logId = previewedLogId;
+
+            if (!logId) return;
 
             Swal.fire({
                 title: 'Anda Yakin?',
@@ -2595,6 +2724,8 @@
                             log_id: logId
                         },
                         success: function(res) {
+                            resetRestorePreview();
+
                             Swal.fire({
                                 icon: 'success',
                                 title: 'Berhasil',
