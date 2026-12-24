@@ -107,6 +107,12 @@
     .effd .effd-empty p{margin:0;font-size:.88rem;color:var(--muted);max-width:520px}
     /* peta: kalau tanggal banyak, geser ke samping di dalam card (tidak keluar card); kolom Line tetap terlihat */
     .effd .hmwrap{overflow-x:auto;padding:3px 3px 6px 0}
+    .effd .hmwrap.stk{row-gap:0}
+    .effd .hmwrap.stk .hmt+.hmt thead{display:none}
+    /* peta dibagi 2 tabel: lebar kolom Line / Eff / Earning dibuat tetap supaya tabel kedua sejajar bila turun ke bawah */
+    .effd .hmt td.ln,.effd .hmt thead th:first-child{width:max(110px,var(--lnw,0px));min-width:max(110px,var(--lnw,0px))}
+    .effd .hmt td.ef,.effd .hmt th.ef{width:84px;min-width:84px;padding-left:14px}
+    .effd .hmt td.ern,.effd .hmt th.ern{width:104px;min-width:104px}
     .effd .hmt td.ln,.effd .hmt thead th:first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:-3px 0 0 3px #fff}
     /* tombol Export Excel: hijau (sama seperti Export Excel di Master SO PPIC) */
     .effd #bXls{background:#16a34a}
@@ -1188,13 +1194,14 @@ jQuery(document).on('select2:open', () => {
             D.length <= 12 && L.length > 12
                 ? [L.slice(0, Math.ceil(L.length / 2)), L.slice(Math.ceil(L.length / 2))]
                 : [L];
+        $('hm').style.setProperty('--lnw', Math.max(0, ...L.map(l => String(lineName(l)).length)) + 2 + 'ch');
         $('hm').innerHTML = parts
             .map(
                 P =>
-                    `<table class="hmt${D.length > 12 ? ' many' : ''}"><thead><tr>${hmTh('l', 'Line', '')}${D.map(d => `<th class="c${wk(d)}">${d.slice(8)}<small>${HARI[new Date(d + 'T00:00:00Z').getUTCDay()].slice(0, 3)}</small></th>`).join('')}${hmTh('eff', 'Eff', 'r')}${hmTh('earn', 'Earning', 'r')}</tr></thead><tbody>${P.map(
+                    `<table class="hmt${D.length > 12 ? ' many' : ''}"><thead><tr>${hmTh('l', 'Line', '')}${D.map(d => `<th class="c${wk(d)}">${d.slice(8)}<small>${HARI[new Date(d + 'T00:00:00Z').getUTCDay()].slice(0, 3)}</small></th>`).join('')}${hmTh('eff', 'Eff', 'r ef')}${hmTh('earn', 'Earning', 'r ern')}</tr></thead><tbody>${P.map(
                         l => {
                             const t = tot(l);
-                            return `<tr><td class="ln">${lineName(l)}</td>${D.map(d => {
+                            return `<tr><td class="ln" title="${esc(lineName(l))}">${lineName(l)}</td>${D.map(d => {
                                 const k = l + '|' + d,
                                     v = cell.get(k);
                                 if (v == null) return `<td class="c${wk(d)}"><span class="hc e"></span></td>`;
@@ -1202,11 +1209,18 @@ jQuery(document).on('select2:open', () => {
                                 return `<td class="c${wk(d)}"><span class="hc" data-l="${esc(l)}" data-d="${d}" style="background:${hmColor(v)}" data-tip="<b>${lineName(l)} · ${dh(d)}</b><br>Eff ${fmt(a.eff, 1)}% · RFT ${fmt(a.rft, 1)}%<br>Output ${fmt(a.out)} / target ${fmt(a.tgt)}<br>Earning Rp ${jt(a.earn)}"></span></td>`;
                             }).join(
                                 ''
-                            )}<td class="r"><b class="${t >= 85 ? 'good' : t >= 75 ? 'warn' : 'bad'}">${fmt(t, 1)}%</b></td><td class="r ern">Rp ${jt(ern(l))}</td></tr>`;
+                            )}<td class="r ef"><b class="${t >= 85 ? 'good' : t >= 75 ? 'warn' : 'bad'}">${fmt(t, 1)}%</b></td><td class="r ern">Rp ${jt(ern(l))}</td></tr>`;
                         }
                     ).join('')}</tbody></table>`
             )
             .join('');
+        hmStack();
+    }
+    function hmStack() {
+        const w = $('hm'),
+            t = w.querySelectorAll('.hmt');
+        w.classList.remove('stk');
+        if (t.length > 1 && t[1].offsetTop > t[0].offsetTop + 5) w.classList.add('stk');
     }
 
     $('hm').onclick = e => {
@@ -2056,6 +2070,7 @@ jQuery(document).on('select2:open', () => {
             if (R.length) {
                 renderCombo();
                 kpiLayout();
+                hmStack();
             }
         }, 150);
     });
