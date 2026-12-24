@@ -139,7 +139,7 @@
         }
 
         .table tr.selected-items {
-            background-color: #cae6ff !important; 
+            background-color: #cae6ff !important;
         }
     </style>
 @endsection
@@ -303,7 +303,7 @@
                             <th>Unit</th>
                             <th>Status</th>
                         </tr>
-                    </thead>    
+                    </thead>
                     <tbody>
                         <tr>
                             <td colspan="6">Data tidak ada</td>
@@ -403,7 +403,7 @@
                                 <div class="fw-semibold text-dark" id="modal-approved-by">-</div>
                             </div>
                         </div>
-                        
+
                         <div class="col-12">
                             <div class="p-3 border rounded-3 h-100">
                                 <div class="small text-muted mb-1">Tanggal Approve</div>
@@ -664,7 +664,7 @@
         }
 
         let dataMapTable = [];
-        function buildCuttingReturnTable() {
+        function buildCuttingReturnTable(refreshPage = true) {
             if (!DataTable.isDataTable('#return-list-table')) {
                 $("#return-list-table").DataTable({
                     pageLength: 20,
@@ -748,7 +748,7 @@
                     }
                 });
             } else {
-                $("#return-list-table").DataTable().ajax.reload();
+                $("#return-list-table").DataTable().ajax.reload(null, refreshPage);
             }
         }
 
@@ -842,7 +842,11 @@
                     complete: function () {
                         selectedItemsClear();
                         bootstrap.Modal.getOrCreateInstance(document.getElementById("cuttingReturnModal")).hide();
-                        fetchReturnData(currentPage);
+                        if (isTable) {
+                            buildCuttingReturnTable(refreshPage=false);
+                        } else {
+                            fetchReturnData(currentPage);
+                        }
                         loading(false);
                     }
                 });
@@ -875,7 +879,7 @@
 
             document.getElementById("select-items-mode").classList.toggle("active", selectItems);
             document.getElementById("select-items-mode").innerHTML = selectItems ? "Metode : <i class='fa fa-hand-pointer'></i> Pilih Item" : "Metode : <i class='fa fa-magnifying-glass'></i> Cek Detail";
-            
+
             document.getElementById("mode-info").innerHTML = selectItems ? "Klik item untuk memilih item" : "Klik item untuk detail";
 
             selectedItemsActionShow();
@@ -963,7 +967,7 @@
             returnListItems.forEach((item) => {
                 let thisItem = item;
                 let currentId = thisItem.getAttribute("data-id");
-                
+
                 let currentItem = thisItem;
                 if (isTable) {
                     currentItem = thisItem.closest("tr");
@@ -992,14 +996,14 @@
 
             let selectedItemsCount = currentSelectedItems.length;
             let selectedItemsSummary = currentSelectedItems.reduce((sum, current) => { sum[current.unit] = (sum[current.unit] || 0) + Number(current.qty); return sum; }, {});
-            
+
             console.log(selectedItemsSummary);
 
             let selectedItemsSummaryText = "";
             for (let key in selectedItemsSummary) {
                 if (selectedItemsSummaryText.length > 0) {
                     selectedItemsSummaryText += " , ";
-                } 
+                }
                 selectedItemsSummaryText += Number(selectedItemsSummary[key]).round(2) + " " + key;
             };
 
@@ -1025,7 +1029,7 @@
             document.getElementById("mass-approve").classList.toggle("d-none", selectedItemStatus == '' || selectedItemStatus == "Approved");
 
             document.getElementById("mass-unapprove").classList.toggle("d-none", selectedItemStatus == '' || selectedItemStatus != "Approved");
-            
+
             document.getElementById("unselect-items-all").classList.toggle("d-none", selectedItems.length < 1);
         }
 
@@ -1080,7 +1084,7 @@
                 let currentData = dataMap.find((d) => d.id == item );
 
                 if (currentData) {
-                    message += currentData.id_roll + " | " + currentData.tanggal + " | " + currentData.qty + " " + currentData.unit + "<br>"; 
+                    message += currentData.id_roll + " | " + currentData.tanggal + " | " + currentData.qty + " " + currentData.unit + "<br>";
                 }
             })
 
@@ -1120,7 +1124,12 @@
                     complete: function () {
                         selectedItemsClear();
                         bootstrap.Modal.getOrCreateInstance(document.getElementById("cuttingReturnModal")).hide();
-                        fetchReturnData(currentPage);
+                        if (isTable) {
+                            buildCuttingReturnTable(refreshPage=false);
+                        } else {
+                            fetchReturnData(currentPage);
+                        }
+                        loading(false);
                     }
                 });
             });
