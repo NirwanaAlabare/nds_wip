@@ -198,6 +198,9 @@
     .wr .pick tr.rw:not(.sel) td { color: #71717a; }
     .wr .pick tr.rw.last td { background: #eef6ff; }
     .wr .pick tr.rw.nogd td { background: #fef4f4; }
+    .wr .pick tr.rw.napr td { background: #fffaf0; }
+    .wr .pick tr.rw.napr { cursor: not-allowed; }
+    .wr .nap, .wr-mo .nap { display: inline-block; font-size: 10.5px; font-weight: 700; border-radius: 10px; padding: 0 7px; margin-left: 6px; white-space: nowrap; background: #fef2f2; color: #b91c1c; border: 1px solid #fbcaca; font-family: inherit; }
     .wr .clamp { max-width: 300px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px; }
     .wr .qin { width: 84px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; text-align: right; font-family: ui-monospace, Consolas, monospace; font-weight: 600; outline: none; }
     .wr .qin.df { border-color: #f59e0b; background: #fff8eb; color: #b45309; }
@@ -407,6 +410,11 @@
             if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
             return Number(s);
         }
+
+        // Retur baru bisa diterima setelah di-approve (roll yang sudah ada di RI yang diedit tetap boleh)
+        function isApproved(r) { return !!r.approved || !!r.sudah_di_ri; }
+        function canReceive(r) { return r.ada_data_gudang && isApproved(r); }
+        function napTag() { return '<span class="nap" title="Retur belum di-approve, belum bisa diterima">Belum approve</span>'; }
 
         function ageTag(n) { return `<span class="age a${Math.min(3, n)}">${n == 0 ? 'Hari ini' : n + ' hari'}</span>`; }
 
@@ -714,13 +722,13 @@
                 body = `<div class="qrg">${rows.map(r => `
                     <div class="qrc" data-id="${r.id}" style="--c:${UNIT[unitCode(r.satuan)].color}" title="Klik untuk lihat detail roll">
                         ${miniRoll(r.satuan, r.qty_kirim, 40)}
-                        <div class="tx"><div class="b">${esc(r.id_roll)}</div><div class="w">${esc(r.no_ws)}</div><div class="n" title="${esc(r.item)}">${esc(r.item)}</div>
+                        <div class="tx"><div class="b">${esc(r.id_roll)}${isApproved(r) ? '' : napTag()}</div><div class="w">${esc(r.no_ws)}</div><div class="n" title="${esc(r.item)}">${esc(r.item)}</div>
                             <div class="m">${esc(r.created_by_username)} · ${r.created_at ? dateText(toDate(r.created_at)) + ' ' + timeText(toDate(r.created_at)) : ''} ${ageTag(r.umur)}</div></div>
                         <div class="s">${fmt(r.qty_kirim)}<em>${esc(UNIT[unitCode(r.satuan)].short || r.satuan)}</em></div></div>`).join('')}</div>`;
             } else {
                 body = `<div class="tw"><table><thead><tr><th>Barcode</th><th>WS</th><th>Item</th><th class="r">Qty</th><th>Satuan</th><th>Dikirim</th><th>Umur</th></tr></thead><tbody>
                     ${rows.map(r => `<tr class="qrow" data-id="${r.id}">
-                        <td class="mono"><span class="bcc">${miniRoll(r.satuan, r.qty_kirim, 22)}${esc(r.id_roll)}</span></td>
+                        <td class="mono"><span class="bcc">${miniRoll(r.satuan, r.qty_kirim, 22)}${esc(r.id_roll)}${isApproved(r) ? '' : napTag()}</span></td>
                         <td class="mono">${esc(r.no_ws)}</td><td class="wrap2" style="font-size:12px">${esc(r.item)}</td>
                         <td class="r mono"><b>${fmt(r.qty_kirim)}</b></td>
                         <td><i class="udot" style="--c:${UNIT[unitCode(r.satuan)].color}"></i>${esc(r.satuan)}</td>
@@ -797,7 +805,7 @@
                 // Roll yang dipilih dari antrian langsung dicentang
                 const idsFromQueue = rollIdsFromQueue || [];
                 rolls.forEach(function (roll) {
-                    if (idsFromQueue.includes(roll.id)) roll.checked = true;
+                    if (idsFromQueue.includes(roll.id) && canReceive(roll)) roll.checked = true;
                 });
 
                 FORM = {
@@ -815,8 +823,11 @@
                 };
 
                 if (idsFromQueue.length) {
-                    FORM.isChanged = true;
-                    FORM.message = { type: 'info', html: `${idsFromQueue.length} roll dari antrian sudah dicentang. Tinggal pilih raknya.` };
+                    const checkedFromQueue = rolls.filter(roll => idsFromQueue.includes(roll.id) && roll.checked).length;
+                    FORM.isChanged = checkedFromQueue > 0;
+                    FORM.message = checkedFromQueue
+                        ? { type: 'info', html: `${checkedFromQueue} roll dari antrian sudah dicentang. Tinggal pilih raknya.` }
+                        : { type: 'err', html: 'Roll yang dipilih belum bisa diterima (belum di-approve / data gudang tidak ditemukan).' };
                 }
 
                 el('trxT').textContent = riId ? 'Edit Penerimaan' : 'Penerimaan Baru';
@@ -826,6 +837,62 @@
                 setTimeout(() => scan.focus(), 50);
             }).fail(function (xhr) {
                 toast(errMsg(xhr, 'Gagal membuka form.'));
+            }).always(function () {
+                loading(false);
+            });
+        }
+
+        // Muat ulang daftar roll di form (mis. setelah ada retur yang baru di-approve).
+        // Isian yang sudah ada (centang, qty terima, rak, tanggal, notes, filter) tetap dipakai.
+        function refreshForm() {
+            if (!FORM || saving) return;
+
+            const riId = FORM.riId;
+            const oldRolls = {};
+            FORM.rolls.forEach(roll => oldRolls[roll.id] = roll);
+            const lastRollId = FORM.lastRoll ? FORM.lastRoll.id : null;
+
+            loading(true);
+            $.get(URL_FORM + (riId ? '/' + riId : ''), function (response) {
+                // Form sudah ditutup / ganti selama menunggu
+                if (!FORM || FORM.riId != riId) return;
+
+                let newlyApproved = 0, added = 0;
+                const rolls = response.rows.map(function (row) {
+                    const roll = { ...row, checked: !!row.dipilih, qty_terima: Number(row.qty_terima), kode_lok: row.kode_lok || '' };
+                    const old = oldRolls[roll.id];
+
+                    if (!old) {
+                        added++;
+                        return roll;
+                    }
+
+                    if (!isApproved(old) && isApproved(roll)) newlyApproved++;
+
+                    // Pakai isian lama, qty terima tidak boleh melebihi qty kirim terbaru
+                    roll.checked = old.checked && canReceive(roll);
+                    roll.qty_terima = Math.min(old.qty_terima, roll.qty_kirim);
+                    roll.kode_lok = old.kode_lok;
+                    return roll;
+                });
+
+                // Roll dicentang yang sudah tidak ada (dibatalkan Cutting / diterima di RI lain)
+                const newIds = rolls.map(roll => roll.id);
+                const removed = Object.values(oldRolls).filter(roll => roll.checked && !newIds.includes(roll.id));
+
+                FORM.rolls = rolls;
+                FORM.noRi = response.no_preview;
+                FORM.lastRoll = rolls.find(roll => roll.id == lastRollId) || null;
+
+                const info = [];
+                if (newlyApproved) info.push(`<b>${newlyApproved}</b> roll baru di-approve`);
+                if (added) info.push(`<b>${added}</b> roll baru masuk antrian`);
+                if (removed.length) info.push(`<b>${removed.length}</b> roll yang dicentang sudah tidak ada di antrian: <span class="mono">${removed.map(roll => esc(roll.id_roll)).join(', ')}</span>`);
+                FORM.message = { type: removed.length ? 'warn' : 'ok', html: '⟳ Data diperbarui' + (info.length ? ' · ' + info.join(' · ') : ', tidak ada perubahan.') };
+
+                renderForm();
+            }).fail(function (xhr) {
+                toast(errMsg(xhr, 'Gagal memuat ulang data.'));
             }).always(function () {
                 loading(false);
             });
@@ -849,6 +916,7 @@
 
             return FORM.rolls.filter(function (roll) {
                 if (FORM.onlyChecked && !roll.checked) return false;
+                if (FORM.hideNotApproved && !isApproved(roll)) return false;
                 if (FORM.filterWs && roll.no_ws != FORM.filterWs) return false;
                 if (!keyword) return true;
 
@@ -863,6 +931,10 @@
                 FORM.message = { type: 'err', html: `<b class="mono">${esc(roll.id_roll)}</b> tidak bisa diterima: data pengeluaran gudang roll ini tidak ditemukan.` };
                 return;
             }
+            if (isChecked && !isApproved(roll)) {
+                FORM.message = { type: 'err', html: `<b class="mono">${esc(roll.id_roll)}</b> tidak bisa diterima: retur belum di-approve.` };
+                return;
+            }
             roll.checked = isChecked;
             FORM.isChanged = true;
         }
@@ -871,6 +943,7 @@
             const checkedRolls = getCheckedRolls();
             const rollsWithoutRak = checkedRolls.filter(roll => !roll.kode_lok);
             const visibleRolls = getVisibleRolls();
+            const notApprovedRolls = FORM.rolls.filter(roll => !isApproved(roll));
             const allVisibleChecked = visibleRolls.length && visibleRolls.every(roll => roll.checked);
             const wsList = [...new Set(FORM.rolls.map(roll => roll.no_ws))].sort();
             const canSave = checkedRolls.length && !rollsWithoutRak.length && !saving;
@@ -897,10 +970,14 @@
                 let rakButtonText = '—';
                 if (roll.kode_lok) rakButtonText = esc(roll.kode_lok);
                 else if (roll.checked) rakButtonText = 'pilih rak ▾';
+                else if (roll.ada_data_gudang && !isApproved(roll)) rakButtonText = 'belum approve';
 
-                return `<tr class="rw ${roll.checked ? 'sel' : ''} ${roll == FORM.lastRoll ? 'last' : ''} ${roll.ada_data_gudang ? '' : 'nogd'}" data-index="${rollIndex}">
-                    <td><input type="checkbox" class="cR" ${roll.checked ? 'checked' : ''} ${roll.ada_data_gudang ? '' : 'disabled'}></td>
-                    <td class="mono"><span class="bcc">${miniRoll(roll.satuan, roll.qty_kirim, 22)}${esc(roll.id_roll)}</span></td>
+                // Baris yang tidak bisa diterima: nogd = data gudang tidak ada, napr = belum di-approve
+                const blockedClass = !roll.ada_data_gudang ? 'nogd' : !isApproved(roll) ? 'napr' : '';
+
+                return `<tr class="rw ${roll.checked ? 'sel' : ''} ${roll == FORM.lastRoll ? 'last' : ''} ${blockedClass}" data-index="${rollIndex}" ${isApproved(roll) ? '' : 'title="Retur belum di-approve, belum bisa diterima"'}>
+                    <td><input type="checkbox" class="cR" ${roll.checked ? 'checked' : ''} ${canReceive(roll) ? '' : 'disabled'}></td>
+                    <td class="mono"><span class="bcc">${miniRoll(roll.satuan, roll.qty_kirim, 22)}${esc(roll.id_roll)}</span>${isApproved(roll) ? '' : napTag()}</td>
                     <td class="mono" style="font-size:12.5px;font-weight:600">${esc(roll.no_ws)}</td>
                     <td class="mono" style="font-size:12.5px">${esc(roll.id_item || '-')}</td>
                     <td class="wrap2"><div class="clamp" title="${esc(roll.item)}">${roll.ada_data_gudang ? esc(roll.item) : '<span style="color:var(--co-d)">Data gudang tidak ditemukan</span>'}</div></td>
@@ -921,11 +998,14 @@
 
             res.innerHTML = `
                 ${FORM.message ? `<div class="lmsg ${FORM.message.type}"><span>${FORM.message.html}</span></div>` : ''}
+                ${notApprovedRolls.length ? `<div class="lmsg warn"><span>⚠ <b>${notApprovedRolls.length} roll</b> di antrian belum di-approve, belum bisa diterima. Roll tsb ditandai ${napTag()} dan tidak bisa dicentang sampai di-approve di menu Approve Retur Cutting.</span>
+                    <label class="tg" style="margin-left:auto"><input type="checkbox" id="fHideNap" ${FORM.hideNotApproved ? 'checked' : ''}> Sembunyikan</label></div>` : ''}
                 <div class="ptool">
                     <input id="fq" class="hsrch" placeholder="Cari barcode, WS, ID item, item, rak…" value="${esc(FORM.search)}">
                     <select id="fWs" class="wsf"><option value="">Semua WS (${wsList.length})</option>${wsList.map(ws => `<option ${ws == FORM.filterWs ? 'selected' : ''}>${esc(ws)}</option>`).join('')}</select>
                     <label class="tg"><input type="checkbox" id="fOnly" ${FORM.onlyChecked ? 'checked' : ''}> Hanya yang dicentang</label>
                     <span class="muted ml" style="font-size:12px">${visibleRolls.length} roll tampil</span>
+                    <button class="ghost" id="fRefresh" style="padding:5px 12px" title="Muat ulang daftar roll (mis. setelah retur di-approve). Isian yang sudah ada tidak hilang.">⟳ Refresh</button>
                 </div>
                 <div class="bulk ${checkedRolls.length ? 'on' : ''}">
                     <b>${checkedRolls.length}</b> roll dicentang ${rollsWithoutRak.length ? `<span class="nr">${rollsWithoutRak.length} belum ada rak</span>` : ''}
@@ -963,11 +1043,13 @@
             };
             el('fWs').onchange = function () { FORM.filterWs = this.value; renderForm(); };
             el('fOnly').onchange = function () { FORM.onlyChecked = this.checked; renderForm(); };
+            el('fRefresh').onclick = refreshForm;
+            if (el('fHideNap')) el('fHideNap').onchange = function () { FORM.hideNotApproved = this.checked; renderForm(); };
             el('cAll').onchange = function () {
                 const isChecked = this.checked;
                 FORM.message = null;
                 visibleRolls.forEach(function (roll) {
-                    if (roll.ada_data_gudang) setRollChecked(roll, isChecked);
+                    if (canReceive(roll)) setRollChecked(roll, isChecked);
                 });
                 renderForm();
             };
@@ -1233,6 +1315,7 @@
             el('tabh').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == TAB));
             loadRI();
             loadQueue();
+            refreshForm();
         }
 
         /* =========================================================
@@ -1267,8 +1350,10 @@
                         <div><small>Tgl kirim</small><b>${at ? dateText(at) + ' ' + timeText(at) : '-'} ${ageTag(r.umur)}</b></div>
                     </div>
                 </div>
-                <div class="mft">${r.ada_data_gudang ? 'Belum diterima Warehouse' : '<span style="color:#c24a3b">Data pengeluaran gudang tidak ditemukan</span>'}<span class="sp"></span>
-                    <button id="mClose">Tutup</button>${r.ada_data_gudang ? '<button class="b" id="mTake">＋ Terima roll ini</button>' : ''}</div>`, 'sm', c.color);
+                <div class="mft">${!r.ada_data_gudang
+                        ? '<span style="color:#c24a3b">Data pengeluaran gudang tidak ditemukan</span>'
+                        : !isApproved(r) ? '<span style="color:#c24a3b">Retur belum di-approve, belum bisa diterima</span>' : 'Belum diterima Warehouse'}<span class="sp"></span>
+                    <button id="mClose">Tutup</button>${canReceive(r) ? '<button class="b" id="mTake">＋ Terima roll ini</button>' : ''}</div>`, 'sm', c.color);
             el('mClose').onclick = closeMo;
             if (el('mTake')) el('mTake').onclick = function () { closeMo(); openForm(null, [r.id]); };
         }

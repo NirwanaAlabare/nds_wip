@@ -21,6 +21,7 @@ use Carbon\Carbon;
  * 2. Cutting isi qty retur      -> simpan ke signalbit.retur_inmaterial_barcode_cutting
  *                                  (status PENDING) lalu scanned_item di-sync ulang.
  * 3. Selama masih PENDING, retur boleh dibatalkan (saldo dikembalikan).
+ *    Qty retur boleh diubah selama belum di-approve dan belum diterima Warehouse.
  * 4. Warehouse menerima         -> received = 1, status TERIMA (diisi dari sisi Warehouse).
  *
  * Saldo roll:
@@ -250,14 +251,7 @@ class CuttingReturnController extends Controller
         $qty = round((float) $request->qty, 2);
 
         // Roll yang sedang dipakai di meja tidak boleh diretur
-        $sedangDipakai = DB::table('form_cut_input_detail')
-            ->join('form_cut_input', 'form_cut_input.id', '=', 'form_cut_input_detail.form_cut_id')
-            ->where('form_cut_input_detail.id_roll', $idRoll)
-            ->whereIn('form_cut_input_detail.status', ['not complete', 'extension'])
-            ->where('form_cut_input.status', '!=', 'SELESAI PENGERJAAN')
-            ->exists();
-
-        if ($sedangDipakai) {
+        if ($this->rollSedangDipakai($idRoll)) {
             return response()->json([
                 'status' => 400,
                 'message' => 'Roll ini sedang dipakai di form cutting yang belum selesai.',
@@ -344,6 +338,96 @@ class CuttingReturnController extends Controller
         });
 
         return response()->json($result, $result['status']);
+    }
+
+    /**
+     * Ubah qty retur yang sudah dikirim.
+     * Hanya bisa selama belum di-approve dan belum diterima Warehouse.
+     * Qty baru maksimal = saldo roll sekarang + qty retur lama (qty lama dianggap kembali dulu ke roll).
+     */
+    public function update(Request $request, $id = null)
+    {
+        $request->validate([
+            'qty' => 'required|numeric|min:0.01',
+        ]);
+
+        $qtyBaru = round((float) $request->qty, 2);
+
+        $result = DB::transaction(function () use ($id, $qtyBaru) {
+            return DB::connection('mysql_sb')->transaction(function () use ($id, $qtyBaru) {
+                $retur = CuttingReturnFabric::where('id', $id)->lockForUpdate()->first();
+
+                if (!$retur) {
+                    return ['status' => 404, 'message' => 'Data retur tidak ditemukan.'];
+                }
+
+                if ($retur->approved == 1) {
+                    return ['status' => 400, 'message' => 'Retur ' . $retur->id_roll . ' sudah di-approve, qty tidak bisa diubah.'];
+                }
+
+                if ($retur->received == 1 || $retur->status != 'PENDING') {
+                    return ['status' => 400, 'message' => 'Sudah diterima Warehouse, qty tidak bisa diubah.'];
+                }
+
+                $qtyLama = round((float) $retur->qty, 2);
+
+                if ($qtyBaru == $qtyLama) {
+                    return ['status' => 400, 'message' => 'Qty retur tidak berubah.'];
+                }
+
+                // Qty retur ditambah = ada fabric yang keluar lagi dari roll, roll tidak boleh sedang dipakai di meja
+                if ($qtyBaru > $qtyLama && $this->rollSedangDipakai($retur->id_roll)) {
+                    return ['status' => 400, 'message' => 'Roll ini sedang dipakai di form cutting yang belum selesai, qty retur tidak bisa ditambah.'];
+                }
+
+                $scannedItem = ScannedItem::where('id_roll', $retur->id_roll)->lockForUpdate()->first();
+
+                if (!$scannedItem) {
+                    return ['status' => 404, 'message' => 'Roll ' . $retur->id_roll . ' belum pernah di-scan di Cutting.'];
+                }
+
+                // Saldo setelah di-sync (retur lama sudah terpotong di sini)
+                $roll = $this->saldoSatuRoll($retur->id_roll, false);
+                $maksimal = round($roll['qty'] + $this->konversi($qtyLama, $retur->unit, $roll['unit']), 2);
+                $qtyBaruRoll = $this->konversi($qtyBaru, $retur->unit, $roll['unit']);
+
+                if ($qtyBaruRoll > $maksimal) {
+                    return ['status' => 400, 'message' => 'Qty retur melebihi saldo roll. Maksimal ' . $maksimal . ' ' . $roll['unit'] . '.'];
+                }
+
+                $retur->qty = $qtyBaru;
+                $retur->save();
+
+                // Saldo scanned_item : sync ulang (selisih qty lama - qty baru kembali / keluar dari roll)
+                $this->syncScannedItem($retur->id_roll, $qtyLama - $qtyBaru, $retur->unit);
+
+                $roll = $this->saldoSatuRoll($retur->id_roll, false, false);
+
+                return [
+                    'status' => 200,
+                    'message' => 'Qty retur diubah.',
+                    'data' => $retur,
+                    'qty_lama' => $qtyLama,
+                    'saldo' => $roll ? $roll['qty'] : null,
+                    'unit' => $roll ? $roll['unit'] : $retur->unit,
+                ];
+            });
+        });
+
+        return response()->json($result, $result['status']);
+    }
+
+    /**
+     * Roll sedang dipakai di form cutting yang belum selesai.
+     */
+    private function rollSedangDipakai($idRoll)
+    {
+        return DB::table('form_cut_input_detail')
+            ->join('form_cut_input', 'form_cut_input.id', '=', 'form_cut_input_detail.form_cut_id')
+            ->where('form_cut_input_detail.id_roll', $idRoll)
+            ->whereIn('form_cut_input_detail.status', ['not complete', 'extension'])
+            ->where('form_cut_input.status', '!=', 'SELESAI PENGERJAAN')
+            ->exists();
     }
 
     /**

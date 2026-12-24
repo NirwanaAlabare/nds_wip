@@ -20,6 +20,8 @@
 <!-- HTML5 QR Code -->
 <script src="{{ asset('plugins/inputmask/inputmask.min.js') }}"></script>
 <script src="{{ asset('plugins/inputmask/jquery.inputmask.min.js') }}"></script>
+<!-- Flatpickr -->
+    <script src="{{ asset('plugins/flatpickr/flatpickr.min.js') }}"></script>
 <!-- Livewire Scripts -->
 @livewireScripts
 

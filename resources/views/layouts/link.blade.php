@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="{{ asset('plugins/izitoast/dist/css/iziToast.min.css') }}">
 <!-- Sweet Alert CSS -->
 <link rel="stylesheet" href="{{ asset('plugins/sweetalert/dist/sweetalert2.min.css') }}">
+ <!-- Flatpickr -->
+<link rel="stylesheet" href="{{ asset('plugins/flatpickr/flatpickr.min.css') }}">
 <!-- Custom Style -->
 <link rel="stylesheet" href="{{ asset('dist/css/style.css') }}">
 <!-- Livewire Styles -->
