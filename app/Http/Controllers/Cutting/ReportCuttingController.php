@@ -5450,17 +5450,22 @@ class ReportCuttingController extends Controller
                                         ELSE a.qty_pakai
                                 END
                         ) AS gr_p,
-                CASE
+                        CASE
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
                         END as unit,
-                        SUM(
-                            CASE
-                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
-                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
-                            END
-                        ) short_roll
+                        (CASE WHEN tgl_trans > '2026-11-30'
+                            THEN
+                                SUM(
+                                    CASE
+                                        WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                        ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                                    END
+                                )
+                            ELSE
+                                0
+                        END) short_roll
                 from form_cut_alokasi_gr_panel_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59') and
@@ -5476,17 +5481,22 @@ class ReportCuttingController extends Controller
                                         ELSE a.qty_pakai
                                 END
                         ) AS gr_p,
-                CASE
+                        CASE
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
                         END as unit,
-                        SUM(
-                            CASE
-                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
-                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
-                            END
-                        ) short_roll
+                        (CASE WHEN tgl_trans > '2026-11-30'
+                            THEN
+                                SUM(
+                                    CASE
+                                        WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                        ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                                    END
+                                )
+                            ELSE
+                                0
+                        END) short_roll
                 from form_cut_alokasi_gr_panel_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans between '$start_date 00:00:00' and '$end_date 23:59:59'
@@ -5501,17 +5511,22 @@ class ReportCuttingController extends Controller
                                         ELSE a.qty_pakai
                                 END
                         ) AS gr_g,
-                CASE
+                        CASE
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
                         END as unit,
-                        SUM(
-                            CASE
-                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
-                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
-                            END
-                        ) short_roll
+                        (CASE WHEN tgl_trans > '2026-11-30'
+                            THEN
+                                SUM(
+                                    CASE
+                                        WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                        ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                                    END
+                                )
+                            ELSE
+                                0
+                        END) short_roll
                 from form_cut_reject_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans > CONCAT(COALESCE((select MAX(tanggal) from fabric_rekap), '$balance_date'),' 23:59:59')
@@ -5527,17 +5542,22 @@ class ReportCuttingController extends Controller
                                         ELSE a.qty_pakai
                                 END
                         ) AS gr_g,
-                CASE
+                        CASE
                         WHEN s.unit = 'YRD' THEN 'METER'
                         WHEN s.unit = 'KGM' THEN 'KGM'
                         ELSE s.unit
                         END as unit,
-                        SUM(
-                            CASE
-                                WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
-                                ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
-                            END
-                        ) short_roll
+                        (CASE WHEN tgl_trans > '2026-11-30'
+                            THEN
+                                SUM(
+                                    CASE
+                                        WHEN s.unit = 'YRD' THEN ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2) * 0.9144
+                                        ELSE ROUND(a.qty_roll - (a.qty_pakai + a.sisa_kain), 2)
+                                    END
+                                )
+                            ELSE
+                                0
+                        END) short_roll
                 from form_cut_reject_barcode a
                 left join scanned_item s on a.barcode = s.id_roll
                 where tgl_trans between '$start_date 00:00:00' and '$end_date 23:59:59'
