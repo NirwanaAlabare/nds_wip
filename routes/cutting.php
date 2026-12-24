@@ -11,9 +11,12 @@ use App\Http\Controllers\Cutting\CuttingFormRejectController;
 use App\Http\Controllers\Cutting\CuttingFormScrapController;
 use App\Http\Controllers\Cutting\CuttingPlanController;
 use App\Http\Controllers\Cutting\CuttingToolsController;
+use App\Http\Controllers\Cutting\KoreksiSelisihRollController;
 use App\Http\Controllers\Cutting\GantiRejectController;
 use App\Http\Controllers\Cutting\MasterPipingController;
 use App\Http\Controllers\Cutting\PenerimaanCuttingController;
+use App\Http\Controllers\Cutting\CuttingReturnController;
+use App\Http\Controllers\Cutting\CuttingApproveReturnController;
 use App\Http\Controllers\Cutting\PipingController;
 use App\Http\Controllers\Cutting\PipingLoadingController;
 use App\Http\Controllers\Cutting\PipingProcessController;
@@ -70,6 +73,34 @@ Route::middleware('auth')->group(function () {
         Route::get('/scan-barcode/{id?}', 'scanBarcode')->name('scan-barcode-penerimaan-cutting');
         Route::post('/store-scan', 'storeScan')->name('store-scan-penerimaan-cutting');
         Route::get('/summary', 'summary')->name('summary-penerimaan-cutting');
+    });
+
+    // Retur Fabric Cutting ke Warehouse
+    Route::controller(CuttingReturnController::class)->prefix("cutting-return")->middleware("role:cutting")->group(function () {
+        Route::get('/', 'index')->name('cutting-return');
+        Route::get('/summary', 'summary')->name('summary-cutting-return');
+        Route::get('/rolls', 'rolls')->name('rolls-cutting-return');
+        Route::get('/export-rolls', 'exportRolls')->name('export-rolls-cutting-return');
+        Route::get('/scan/{id?}', 'scan')->name('scan-cutting-return');
+        Route::get('/history', 'history')->name('history-cutting-return');
+        Route::get('/export-history', 'exportHistory')->name('export-history-cutting-return');
+        Route::post('/store', 'store')->name('store-cutting-return');
+        Route::put('/update/{id?}', 'update')->name('update-cutting-return');
+        Route::delete('/destroy/{id?}', 'destroy')->name('destroy-cutting-return');
+    });
+
+    // Approve Retur Fabric Cutting
+    Route::controller(CuttingApproveReturnController::class)->prefix("cutting-approve-return")->middleware("role:admin")->group(function () {
+        Route::get('/', 'index')->name('cutting-approve-return');
+        Route::post('/cutting-return-data', 'cuttingReturnData')->name('cutting-approve-return-data');
+
+        Route::post('/approve/{id?}', 'approve')->name('approve-cutting-approve-return');
+        Route::post('/unapprove/{id?}', 'unapprove')->name('unapprove-cutting-approve-return');
+        Route::post('/reject/{id?}', 'reject')->name('reject-cutting-approve-return');
+
+        Route::post('/mass-approve', 'massApprove')->name('mass-approve-cutting-approve-return');
+        Route::post('/mass-unapprove', 'massUnapprove')->name('mass-unapprove-cutting-approve-return');
+        Route::post('/mass-reject', 'massReject')->name('mass-reject-cutting-approve-return');
     });
 
     // CUTTING :
@@ -432,6 +463,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/report_gr_panel', 'report_gr_panel')->name('report_gr_panel');
             Route::get('/report_mutasi_wip_cutting', 'report_mutasi_wip_cutting')->name('report_mutasi_wip_cutting');
             Route::get('/report_mutasi_wip_cutting_detail', 'report_mutasi_wip_cutting_detail')->name('report_mutasi_wip_cutting_detail');
+            Route::get('/stock_checker_wip_cutting', 'stock_checker_wip_cutting')->name('stock_checker_wip_cutting');
             Route::get('/report_pengeluaran_cutting', 'report_pengeluaran_cutting')->name('report_pengeluaran_cutting');
             Route::get('/report_pengeluaran_cutting_panel', 'report_pengeluaran_cutting_panel')->name('report_pengeluaran_cutting_panel');
             Route::get('/report_return_fabric_cutting', 'report_return_fabric_cutting')->name('report_return_fabric_cutting');
@@ -512,11 +544,16 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/get-form-list', 'getFormList')->name('get-form-list-cutting-switching');
             Route::get('/get-form-size-list', 'getFormSizeList')->name('get-form-size-list-cutting-switching');
+            Route::get('/get-form-part-list', 'getFormPartList')->name('get-form-part-list-cutting-switching');
             Route::post('/store', 'store')->name('store-cutting-switching');
             Route::post('/mass-store', 'massStore')->name('mass-store-cutting-switching');
             Route::delete('/destroy/{id?}', 'destroy')->name('destroy-cutting-switching');
 
             Route::post('/export', 'exportFormCutInputDetailOutputLog')->name('export-cutting-switching');
+
+            // Backup (query log versi lama)
+            Route::get('/index-backup', 'indexBackup')->name('cutting-switching-backup');
+            Route::post('/export-backup', 'exportFormCutInputDetailOutputLogBackup')->name('export-cutting-switching-backup');
         });
 
     // TOOLS :
@@ -604,5 +641,14 @@ Route::middleware('auth')->group(function () {
             // Logs method
             Route::get('/get-logs-method', 'getLogsMethod')->name('get-logs-method');
             Route::get('/export-logs-method', 'exportLogsMethod')->name('export-logs-method');
+        });
+
+        // Koreksi selisih roll (scanned_item) vs Report Mutasi Fabric Barcode
+        Route::controller(KoreksiSelisihRollController::class)->prefix("cutting/koreksi-selisih-roll")->middleware('role:superadmin')->group(function () {
+            Route::get('/', 'index')->name('koreksi-selisih-roll');
+            Route::get('/list', 'list')->name('koreksi-selisih-roll-list');
+            Route::post('/cari', 'cari')->name('koreksi-selisih-roll-cari');
+            Route::post('/proses', 'proses')->name('koreksi-selisih-roll-proses');
+            Route::post('/batal', 'batal')->name('koreksi-selisih-roll-batal');
         });
 });

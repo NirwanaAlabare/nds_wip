@@ -16,6 +16,7 @@ use App\Models\Part\PartCustom;
 use App\Models\Cutting\FormCutInput;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Cutting\FormCutPiece;
+use App\Services\CuttingService;
 use App\Models\Stocker\Stocker;
 use App\Models\Stocker\StockerDetail;
 use App\Models\Dc\DCIn;
@@ -1766,7 +1767,7 @@ class PartController extends Controller
         return Datatables::of($formCutInputs)->toJson();
     }
 
-    public function storePartForm(Request $request, StockerService $stockerService)
+    public function storePartForm(Request $request, StockerService $stockerService, CuttingService $cuttingService)
     {
         $success = [];
         $fail = [];
@@ -1785,49 +1786,80 @@ class PartController extends Controller
             }
         }
 
-        foreach ($request->partForms as $partForm) {
-            $isExist = PartForm::where("part_id", $request->part_id)->where("form_id", $partForm['no_form'])->count();
+        DB::beginTransaction();
 
-            if ($isExist < 1) {
-                $lastPartForm = PartForm::select("kode")->orderBy("kode", "desc")->first();
-                $urutanPartForm = $lastPartForm ? intval(substr($lastPartForm->kode, -5)) + 1 : 1;
-                $kodePartForm = "PFM" . sprintf('%05s', $urutanPartForm);
+        try {
+            foreach ($request->partForms as $partForm) {
+                $isExist = PartForm::where("part_id", $request->part_id)->where("form_id", $partForm['no_form'])->count();
 
-                if ($partForm['type'] == 'PIECE') {
-                    $addToPartForm = PartForm::create([
-                        "kode" => $kodePartForm,
-                        "part_id" => $request->part_id,
-                        "form_pcs_id" => $partForm['form_id'],
-                        "created_at" => Carbon::now(),
-                        "updated_at" => Carbon::now(),
-                    ]);
+                if ($isExist < 1) {
+                    $lastPartForm = PartForm::select("kode")->orderBy("kode", "desc")->first();
+                    $urutanPartForm = $lastPartForm ? intval(substr($lastPartForm->kode, -5)) + 1 : 1;
+                    $kodePartForm = "PFM" . sprintf('%05s', $urutanPartForm);
+
+                    if ($partForm['type'] == 'PIECE') {
+                        $addToPartForm = PartForm::create([
+                            "kode" => $kodePartForm,
+                            "part_id" => $request->part_id,
+                            "form_pcs_id" => $partForm['form_id'],
+                            "created_at" => Carbon::now(),
+                            "updated_at" => Carbon::now(),
+                        ]);
+                    } else {
+                        $addToPartForm = PartForm::create([
+                            "kode" => $kodePartForm,
+                            "part_id" => $request->part_id,
+                            "form_id" => $partForm['form_id'],
+                            "created_at" => Carbon::now(),
+                            "updated_at" => Carbon::now(),
+                        ]);
+                    }
+
+                    if ($addToPartForm) {
+                        array_push($success, ['no_form' => $partForm['no_form']]);
+
+                        // Output detail hanya untuk form cut (form piece tidak punya form_cut_input_detail_output)
+                        if ($partForm['type'] != 'PIECE') {
+                            $generateOutput = $cuttingService->generateFormCutInputDetailOutput($addToPartForm->form_id);
+
+                            if (($generateOutput['status'] ?? 400) != 200) {
+                                throw new \Exception($generateOutput['message'] ?? "Gagal generate output form ".$partForm['no_form']);
+                            }
+                        }
+                    } else {
+                        array_push($fail, ['no_form' => $partForm['no_form']]);
+                    }
                 } else {
-                    $addToPartForm = PartForm::create([
-                        "kode" => $kodePartForm,
-                        "part_id" => $request->part_id,
-                        "form_id" => $partForm['form_id'],
-                        "created_at" => Carbon::now(),
-                        "updated_at" => Carbon::now(),
-                    ]);
+                    array_push($exist, ['no_form' => $partForm['no_form']]);
                 }
-
-
-                if ($addToPartForm) {
-                    array_push($success, ['no_form' => $partForm['no_form']]);
-                } else {
-                    array_push($fail, ['no_form' => $partForm['no_form']]);
-                }
-            } else {
-                array_push($exist, ['no_form' => $partForm['no_form']]);
             }
+
+            if (count($success) > 0) {
+                ini_set('max_execution_time', 360000);
+
+                // Reorder Stocker Numbering
+                $stockerService->reorderStockerNumbering($request->part_id);
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            Log::error("storePartForm gagal", [
+                "part_id" => $request->part_id,
+                "error" => $e->getMessage(),
+            ]);
+
+            return array(
+                'status' => 400,
+                'message' => 'Form gagal ditambahkan, semua perubahan dibatalkan. '.$e->getMessage(),
+                'redirect' => '',
+                'table' => 'datatable-selected',
+                'additional' => ["success" => [], "fail" => $request->partForms, "exist" => []],
+            );
         }
 
         if (count($success) > 0) {
-            ini_set('max_execution_time', 360000);
-
-            // Reorder Stocker Numbering
-            $stockerService->reorderStockerNumbering($request->part_id);
-
             return array(
                 'status' => 200,
                 'message' => 'Form berhasil ditambahkan',
@@ -1846,7 +1878,7 @@ class PartController extends Controller
         }
     }
 
-    public function destroyPartForm(Request $request)
+    public function destroyPartForm(Request $request, CuttingService $cuttingService)
     {
         $success = [];
         $fail = [];
@@ -1865,38 +1897,68 @@ class PartController extends Controller
             }
         }
 
-        foreach ($request->partForms as $partForm) {
+        DB::beginTransaction();
 
-            if ($partForm['type'] == "PIECE") {
-                $isExist = PartForm::where("part_id", $request->part_id)->where("form_pcs_id", $partForm['form_id'])->count();
-                $checkStocker = Stocker::where("form_piece_id", $partForm['form_id'])->count();
-            } else {
-                $isExist = PartForm::where("part_id", $request->part_id)->where("form_id", $partForm['form_id'])->count();
-                $checkStocker = Stocker::where("form_cut_id", $partForm['form_id'])->count();
-            }
+        try {
+            foreach ($request->partForms as $partForm) {
 
-            // Check Stocker
-            if ($checkStocker > 0) {
-                array_push($fail, ['no_form' => $partForm['no_form'], 'reason' => 'Form sudah memiliki Stocker']);
-                continue;
-            }
-
-            // If Exist then Remove
-            if ($isExist > 0) {
                 if ($partForm['type'] == "PIECE") {
-                    $removePartForm = PartForm::where("part_id", $request->part_id)->where("form_pcs_id", $partForm['form_id'])->delete();
+                    $isExist = PartForm::where("part_id", $request->part_id)->where("form_pcs_id", $partForm['form_id'])->count();
+                    $checkStocker = Stocker::where("form_piece_id", $partForm['form_id'])->count();
                 } else {
-                    $removePartForm = PartForm::where("part_id", $request->part_id)->where("form_id", $partForm['form_id'])->delete();
+                    $isExist = PartForm::where("part_id", $request->part_id)->where("form_id", $partForm['form_id'])->count();
+                    $checkStocker = Stocker::where("form_cut_id", $partForm['form_id'])->count();
                 }
 
-                if ($removePartForm) {
-                    array_push($success, ['no_form' => $partForm['no_form']]);
-                } else {
-                    array_push($fail, ['no_form' => $partForm['no_form']]);
+                // Check Stocker
+                if ($checkStocker > 0) {
+                    array_push($fail, ['no_form' => $partForm['no_form'], 'reason' => 'Form sudah memiliki Stocker']);
+                    continue;
                 }
-            } else {
-                array_push($exist, ['no_form' => $partForm['no_form']]);
+
+                // If Exist then Remove
+                if ($isExist > 0) {
+                    if ($partForm['type'] == "PIECE") {
+                        $removePartForm = PartForm::where("part_id", $request->part_id)->where("form_pcs_id", $partForm['form_id'])->delete();
+                    } else {
+                        $removePartForm = PartForm::where("part_id", $request->part_id)->where("form_id", $partForm['form_id'])->delete();
+                    }
+
+                    if ($removePartForm) {
+                        array_push($success, ['no_form' => $partForm['no_form']]);
+
+                        // Output detail hanya untuk form cut (form piece tidak punya form_cut_input_detail_output)
+                        if ($partForm['type'] != "PIECE") {
+                            $deleteOutput = $cuttingService->deleteFormCutInputDetailOutput($partForm['form_id']);
+
+                            if (($deleteOutput['status'] ?? 400) != 200) {
+                                throw new \Exception($deleteOutput['message'] ?? "Gagal menghapus output form ".$partForm['no_form']);
+                            }
+                        }
+                    } else {
+                        array_push($fail, ['no_form' => $partForm['no_form']]);
+                    }
+                } else {
+                    array_push($exist, ['no_form' => $partForm['no_form']]);
+                }
             }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            Log::error("destroyPartForm gagal", [
+                "part_id" => $request->part_id,
+                "error" => $e->getMessage(),
+            ]);
+
+            return array(
+                'status' => 400,
+                'message' => 'Form gagal dihapus, semua perubahan dibatalkan. '.$e->getMessage(),
+                'redirect' => '',
+                'table' => 'datatable-selected',
+                'additional' => ["success" => [], "fail" => $request->partForms, 'exist' => []],
+            );
         }
 
         if (count($success) > 0) {

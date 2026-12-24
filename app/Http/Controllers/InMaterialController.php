@@ -559,6 +559,13 @@ public function CancelReturMaterial(Request $request)
             'cancel_date' => $timestamp,
         ]);
 
+        // 3b. RI dari Penerimaan Retur Cutting: roll dikembalikan ke antrian Cutting
+        //     (harus sebelum whs_lokasi_inmaterial dihapus)
+        $sourceForm = DB::connection('mysql_sb')->table('whs_inmaterial_fabric')->where('no_dok', $noDok)->value('source_form');
+        if ($sourceForm == \App\Http\Controllers\Warehouse\WarehouseReturnInController::SOURCE_FORM) {
+            app(\App\Http\Controllers\Warehouse\WarehouseReturnInController::class)->kembalikanKeAntrian($noDok);
+        }
+
         // 4. Insert ke whs_lokasi_inmaterial_cancel
         DB::connection('mysql_sb')->insert("
             INSERT INTO whs_lokasi_inmaterial_cancel

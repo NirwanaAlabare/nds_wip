@@ -743,6 +743,10 @@
                         warnings.push('Barcode sudah ada di Data Detail: ' + res.duplicate.join(', '));
                     }
 
+                    if (res.need_penerimaan && res.need_penerimaan.length > 0) {
+                        warnings.push('Barcode belum ada Penerimaan Cutting: ' + res.need_penerimaan.join(', '));
+                    }
+
                     if (warnings.length > 0) {
                         iziToast.warning({
                             title: 'Perhatian',

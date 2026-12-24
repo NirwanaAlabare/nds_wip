@@ -51,9 +51,7 @@ return [
         ['module' => 'cutting', 'section' => 'Populate Data', 'category' => 'sync', 'title' => 'Regenerate Form Cut Output', 'desc' => 'Generate ulang output per group / size / part form cutting.', 'keywords' => 'regenerate generate ulang form cut output'],
         ['module' => 'cutting', 'section' => 'Populate Data', 'category' => 'other', 'title' => 'Rekap Fabric Barcode', 'desc' => 'Buat rekap barcode roll kain.', 'keywords' => 'rekap laporan fabric barcode roll kain'],
         ['module' => 'cutting', 'section' => 'Mismatch', 'category' => 'check', 'title' => 'Form Cut Piece Empty Size', 'desc' => 'Cek form cut piece yang size-nya kosong.', 'keywords' => 'cek check form cut piece size kosong empty', 'route' => 'check-empty-piece-detail'],
-        ['module' => 'cutting', 'section' => 'Logs', 'category' => 'log', 'title' => 'Logs Cutting', 'desc' => 'Riwayat perubahan data form cutting.', 'keywords' => 'logs log history riwayat cutting'],
-        ['module' => 'cutting', 'section' => 'Logs', 'category' => 'log', 'title' => 'Logs Cutting Piece', 'desc' => 'Riwayat perubahan data cutting piece.', 'keywords' => 'logs log history riwayat cutting piece'],
-        ['module' => 'cutting', 'section' => 'Logs', 'category' => 'log', 'title' => 'Logs Scanned Item', 'desc' => 'Riwayat scan barcode roll.', 'keywords' => 'logs log history riwayat scanned item roll barcode'],
+        ['module' => 'cutting', 'section' => 'Logs', 'category' => 'log', 'title' => 'Logs Cutting', 'desc' => 'Riwayat perubahan form cutting, cut piece, scanned item & form reject (bisa restore).', 'keywords' => 'logs log history riwayat cutting piece scanned item roll barcode reject restore', 'route' => 'logs-cutting'],
         ['module' => 'cutting', 'section' => 'Logs', 'category' => 'reset', 'title' => 'Restore from Log', 'desc' => 'Kembalikan data cutting dari log.', 'keywords' => 'restore kembalikan undo logs log'],
         ['module' => 'cutting', 'section' => 'Logs', 'category' => 'log', 'title' => 'Logs Method', 'desc' => 'Riwayat metode pilih barang.', 'keywords' => 'logs log history riwayat method metode'],
 

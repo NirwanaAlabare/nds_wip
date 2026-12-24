@@ -9,9 +9,6 @@
     <!-- Select2 -->
     <link rel="stylesheet" href="{{ asset('plugins/select2/css/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css') }}">
-
-    <!-- Flatpickr -->
-    <link rel="stylesheet" href="{{ asset('plugins/flatpickr/flatpickr.min.css') }}">
 @endsection
 
 @section('content')

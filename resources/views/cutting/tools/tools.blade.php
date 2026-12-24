@@ -211,6 +211,15 @@
                         </div>
                     </a>
                 </div>
+                <div class="col-md-4">
+                    <a href="{{ route('koreksi-selisih-roll') }}" class="home-item" data-keywords="koreksi selisih beda roll qty scanned item mutasi fabric barcode saldo">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-scale-balanced"></i> Koreksi Selisih Roll</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
 
                 <div class="col-md-12">
                     <h5 class="text-sb-secondary fw-bold mt-3">Logs</h5>
@@ -961,27 +970,68 @@
 
                 <!-- Body -->
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Generate by No. Form</label>
-                        <select name="no_form_generate_cut_output" id="no_form_generate_cut_output" class="form-control select2bs4cutoutput" style="width: 100%;">
-                            <option value="">Pilih Form</option>
-                        </select>
-                        <small class="text-muted">Output form akan dihapus lalu diisi ulang berdasarkan marker &amp; gelaran form.</small>
-                        <button type="button" class="btn btn-primary btn-sm btn-block mt-2" onclick="generateFormCutOutput()">Generate</button>
-                    </div>
+                    {{-- Tiap metode dipisah per tab supaya tidak salah klik --}}
+                    <ul class="nav nav-tabs" id="generateCutOutputTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="tab-generate-form-btn" data-bs-toggle="tab" data-bs-target="#tab-generate-form" type="button" role="tab">
+                                <i class="fas fa-file-alt"></i> No. Form
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="tab-generate-date-btn" data-bs-toggle="tab" data-bs-target="#tab-generate-date" type="button" role="tab">
+                                <i class="fas fa-calendar-alt"></i> Tanggal Selesai
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link text-danger" id="tab-generate-all-btn" data-bs-toggle="tab" data-bs-target="#tab-generate-all" type="button" role="tab">
+                                <i class="fas fa-sync-alt"></i> Semua Form
+                            </button>
+                        </li>
+                    </ul>
+                    <div class="tab-content border border-top-0 p-3" id="generateCutOutputTabsContent">
+                        {{-- By No. Form --}}
+                        <div class="tab-pane fade show active" id="tab-generate-form" role="tabpanel">
+                            <label class="form-label">Generate by No. Form</label>
+                            <select name="no_form_generate_cut_output" id="no_form_generate_cut_output" class="form-control select2bs4cutoutput" style="width: 100%;">
+                                <option value="">Pilih Form</option>
+                            </select>
+                            <small class="text-muted">Output form akan dihapus lalu diisi ulang berdasarkan marker &amp; gelaran form.</small>
+                            <button type="button" class="btn btn-primary btn-sm btn-block mt-2" onclick="generateFormCutOutput()">Generate</button>
+                        </div>
 
-                    <hr>
+                        {{-- By Tanggal Selesai --}}
+                        <div class="tab-pane fade" id="tab-generate-date" role="tabpanel">
+                            <label class="form-label">Generate by Tanggal Selesai</label>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <small class="text-muted">Dari</small>
+                                    <input type="date" class="form-control form-control-sm" id="date_from_generate_cut_output">
+                                </div>
+                                <div class="col-6">
+                                    <small class="text-muted">Sampai</small>
+                                    <input type="date" class="form-control form-control-sm" id="date_to_generate_cut_output">
+                                </div>
+                            </div>
+                            <small class="text-muted">Regenerate output form berstatus SELESAI PENGERJAAN dengan tanggal selesai di rentang ini.</small>
+                            <button type="button" class="btn btn-primary btn-sm btn-block mt-2" onclick="generateFormCutOutputAll(false, true)">
+                                <i class="fas fa-calendar-alt"></i> Generate by Tanggal
+                            </button>
+                        </div>
 
-                    <div class="mb-0">
-                        <label class="form-label">Generate Semua Form</label>
-                        <div>
-                            <button type="button" class="btn btn-outline-danger btn-sm btn-block mt-2" onclick="generateFormCutOutputAll()">
+                        {{-- Semua Form : tombol dikunci switch konfirmasi --}}
+                        <div class="tab-pane fade" id="tab-generate-all" role="tabpanel">
+                            <label class="form-label">Generate Semua Form</label>
+                            <div class="alert alert-danger py-2 mb-2">
+                                <small>Regenerate output <b>semua form</b>. Proses bisa memakan waktu lama.</small>
+                            </div>
+                            <div class="form-check form-switch ms-3">
+                                <input class="form-check-input" type="checkbox" role="switch" id="confirm_generate_cut_output_all" autocomplete="off" onchange="$('#btn_generate_cut_output_all').prop('disabled', !this.checked)">
+                                <label class="form-check-label" for="confirm_generate_cut_output_all"><small>Saya yakin ingin generate semua form</small></label>
+                            </div>
+                            <button type="button" class="btn btn-outline-danger btn-sm btn-block mt-2" id="btn_generate_cut_output_all" onclick="generateFormCutOutputAll()" disabled>
                                 <i class="fas fa-sync-alt"></i> Generate Semua
                             </button>
                         </div>
-                        <small class="text-muted">
-                            Regenerate output semua form.
-                        </small>
                     </div>
                 </div>
 
@@ -2815,6 +2865,13 @@
 
         function openGenerateFormCutOutput() {
             $('#no_form_generate_cut_output').val(null).trigger('change');
+            $('#date_from_generate_cut_output').val('');
+            $('#date_to_generate_cut_output').val('');
+
+            // Reset ke tab pertama & kunci lagi tombol generate semua
+            $('#confirm_generate_cut_output_all').prop('checked', false);
+            $('#btn_generate_cut_output_all').prop('disabled', true);
+            bootstrap.Tab.getOrCreateInstance(document.getElementById('tab-generate-form-btn')).show();
 
             $('#generateFormCutOutputModal').modal('show');
         }
@@ -2925,15 +2982,49 @@
             });
         }
 
-        function generateFormCutOutputAll(force = false) {
+        // byDate = true : hanya form dengan tanggal selesai di rentang input "Dari" - "Sampai"
+        function generateFormCutOutputAll(force = false, byDate = false) {
+            let dateFrom = '';
+            let dateTo = '';
+            let scopeText = '<b>seluruh form berstatus SELESAI PENGERJAAN</b>';
+
+            if (byDate) {
+                dateFrom = $('#date_from_generate_cut_output').val();
+                dateTo = $('#date_to_generate_cut_output').val();
+
+                if (!dateFrom || !dateTo) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Gagal',
+                        text: 'Harap isi tanggal Dari dan Sampai terlebih dahulu.',
+                        showConfirmButton: true,
+                    });
+
+                    return;
+                }
+
+                if (dateFrom > dateTo) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Gagal',
+                        text: 'Tanggal Dari tidak boleh lebih besar dari tanggal Sampai.',
+                        showConfirmButton: true,
+                    });
+
+                    return;
+                }
+
+                scopeText = '<b>form berstatus SELESAI PENGERJAAN dengan tanggal selesai ' + dateFrom + ' s/d ' + dateTo + '</b>';
+            }
+
             Swal.fire({
-                title: 'Generate Semua Form Cut Output?',
+                title: byDate ? 'Generate Form Cut Output by Tanggal?' : 'Generate Semua Form Cut Output?',
                 html: force ?
                     'Data switching output pada form yang dilewati akan hangus. Tetap lanjutkan?' :
-                    'Output <b>seluruh form berstatus SELESAI PENGERJAAN</b> akan digenerate ulang. Proses ini memakan waktu lama. Lanjutkan?',
+                    'Output ' + scopeText + ' akan digenerate ulang. Proses ini bisa memakan waktu lama. Lanjutkan?',
                 icon: 'warning',
                 showCancelButton: true,
-                confirmButtonText: force ? 'TETAP GENERATE' : 'GENERATE SEMUA',
+                confirmButtonText: force ? 'TETAP GENERATE' : (byDate ? 'GENERATE' : 'GENERATE SEMUA'),
                 cancelButtonText: 'BATAL',
                 confirmButtonColor: "#dc3545"
             }).then((result) => {
@@ -2949,6 +3040,8 @@
                     data: {
                         _token: '{{ csrf_token() }}',
                         force: force ? 1 : 0,
+                        date_from: dateFrom,
+                        date_to: dateTo,
                     },
                     dataType: "json",
                     success: function (response) {
@@ -2969,7 +3062,7 @@
                                     confirmButtonColor: "#dc3545"
                                 }).then((confirmation) => {
                                     if (confirmation.isConfirmed) {
-                                        generateFormCutOutputAll(true);
+                                        generateFormCutOutputAll(true, byDate);
                                     }
                                 });
 

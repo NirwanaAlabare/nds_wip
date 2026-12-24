@@ -113,6 +113,7 @@ use App\Http\Controllers\ReportOutputPackingLineController;
 use App\Http\Controllers\ReportPackingLineReturnController;
 use App\Http\Controllers\ReqMaterialController;
 use App\Http\Controllers\ReturInMaterialController;
+use App\Http\Controllers\Warehouse\WarehouseReturnInController;
 use App\Http\Controllers\ReturMaterialController;
 use App\Http\Controllers\Sewing\DefectMendingInReportController;
 use App\Http\Controllers\Sewing\DefectMendingOutReportController;
@@ -538,6 +539,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/clear-barcode-ri-temp', 'clearBarcodeRiTemp')->name('clear-barcode-ri-temp');
         Route::get('/edit-ri-barcode/{id?}', 'editRiBarcode')->name('edit-retur-inmaterial-barcode');
         Route::post('/update-ri-barcode', 'updateRiBarcode')->name('update-retur-inmaterial-barcode');
+    });
+
+    // Penerimaan Retur Fabric dari Cutting
+    Route::controller(WarehouseReturnInController::class)->prefix("terima-retur-cutting")->middleware('retur-inmaterial')->group(function () {
+        Route::get('/', 'index')->name('terima-retur-cutting');
+        Route::get('/summary', 'summary')->name('summary-terima-retur-cutting');
+        Route::get('/queue', 'queue')->name('queue-terima-retur-cutting');
+        Route::get('/ri-list', 'riList')->name('ri-list-terima-retur-cutting');
+        Route::get('/export', 'export')->name('export-terima-retur-cutting');
+        Route::get('/form/{id?}', 'form')->name('form-terima-retur-cutting');
+        Route::get('/cek/{barcode?}', 'cek')->name('cek-terima-retur-cutting');
+        Route::post('/store', 'store')->name('store-terima-retur-cutting');
+        Route::put('/update/{id?}', 'update')->name('update-terima-retur-cutting');
+        Route::delete('/destroy/{id?}', 'destroy')->name('destroy-terima-retur-cutting');
     });
 
     //qc pass

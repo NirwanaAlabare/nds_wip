@@ -24,6 +24,14 @@ use Carbon\Carbon;
 
 class CuttingService
 {
+    /**
+     * Tanggal mulai output form_cut_input_detail_output digenerate per part detail (Y-m-d).
+     * Form dengan tanggal (waktu_selesai -> waktu_mulai -> tgl_form_cut) sebelum tanggal ini
+     * digenerate tanpa part detail (part_detail_id null).
+     * null = semua form digenerate per part detail.
+     */
+    const OUTPUT_PER_PART_DETAIL_START_DATE = '2026-11-01';
+
     private function sanitizePayloadDates(array $data): array
     {
         // Hapus relasi Eloquent yang sering ikut ter-serialize
@@ -1037,6 +1045,143 @@ class CuttingService
         );
     }
 
+    /**
+     * Total adjustment fabric barcode (menu WIP Adjustment) untuk satu roll, YRD sudah jadi meter.
+     * Dipakai di alur qty roll (fixChainedQty / fixRollQty) seperti penerimaan & retur,
+     * filternya disamakan dengan Report Mutasi Fabric Barcode : status Y dan tgl_saldo sampai hari ini.
+     *
+     * $setelahTanggal / $sampaiTanggal dibandingkan per tanggal saja, karena tgl_saldo tidak punya jam.
+     */
+    public function qtyAdjustmentRoll($idRoll, $setelahTanggal = null, $sampaiTanggal = null) {
+        if (empty($idRoll)) {
+            return 0;
+        }
+
+        $total = DB::table("wip_adjustment_fabric_barcode")->
+            where("id_roll", $idRoll)->
+            where("status", "Y")->
+            where("tgl_saldo", "<=", date("Y-m-d"))->
+            when($setelahTanggal, fn ($q) => $q->where("tgl_saldo", ">", date("Y-m-d", strtotime($setelahTanggal))))->
+            when($sampaiTanggal, fn ($q) => $q->where("tgl_saldo", "<=", date("Y-m-d", strtotime($sampaiTanggal))))->
+            sum(DB::raw("ROUND(CASE WHEN satuan IN ('YRD', 'YARD') THEN COALESCE(qty, 0) * 0.9144 ELSE COALESCE(qty, 0) END, 2)"));
+
+        return round((float) $total, 2);
+    }
+
+    /**
+     * Total koreksi selisih roll vs Report Mutasi Fabric Barcode (Cutting Tools > Koreksi Selisih Roll).
+     * Koreksi ikut alur qty roll seperti penerimaan / retur / adjustment, tapi tidak dihitung di report,
+     * jadi qty scanned_item bisa sama dengan saldo report. Satuan qty_koreksi sudah ikut scanned_item.
+     *
+     * $setelah / $sampai berupa datetime : koreksi yang koreksi_at-nya > $setelah dan <= $sampai.
+     */
+    public function qtyKoreksiRoll($idRoll, $setelah = null, $sampai = null) {
+        if (empty($idRoll) || !$this->adaTabelKoreksiRoll()) {
+            return 0;
+        }
+
+        $total = DB::table("koreksi_selisih_roll")->
+            where("id_roll", $idRoll)->
+            where("status", "aktif")->
+            when($setelah, fn ($q) => $q->where("koreksi_at", ">", $setelah))->
+            when($sampai, fn ($q) => $q->where("koreksi_at", "<=", $sampai))->
+            sum("qty_koreksi");
+
+        return round((float) $total, 2);
+    }
+
+    /**
+     * Tabel koreksi_selisih_roll dibuat langsung di DB. Selama belum ada, koreksi dianggap 0
+     * supaya fixChainedQty / fixRollQty tetap jalan.
+     */
+    protected function adaTabelKoreksiRoll() {
+        static $ada = null;
+
+        if ($ada === null) {
+            $ada = \Illuminate\Support\Facades\Schema::hasTable("koreksi_selisih_roll");
+        }
+
+        return $ada;
+    }
+
+    /**
+     * Kondisi SQL : baris form_cut_input_detail yang form-nya (atau marker-nya) tidak di-cancel.
+     * Disamakan dengan Report Mutasi Fabric Barcode, form / marker cancel tidak ikut alur qty roll.
+     */
+    public function sqlFormCutTidakCancel($kolomFormCutId = "form_cut_input_detail.form_cut_id") {
+        return "NOT EXISTS (
+            SELECT 1
+            FROM form_cut_input fci_cancel
+            LEFT JOIN marker_input mi_cancel ON mi_cancel.kode = fci_cancel.id_marker
+            WHERE fci_cancel.id = ".$kolomFormCutId."
+                AND (COALESCE(fci_cancel.cancel, 'N') != 'N' OR COALESCE(mi_cancel.cancel, 'N') != 'N')
+        )";
+    }
+
+    /**
+     * Retur Cutting ke Warehouse (signalbit.retur_inmaterial_barcode_cutting) untuk 1 roll.
+     * Retur ini dihitung per waktu kirim (created_at), bukan per tgl RI, supaya :
+     * - retur yang masih PENDING (belum ada RI) sudah mengurangi qty roll,
+     * - retur yang dikirim di hari yang sama dengan pemakaian terakhir tetap terhitung.
+     * Qty : sudah diterima = qty terima di RI (sisanya kembali ke cutting), belum = qty kirim. Yard -> meter.
+     * Hasil : collection [created_at, qty, received, no_ri].
+     */
+    public function returCuttingRoll($idRoll) {
+        if (empty($idRoll) || !$this->adaTabelReturCutting()) {
+            return collect([]);
+        }
+
+        return collect(DB::connection("mysql_sb")->select("
+            SELECT
+                rc.created_at,
+                rc.received,
+                rc.no_ri,
+                ROUND(CASE
+                    WHEN rc.received = 1 AND rc.no_ri IS NOT NULL THEN COALESCE(terima.qty, 0)
+                    WHEN UPPER(rc.unit) IN ('YARD', 'YRD') THEN rc.qty * 0.9144
+                    ELSE rc.qty
+                END, 2) qty
+            FROM retur_inmaterial_barcode_cutting rc
+            LEFT JOIN (
+                SELECT no_dok, no_barcode, SUM(CASE WHEN satuan IN ('YARD', 'YRD') THEN qty_aktual * 0.9144 ELSE qty_aktual END) qty
+                FROM whs_lokasi_inmaterial
+                WHERE no_barcode = ?
+                GROUP BY no_dok, no_barcode
+            ) terima ON terima.no_dok = rc.no_ri AND terima.no_barcode = rc.id_roll
+            WHERE rc.id_roll = ?
+        ", [$idRoll, $idRoll]));
+    }
+
+    /**
+     * Jumlah retur cutting dari returCuttingRoll() dengan created_at > $setelah dan <= $sampai.
+     * $hanyaPending = true : hanya yang belum diterima Warehouse.
+     */
+    public function qtyReturCutting($returCutting, $setelah = null, $sampai = null, $hanyaPending = false) {
+        return round((float) collect($returCutting)->
+            filter(fn ($r) => !$setelah || strtotime($r->created_at) > strtotime($setelah))->
+            filter(fn ($r) => !$sampai || strtotime($r->created_at) <= strtotime($sampai))->
+            filter(fn ($r) => !$hanyaPending || $r->received != 1)->
+            sum("qty"), 2);
+    }
+
+    /**
+     * No RI dari Retur Cutting. RI ini sudah dihitung lewat qtyReturCutting(),
+     * jadi dikeluarkan dari hitungan retur GK/RI biasa supaya tidak dobel.
+     */
+    public function noRiReturCutting($returCutting) {
+        return collect($returCutting)->pluck("no_ri")->filter()->unique()->values()->all();
+    }
+
+    protected function adaTabelReturCutting() {
+        static $ada = null;
+
+        if ($ada === null) {
+            $ada = \Illuminate\Support\Facades\Schema::connection("mysql_sb")->hasTable("retur_inmaterial_barcode_cutting");
+        }
+
+        return $ada;
+    }
+
     // Fix Roll Qty (Excep)
     public function fixRollQty($idRoll, $qty = null) {
         $rollId = $idRoll;
@@ -1059,6 +1204,7 @@ class CuttingService
                     $q->selectRaw('id_roll, SUM(total_pemakaian_roll) AS total_pakai')
                         ->from('form_cut_input_detail')
                         ->where('id_roll', $idRoll)
+                        ->whereRaw($this->sqlFormCutTidakCancel())
                         ->groupBy('id_roll');
 
                     $q->unionAll(function ($q2) use ($idRoll) {
@@ -1099,6 +1245,7 @@ class CuttingService
                         COALESCE(created_at, updated_at) AS ts
                     ")
                     ->where('id_roll', $idRoll)
+                    ->whereRaw($this->sqlFormCutTidakCancel())
                     ->orderByDesc('ts')
                     ->limit(1);
 
@@ -1244,6 +1391,7 @@ class CuttingService
                         ) AS rn
                     FROM form_cut_input_detail
                     WHERE id_roll IS NOT NULL ".$additionalQuerySub."
+                        AND ".$this->sqlFormCutTidakCancel()."
                 ),
                 latest_piping AS (
                     SELECT
@@ -1291,6 +1439,7 @@ class CuttingService
                                     SUM(total_pemakaian_roll + short_roll) AS total_pakai_qty
                             FROM form_cut_input_detail
                             WHERE id_roll IS NOT NULL  ".$additionalQuerySub."
+                                AND ".$this->sqlFormCutTidakCancel()."
                             GROUP BY id_roll
 
                             UNION ALL
@@ -1376,22 +1525,29 @@ class CuttingService
                         ]);
 
                         $currentRoll = $roll->where("id_roll", $rollId)->first();
+                        $returCutting = $this->returCuttingRoll($rollId);
                         if (($qty && $scannedItem->qty != $rollQty) || empty($currentRoll)) {
                             $scannedItem->qty = $rollQty;
+
+                            // Roll belum pernah dipakai : qty dari BPPB ditambah semua adjustment & koreksi selisih,
+                            // dikurangi Retur Cutting yang masih PENDING (yang sudah diterima sudah terpotong lewat RI di qty BPPB).
+                            // Qty yang diisi manual dibiarkan apa adanya.
+                            if (!$qty && empty($currentRoll) && $rollQty !== null) {
+                                $scannedItem->qty = round($rollQty + $this->qtyAdjustmentRoll($rollId) + $this->qtyKoreksiRoll($rollId) - $this->qtyReturCutting($returCutting, null, null, true), 2);
+                            }
                         } else {
                             if ($currentRoll) {
                                 // Set Qty IN
+                                // qty_in harus mencakup SEMUA penerimaan, karena di bawah qty juga ditambah penerimaan baru.
+                                // Kalau qty_in hanya sampai updated_at, getScannedItem akan menambah (qty_in baru - qty_in) lagi -> penerimaan terhitung dobel.
                                 $currentPenerimaan = PenerimaanCutting::where("id_roll", $rollId)->
-                                    // where("created_at", "<", $scannedItem->updated_at)->
                                     sum("qty_konv");
                                 $currentReturQuery = DB::connection("mysql_sb")->table("whs_lokasi_inmaterial")->
                                     selectRaw("whs_lokasi_inmaterial.id, ROUND((CASE WHEN whs_lokasi_inmaterial.satuan = 'YARD' OR whs_lokasi_inmaterial.satuan = 'YRD' THEN whs_lokasi_inmaterial.qty_aktual * 0.9144 ELSE whs_lokasi_inmaterial.qty_aktual END), 2) qty_aktual_konv")->
                                     leftJoin("whs_inmaterial_fabric", "whs_inmaterial_fabric.no_dok", "=", "whs_lokasi_inmaterial.no_dok")->
                                     where("whs_lokasi_inmaterial.no_dok", "LIKE", "GK/RI%")->
                                     where("supplier", "LIKE", "Production - Cutting")->
-                                    where("whs_lokasi_inmaterial.no_barcode", $rollId)->
-                                    // where("whs_inmaterial_fabric.tgl_dok", "<", date("Y-m-d", strtotime($scannedItem->updated_at)))->
-                                    get();
+                                    where("whs_lokasi_inmaterial.no_barcode", $rollId)->get();
                                 $currentRetur = $currentReturQuery->sum("qty_aktual_konv");
                                 $currentQtyIn = ($currentPenerimaan ?? 0) - ($currentRetur ?? 0);
                                 if ($scannedItem->qty_in != $currentQtyIn) {
@@ -1414,8 +1570,10 @@ class CuttingService
                                     where("whs_lokasi_inmaterial.no_dok", "LIKE", "GK/RI%")->
                                     where("supplier", "LIKE", "Production - Cutting")->
                                     where("whs_lokasi_inmaterial.no_barcode", $rollId)->
+                                    whereNotIn("whs_lokasi_inmaterial.no_dok", $this->noRiReturCutting($returCutting))->
                                     where("whs_inmaterial_fabric.tgl_dok", ">", date("Y-m-d", strtotime($currentRoll->created_at)))->get();
-                                $newRetur = $newReturQuery->sum("qty_aktual_konv");
+                                // Retur Cutting (pending & sudah diterima) dihitung per waktu kirim, RI-nya tidak dihitung lagi di atas
+                                $newRetur = $newReturQuery->sum("qty_aktual_konv") + $this->qtyReturCutting($returCutting, $currentRoll->created_at);
 
                                 if ($newPenerimaan > 0) {
                                     $scannedItem->qty += $newPenerimaan;
@@ -1423,6 +1581,12 @@ class CuttingService
 
                                 if ($newRetur > 0) {
                                     $scannedItem->qty -= $newRetur;
+                                }
+
+                                // Adjustment & koreksi selisih setelah pemakaian terakhir langsung masuk ke qty roll
+                                $newAdjustment = $this->qtyAdjustmentRoll($rollId, $currentRoll->created_at) + $this->qtyKoreksiRoll($rollId, $currentRoll->created_at);
+                                if ($newAdjustment != 0) {
+                                    $scannedItem->qty = round($scannedItem->qty + $newAdjustment, 2);
                                 }
                             }
                         }
@@ -1688,7 +1852,9 @@ class CuttingService
                 COALESCE(created_at, updated_at) created_at,
                 'form_cut_input_detail' AS type
             ")
-            ->where('id_roll', $idRoll);
+            ->where('id_roll', $idRoll)
+            // Form / marker cancel tidak ikut rantai, sama seperti report mutasi
+            ->whereRaw($this->sqlFormCutTidakCancel());
 
         $piping = Piping::selectRaw("
                 id,
@@ -1743,6 +1909,8 @@ class CuttingService
             $currentPenerimaan = [];
             $currentQty = null;
             $createdBefore = null;
+            $returCutting = $this->returCuttingRoll($idRoll);
+            $noRiReturCutting = $this->noRiReturCutting($returCutting);
             foreach ($pemakaian as $index => $detail) {
                 // Ambil batas bawah dari iterasi sebelumnya, lalu langsung update di awal
                 // supaya tidak terlewat ketika iterasi kena `continue`
@@ -1778,6 +1946,7 @@ class CuttingService
                         where("whs_lokasi_inmaterial.no_dok", "LIKE", "GK/RI%")->
                         where("supplier", "LIKE", "Production - Cutting")->
                         where("whs_lokasi_inmaterial.no_barcode", $detail->id_roll)->
+                        whereNotIn("whs_lokasi_inmaterial.no_dok", $noRiReturCutting)->
                         when($prevCreatedAt, fn ($q) => $q->where("whs_inmaterial_fabric.tgl_dok", ">", date("Y-m-d", strtotime($prevCreatedAt))))->
                         when($currentCreatedAt, fn ($q) => $q->where("whs_inmaterial_fabric.tgl_dok", "<=", date("Y-m-d", strtotime($currentCreatedAt))))->
                         get();
@@ -1798,6 +1967,20 @@ class CuttingService
                     }
                 }
 
+                // Adjustment fabric barcode & koreksi selisih ikut menambah / mengurangi qty roll, sama seperti penerimaan & retur.
+                // Adjustment dibatasi per tanggal (tgl_saldo tanpa jam), koreksi per waktu (koreksi_at).
+                // Kalau baris pertama tidak punya penerimaan, qty awalnya diambil dari form (sudah termasuk adjustment / koreksi
+                // waktu roll di-scan), jadi tidak ditambah lagi supaya tidak dobel.
+                $qtyAdjustment = 0;
+                $pakaiQtyForm = $index == 0 && (!$penerimaan || $penerimaan->count() < 1);
+                if (!$pakaiQtyForm) {
+                    $qtyAdjustment = $this->qtyAdjustmentRoll($detail->id_roll, $prevCreatedAt, $currentCreatedAt)
+                        + $this->qtyKoreksiRoll($detail->id_roll, $prevCreatedAt, $currentCreatedAt);
+
+                    // Retur Cutting ke Warehouse (pending & sudah diterima) per waktu kirim
+                    $qtyRetur += $this->qtyReturCutting($returCutting, $prevCreatedAt, $currentCreatedAt);
+                }
+
                 if ($detail->type == "form_cut_input_detail") {
                     // Ganti where()->first() menjadi find()
                     $currentDetail = FormCutInputDetail::find($detail->id);
@@ -1810,7 +1993,7 @@ class CuttingService
                         continue;
                     }
 
-                    $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur;
+                    $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment;
 
                     // Recalculate :
                     $sambunganRoll = $currentDetail->sambungan_roll;
@@ -1866,7 +2049,7 @@ class CuttingService
                     // Ganti find()
                     $currentDetail = Piping::find($detail->id);
                     if ($currentDetail) {
-                        $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur;
+                        $currentDetail->qty = $currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment;
                         $currentDetail->short_roll = $currentDetail->qty - $currentDetail->piping + $currentDetail->qty_sisa;
 
                         $currentQty = $currentDetail->qty_sisa;
@@ -1885,7 +2068,7 @@ class CuttingService
                     // Ganti find()
                     $currentDetail = FormCutAlokasiGantiRejectPanel::find($detail->id);
                     if ($currentDetail) {
-                        $currentDetail->qty_roll = $currentQty + $qtyPenerimaan - $qtyRetur;
+                        $currentDetail->qty_roll = $currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment;
                         $currentDetail->sisa_kain = $currentDetail->qty_roll - $currentDetail->qty_pakai;
 
                         $currentQty = $currentDetail->sisa_kain;
@@ -1907,7 +2090,7 @@ class CuttingService
                         // Pemakaian form reject = qty pakai + qty reject.
                         // Sisa kain tetap sesuai input (seperti form_cut_input_detail),
                         // short roll = qty_pakai + qty_reject + sisa_kain - qty_roll ikut menyesuaikan.
-                        $currentDetail->qty_roll = round($currentQty + $qtyPenerimaan - $qtyRetur, 2);
+                        $currentDetail->qty_roll = round($currentQty + $qtyPenerimaan - $qtyRetur + $qtyAdjustment, 2);
                         $currentDetail->qty_total = round(($currentDetail->qty_pakai ?? 0) + ($currentDetail->qty_reject ?? 0), 2);
 
                         $currentQty = $currentDetail->sisa_kain;
@@ -1933,9 +2116,13 @@ class CuttingService
      * Form pada periode yang sudah closing selalu dilewati, form yang punya transaksi
      * switching output dilewati kecuali $force bernilai true.
      *
-     * @param  bool  $force  lanjutkan walaupun form pernah dipakai switching output
+     * Jika $dateFrom / $dateTo diisi, hanya form dengan tanggal selesai (waktu_selesai) di rentang tersebut.
+     *
+     * @param  bool         $force     lanjutkan walaupun form pernah dipakai switching output
+     * @param  string|null  $dateFrom  tanggal awal (Y-m-d), null = tanpa batas awal
+     * @param  string|null  $dateTo    tanggal akhir (Y-m-d), null = tanpa batas akhir
      */
-    public function generateFormCutInputDetailOutputAll($force = false) {
+    public function generateFormCutInputDetailOutputAll($force = false, $dateFrom = null, $dateTo = null) {
         ini_set('max_execution_time', 3600);
 
         // Query log menyimpan tiap query beserta binding-nya sepanjang request.
@@ -1961,9 +2148,19 @@ class CuttingService
 
         // Query builder (bukan Eloquent) + kolom seperlunya, supaya tidak ada model
         // beserta relasinya yang menumpuk di memory selama proses berjalan.
-        DB::table("form_cut_input")->
+        $formCutQuery = DB::table("form_cut_input")->
             select("id", "no_form", "waktu_selesai")->
-            where("status", 'SELESAI PENGERJAAN')->
+            where("status", 'SELESAI PENGERJAAN');
+
+        // Filter rentang tanggal selesai (opsional)
+        if ($dateFrom) {
+            $formCutQuery->where("waktu_selesai", ">=", $dateFrom." 00:00:00");
+        }
+        if ($dateTo) {
+            $formCutQuery->where("waktu_selesai", "<=", $dateTo." 23:59:59");
+        }
+
+        $formCutQuery->
             orderBy("id")->
             chunkById(200, function ($formCuts) use ($force, $lastClosing, &$total, &$generated, &$skippedClosing, &$skippedSwitching, &$failedCount, &$failed) {
                 foreach ($formCuts as $formCut) {
@@ -2025,7 +2222,10 @@ class CuttingService
     public function generateFormCutInputDetailOutput($formCutId, $force = false) {
         $isSuperadmin = Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0;
 
-        $formCut = DB::table("form_cut_input")->select("id", "no_form", "id_marker")->where("id", $formCutId)->first();
+        $formCut = DB::table("form_cut_input")->
+            selectRaw("id, no_form, id_marker, COALESCE(DATE(waktu_selesai), DATE(waktu_mulai), tgl_form_cut) as tanggal_form")->
+            where("id", $formCutId)->
+            first();
 
         if (!$formCut) {
             return [
@@ -2087,35 +2287,61 @@ class CuttingService
             ];
         }
 
+        // Part Detail: semua part detail aktif dari part yang terhubung ke form ini (lewat part_form).
+        // Form sebelum tanggal OUTPUT_PER_PART_DETAIL_START_DATE tidak dipecah per part detail.
+        $perPartDetail = !self::OUTPUT_PER_PART_DETAIL_START_DATE || ($formCut->tanggal_form && $formCut->tanggal_form >= self::OUTPUT_PER_PART_DETAIL_START_DATE);
+
+        $partDetailIds = !$perPartDetail ? collect() : PartForm::with(['part', 'part.partDetails'])->
+            where("form_id", $formCut->id)->
+            get()->
+            flatMap(function ($partForm) {
+                return $partForm->part ? $partForm->part->partDetails : [];
+            })->
+            filter(function ($partDetail) {
+                return $partDetail->status != "inactive";
+            })->
+            pluck("id")->
+            unique()->
+            values();
+
+        // Form belum terhubung ke part: tetap generate satu baris per group x size (part_detail_id null)
+        if ($partDetailIds->count() < 1) {
+            $partDetailIds = collect([null]);
+        }
+
         $createdBy = Auth::user() ? Auth::user()->id : null;
         $now = Carbon::now();
 
         // Clear form cut input detail output when exist
         FormCutInputDetailOutput::where("form_cut_input_id", $formCutId)->delete();
 
-        // Insert Form Cut Detail Output (ditulis per batch supaya array tidak menumpuk)
+        // Insert Form Cut Detail Output: group roll x marker detail (size) x part detail
+        // (ditulis per batch supaya array tidak menumpuk)
         $formCutDetailOutput = [];
         foreach ($formCutDetailGroups as $detailGroup) {
             foreach ($markerDetails as $markerDetail) {
-                $formCutDetailOutput[] = [
-                    "form_cut_input_id" => $formCut->id,
-                    "group_roll" => $detailGroup->group_roll,
-                    "marker_input_detail_id" => $markerDetail->id,
-                    "size_asal" => $markerDetail->size,
-                    "ratio" => $markerDetail->ratio,
-                    "total_lembar_gelaran" => $detailGroup->total_lembar_gelaran,
-                    "qty_output_original" => $markerDetail->ratio * $detailGroup->total_lembar_gelaran,
-                    "qty_output_aktual" => $markerDetail->ratio * $detailGroup->total_lembar_gelaran,
-                    "is_active" => 1,
-                    "created_by" => $createdBy,
-                    "created_at" => $now,
-                    "updated_at" => $now
-                ];
+                foreach ($partDetailIds as $partDetailId) {
+                    $formCutDetailOutput[] = [
+                        "form_cut_input_id" => $formCut->id,
+                        "group_roll" => $detailGroup->group_roll,
+                        "marker_input_detail_id" => $markerDetail->id,
+                        "part_detail_id" => $partDetailId,
+                        "size_asal" => $markerDetail->size,
+                        "ratio" => $markerDetail->ratio,
+                        "total_lembar_gelaran" => $detailGroup->total_lembar_gelaran,
+                        "qty_output_original" => $markerDetail->ratio * $detailGroup->total_lembar_gelaran,
+                        "qty_output_aktual" => $markerDetail->ratio * $detailGroup->total_lembar_gelaran,
+                        "is_active" => 1,
+                        "created_by" => $createdBy,
+                        "created_at" => $now,
+                        "updated_at" => $now
+                    ];
 
-                if (count($formCutDetailOutput) >= 500) {
-                    $this->upsertFormCutInputDetailOutput($formCutDetailOutput);
+                    if (count($formCutDetailOutput) >= 500) {
+                        $this->upsertFormCutInputDetailOutput($formCutDetailOutput);
 
-                    $formCutDetailOutput = [];
+                        $formCutDetailOutput = [];
+                    }
                 }
             }
         }
@@ -2124,7 +2350,7 @@ class CuttingService
             $this->upsertFormCutInputDetailOutput($formCutDetailOutput);
         }
 
-        unset($formCutDetailOutput, $formCutDetailGroups, $markerDetails);
+        unset($formCutDetailOutput, $formCutDetailGroups, $markerDetails, $partDetailIds);
 
         return [
             "status" => 200,
@@ -2132,8 +2358,61 @@ class CuttingService
         ];
     }
 
+    public function deleteFormCutInputDetailOutput($formCutId, $force = false) {
+        $formCut = DB::table("form_cut_input")->select("id", "no_form", "waktu_selesai")->where("id", $formCutId)->first();
+
+        if (!$formCut) {
+            return [
+                "status" => 400,
+                "message" => "Form Cut tidak ditemukan.",
+            ];
+        }
+
+        // Tidak bisa dihapus kalau periode form sudah ditutup (berlaku juga saat $force)
+        if (checkClosingDate($formCut->waktu_selesai)) {
+            return [
+                "status" => 400,
+                "message" => $formCut->no_form." tidak dapat dihapus karena periode sudah ditutup.",
+            ];
+        }
+
+        // Tidak bisa dihapus kalau form sudah punya stocker (berlaku juga saat $force)
+        $stockerCount = DB::table("stocker_input")->where("form_cut_id", $formCut->id)->count();
+
+        if ($stockerCount > 0) {
+            return [
+                "status" => 400,
+                "message" => $formCut->no_form." sudah memiliki ".$stockerCount." stocker, output tidak dapat dihapus.",
+            ];
+        }
+
+        // Output hasil switching ikut hangus kalau output form dihapus
+        if (!$force) {
+            $switchingCount = DB::table("form_cut_input_detail_output_logs")->
+                where("is_active", 1)->
+                where(function ($query) use ($formCutId) {
+                    $query->where("form_cut_input_id_asal", $formCutId)->orWhere("form_cut_input_id_tujuan", $formCutId);
+                })->
+                count();
+
+            if ($switchingCount > 0) {
+                return [
+                    "status" => 409,
+                    "message" => $formCut->no_form." sudah ada transfer switching.",
+                ];
+            }
+        }
+
+        $deletedCount = FormCutInputDetailOutput::where("form_cut_input_id", $formCut->id)->delete();
+
+        return [
+            "status" => 200,
+            "message" => $formCut->no_form." Berhasil dihapus (".$deletedCount." output)",
+        ];
+    }
+
     private function upsertFormCutInputDetailOutput($rows) {
-        FormCutInputDetailOutput::upsert($rows, ['form_cut_input_id', 'group_roll', 'marker_input_detail_id'], ['size_asal', 'ratio', 'total_lembar_gelaran', 'qty_output_original', 'qty_output_aktual', 'is_active', 'created_by', 'created_at', 'updated_at']);
+        FormCutInputDetailOutput::upsert($rows, ['form_cut_input_id', 'group_roll', 'marker_input_detail_id', 'part_detail_id'], ['size_asal', 'ratio', 'total_lembar_gelaran', 'qty_output_original', 'qty_output_aktual', 'is_active', 'created_by', 'created_at', 'updated_at']);
     }
 
     public function finishProcess($id = null, $data = []) {
@@ -2293,6 +2572,11 @@ class CuttingService
                             "updated_at" => Carbon::now(),
                         ]);
 
+                        // check part form before generate form cut input detail output
+                        if ($addToPartForm) {
+                            $this->generateFormCutInputDetailOutput($id, $force = true);
+                        }
+
                         // check part split
                         $partSplit = DB::table("part_split")->where('part_id', $partData->id)->where("form_id", $formCutInputData->id)->first();
                         if ($partSplit) {
@@ -2304,8 +2588,6 @@ class CuttingService
                         }
                     }
                 }
-
-                $this->generateFormCutInputDetailOutput($id, $force = true);
 
                 app('App\Http\Controllers\General\DashboardController')->cutting_chart_trigger_all(date("Y-m-d"));
                 app('App\Http\Controllers\General\DashboardController')->cutting_trigger_chart_by_mejaid(date("Y-m-d"), (($formCutInputData && $formCutInputData->alokasiMeja) ? $formCutInputData->alokasiMeja->username : null));
@@ -2455,5 +2737,328 @@ class CuttingService
             ->first();
 
         return $similarFormCutDetailBef;
+    }
+
+    /**
+     * Stock checker WIP Cutting.
+     *
+     * Query laporan Mutasi WIP Cutting Detail itu besar (semua WS). Supaya cepat, filter
+     * ws / color / size / so_det disisipkan langsung ke setiap sumber data di dalam query,
+     * bukan di hasil akhirnya.
+     *
+     * Langkah:
+     *  1. Cari daftar so_det yang mau dicek (query kecil ke master_sb_ws).
+     *  2. Ubah daftar itu jadi potongan SQL, misalnya "IN (11,12)".
+     *  3. Sisipkan potongan SQL itu ke titik-titik tertentu di query laporan.
+     *
+     * Kalau titik sisip tidak ketemu (karena query laporan berubah), fungsi ini error,
+     * supaya hasilnya tidak diam-diam salah.
+     *
+     * @param  string $query       hasil ReportCuttingController::buildReportMutasiWipCuttingDetailQuery()
+     * @param  string $start_date  tanggal awal yang sama dengan saat query dibuat
+     * @param  array  $filters     isi salah satu / gabungan:
+     *                             'ws', 'color', 'size'          → teks
+     *                             'so_det_id'                    → [11, 12] atau "11,12"
+     *                             'combos'                       → [[ws, color, size], ...] (semua dest dari size itu ikut)
+     * @return array  [$query, $bindings]  ($bindings selalu kosong, semua nilai sudah tersisip)
+     */
+    public function applyStockCheckerWipCuttingFilter(string $query, $start_date, array $filters)
+    {
+        // Langkah 1: cari so_det yang mau dicek
+        $soDetRows = $this->findStockCheckerSoDets($filters);
+
+        // Langkah 2a: filter untuk sumber yang punya kolom so_det → "IN (11,12)"
+        $soDetIds = [];
+        foreach ($soDetRows as $row) {
+            $soDetIds[] = (int) $row->id_so_det; // dipaksa angka, jadi aman disisipkan langsung
+        }
+        $soDetIds = array_values(array_unique($soDetIds));
+
+        if (count($soDetIds) > 0) {
+            $inSoDet = 'IN (' . implode(',', $soDetIds) . ')';
+        } else {
+            $inSoDet = 'IN (NULL)'; // tidak ada so_det → tidak ada data yang cocok
+        }
+
+        // Langkah 2b: filter untuk sumber yang hanya punya teks ws / color / size
+        // (adjustment, switching adjustment, inject mutasi). Size bisa ditulis "M" atau "M - dest".
+        $pdo = DB::connection()->getPdo();
+        $textList = [];
+        foreach ($soDetRows as $row) {
+            foreach ([$row->size, $row->size_dest] as $sizeText) {
+                if ($row->ws === null || $row->color === null || $sizeText === null) {
+                    continue;
+                }
+
+                // PDO::quote memberi tanda kutip & escape, jadi teks aman disisipkan
+                $textList[] = '(' . $pdo->quote((string) $row->ws) . ', ' . $pdo->quote((string) $row->color) . ', ' . $pdo->quote((string) $sizeText) . ')';
+            }
+        }
+        $textList = array_values(array_unique($textList));
+
+        // Menghasilkan: (tabel.ws, tabel.color, tabel.size) IN (('WS','COLOR','SIZE'), ...) AND
+        $textFilter = function ($table, $wsColumn, $colorColumn, $sizeColumn) use ($textList) {
+            if (count($textList) == 0) {
+                return "0 = 1 AND"; // tidak ada yang cocok
+            }
+
+            return "({$table}.{$wsColumn}, {$table}.{$colorColumn}, {$table}.{$sizeColumn}) IN (" . implode(', ', $textList) . ") AND";
+        };
+
+        // Langkah 3: sisipkan filter ke query laporan.
+        // Query laporan punya 2 versi: lama (sebelum 2026-05-01) dan baru. Jumlah titik sisip-nya beda.
+        $isOldQuery = $start_date < '2026-05-01';
+
+        // Setiap baris: [pola yang dicari, teks pengganti, jumlah wajib di query lama, jumlah wajib di query baru]
+        // $m = hasil pencarian pola; $m[1], $m[2] = bagian dalam kurung (...) pada pola.
+        $injections = [
+            // Cutting form biasa
+            [
+                "/form_cut_input\.`status` = 'SELESAI PENGERJAAN'/",
+                fn ($m) => "form_cut_input.`status` = 'SELESAI PENGERJAAN' AND marker_input_detail.so_det_id {$inSoDet}",
+                2, 2,
+            ],
+            // Cutting stocker additional
+            [
+                "/form_cut_input\.STATUS = 'SELESAI PENGERJAAN'/",
+                fn ($m) => "form_cut_input.STATUS = 'SELESAI PENGERJAAN' AND stocker_ws_additional_detail.so_det_id {$inSoDet}",
+                2, 2,
+            ],
+            // Cutting piece
+            [
+                "/form_cut_piece_detail\.STATUS = 'complete'/",
+                fn ($m) => "form_cut_piece_detail.STATUS = 'complete' AND form_cut_piece_detail_size.so_det_id {$inSoDet}",
+                2, 2,
+            ],
+            // Cutting reject
+            [
+                "/AND form_cut_reject_detail\.qty > 0/",
+                fn ($m) => "AND form_cut_reject_detail.qty > 0 AND form_cut_reject_detail.so_det_id {$inSoDet}",
+                2, 2,
+            ],
+            // Stocker / DC (query lama pakai 'Y', query baru pakai 'y')
+            [
+                "/\(s\.cancel IS NULL OR s\.cancel != '([Yy])'\) and/",
+                fn ($m) => "(s.cancel IS NULL OR s.cancel != '{$m[1]}') and s.so_det_id {$inSoDet} and",
+                2, 4,
+            ],
+            // Saldo awal cutting
+            [
+                "/where mut_cut_pcs_tmp_detail\.tgl_trans/",
+                fn ($m) => "where mut_cut_pcs_tmp_detail.id_so_det {$inSoDet} and mut_cut_pcs_tmp_detail.tgl_trans",
+                1, 1,
+            ],
+            // Switching log: $m[2] = "asal" atau "tujuan"
+            [
+                "/WHERE(\s*)\(COALESCE\(pcust\.set_part_status, pd_(asal|tujuan)\.part_status\) != 'complement'/",
+                fn ($m) => "WHERE{$m[1]}msb_{$m[2]}.id_so_det {$inSoDet} AND (COALESCE(pcust.set_part_status, pd_{$m[2]}.part_status) != 'complement'",
+                0, 12,
+            ],
+            // Scrap
+            [
+                "/WHERE fcs\.status = 'complete'/",
+                fn ($m) => "WHERE fss.so_det_id {$inSoDet} AND fcs.status = 'complete'",
+                0, 2,
+            ],
+            // Inject mutasi cutting (teks)
+            [
+                "/inject_mutasi_cutting(\s*)WHERE/",
+                fn ($m) => "inject_mutasi_cutting{$m[1]}WHERE " . $textFilter('inject_mutasi_cutting', 'ws', 'color', 'size'),
+                2, 2,
+            ],
+            // WIP adjustment (teks)
+            [
+                "/wip_adjustment(\s*)WHERE/",
+                fn ($m) => "wip_adjustment{$m[1]}WHERE " . $textFilter('wip_adjustment', 'no_ws', 'color', 'size'),
+                1, 1,
+            ],
+            // WIP switching adjustment, sisi asal (kolom from_*)
+            [
+                "/wip_switching_adj(\s*)WHERE(\s*)from_tgl_saldo/",
+                fn ($m) => "wip_switching_adj{$m[1]}WHERE{$m[2]}" . $textFilter('wip_switching_adj', 'from_no_ws', 'from_color', 'from_size') . " from_tgl_saldo",
+                1, 1,
+            ],
+            // WIP switching adjustment, sisi tujuan
+            [
+                "/wip_switching_adj(\s*)WHERE(\s*)tgl_saldo/",
+                fn ($m) => "wip_switching_adj{$m[1]}WHERE{$m[2]}" . $textFilter('wip_switching_adj', 'no_ws', 'color', 'size') . " tgl_saldo",
+                1, 1,
+            ],
+        ];
+
+        foreach ($injections as [$pattern, $replacement, $countOld, $countNew]) {
+            // preg_replace_callback (bukan preg_replace) supaya teks berisi "$" atau "\" tidak dianggap kode regex
+            $query = preg_replace_callback($pattern, $replacement, $query, -1, $found);
+
+            $expected = $isOldQuery ? $countOld : $countNew;
+            if ($found !== $expected) {
+                throw new \RuntimeException("Stock checker: titik filter '{$pattern}' ditemukan {$found}x, seharusnya {$expected}x. Query Mutasi WIP Cutting Detail kemungkinan berubah, sesuaikan CuttingService::applyStockCheckerWipCuttingFilter.");
+            }
+        }
+
+        return [$query, []];
+    }
+
+    /**
+     * Cari so_det (beserta ws, color, size) yang mau dicek stock checker.
+     * Semua isian filter digabung dengan AND. Nilai dari user masuk lewat binding (?).
+     */
+    private function findStockCheckerSoDets(array $filters): array
+    {
+        $ws    = trim((string) ($filters['ws'] ?? ''));
+        $color = trim((string) ($filters['color'] ?? ''));
+        $size  = trim((string) ($filters['size'] ?? ''));
+
+        // so_det_id boleh array [11, 12] atau teks "11,12". Yang bukan angka dibuang.
+        $soDetInput = $filters['so_det_id'] ?? [];
+        if (!is_array($soDetInput)) {
+            $soDetInput = explode(',', (string) $soDetInput);
+        }
+
+        $soDetIds = [];
+        foreach ($soDetInput as $id) {
+            $id = trim((string) $id);
+            if ($id !== '' && is_numeric($id)) {
+                $soDetIds[] = (int) $id;
+            }
+        }
+        $soDetIds = array_values(array_unique($soDetIds));
+
+        // combos: [[ws, color, size], ...]. Yang tidak lengkap dibuang, yang dobel diambil sekali.
+        $comboInput = $filters['combos'] ?? [];
+        if (!is_array($comboInput)) {
+            $comboInput = [];
+        }
+
+        $combos = [];
+        foreach ($comboInput as $combo) {
+            if (!is_array($combo) || count($combo) !== 3) {
+                continue;
+            }
+
+            $combo = array_values($combo);
+            $comboWs    = trim((string) $combo[0]);
+            $comboColor = trim((string) $combo[1]);
+            $comboSize  = trim((string) $combo[2]);
+
+            if ($comboWs === '' || $comboColor === '' || $comboSize === '') {
+                continue;
+            }
+
+            $combos[$comboWs . '|' . $comboColor . '|' . $comboSize] = [$comboWs, $comboColor, $comboSize];
+        }
+
+        if ($ws === '' && count($soDetIds) == 0 && count($combos) == 0) {
+            throw new \InvalidArgumentException('Isi minimal WS atau SO Det ID.');
+        }
+
+        // Susun WHERE
+        $where    = [];
+        $bindings = [];
+
+        if ($ws !== '') {
+            $where[]    = 'ws = ?';
+            $bindings[] = $ws;
+        }
+
+        if ($color !== '') {
+            $where[]    = 'color = ?';
+            $bindings[] = $color;
+        }
+
+        if ($size !== '') {
+            $where[]    = "(size = ? OR CONCAT(size, ' - ', dest) = ?)";
+            $bindings[] = $size;
+            $bindings[] = $size;
+        }
+
+        if (count($soDetIds) > 0) {
+            $where[] = 'id_so_det IN (' . implode(',', array_fill(0, count($soDetIds), '?')) . ')';
+            foreach ($soDetIds as $id) {
+                $bindings[] = $id;
+            }
+        }
+
+        if (count($combos) > 0) {
+            $comboWhere = [];
+            foreach ($combos as $combo) {
+                $comboWhere[] = '(ws = ? AND color = ? AND size = ?)';
+                $bindings[]   = $combo[0];
+                $bindings[]   = $combo[1];
+                $bindings[]   = $combo[2];
+            }
+            $where[] = '(' . implode(' OR ', $comboWhere) . ')';
+        }
+
+        return DB::select("
+            SELECT id_so_det, ws, color, size, CONCAT(size, ' - ', dest) size_dest
+            FROM master_sb_ws
+            WHERE " . implode(' AND ', $where), $bindings);
+    }
+
+    /**
+     * Saldo akhir WIP Cutting per ws / color / size / panel / part.
+     *
+     * Memakai query stock checker yang sama (sudah difilter di sumber), lalu dijumlah
+     * per ws, color, size, panel, nama_part.
+     *
+     * @param  string $date     tanggal saldo (Y-m-d), saldo akhir = posisi akhir tanggal ini
+     * @param  array  $filters  sama dengan applyStockCheckerWipCuttingFilter (ws / color / size / so_det_id / combos)
+     * @return array  [{ws, color, size, panel, nama_part, saldo_akhir}, ...]
+     */
+    public function getSaldoAkhirWipCutting($date, array $filters): array
+    {
+        [$query, $bindings] = $this->applyStockCheckerWipCuttingFilter(
+            app(\App\Http\Controllers\Cutting\ReportCuttingController::class)->buildReportMutasiWipCuttingDetailQuery($date, $date, '2026-03-01'),
+            $date,
+            $filters
+        );
+
+        // Laporan bisa punya beberapa baris untuk kombinasi yang sama (beda dest / part detail).
+        // Jumlahkan di PHP; barisnya sudah sedikit karena query sudah difilter.
+        $saldo = [];
+        foreach (DB::select($query, $bindings) as $row) {
+            $key = $row->ws . '|' . $row->color . '|' . $row->size . '|' . $row->panel . '|' . $row->nama_part;
+
+            // Baris pertama untuk kombinasi ini: buat dulu dengan saldo 0
+            if (!isset($saldo[$key])) {
+                $saldo[$key] = (object) [
+                    'ws'          => $row->ws,
+                    'color'       => $row->color,
+                    'size'        => $row->size,
+                    'panel'       => $row->panel,
+                    'nama_part'   => $row->nama_part,
+                    'saldo_akhir' => 0,
+                ];
+            }
+
+            $saldo[$key]->saldo_akhir += (float) $row->saldo_akhir_adjustment;
+        }
+
+        return array_values($saldo);
+    }
+
+    /**
+     * Filter panel / part untuk hasil stock checker.
+     *
+     * Panel & nama part baru terbentuk di tengah query (part complement, part_custom, STK-bag),
+     * jadi tidak disisipkan ke sumber data; cukup difilter di sini karena hasil query sudah
+     * dipersempit oleh filter WS / SO Det. Pencocokan: sama persis, tidak peka huruf besar/kecil.
+     */
+    public function filterStockCheckerRowsByPanelPart(array $rows, $panel = null, $part = null): array
+    {
+        $normalize = fn ($value) => mb_strtoupper(trim((string) $value));
+
+        $panel = $normalize($panel);
+        $part  = $normalize($part);
+
+        if ($panel === '' && $part === '') {
+            return $rows;
+        }
+
+        return array_values(array_filter($rows, function ($row) use ($normalize, $panel, $part) {
+            return ($panel === '' || $normalize($row->panel ?? '') === $panel)
+                && ($part === '' || $normalize($row->nama_part ?? '') === $part);
+        }));
     }
 }

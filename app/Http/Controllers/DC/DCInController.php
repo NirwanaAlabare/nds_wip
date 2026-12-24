@@ -21,6 +21,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use \avadim\FastExcelLaravel\Excel as FastExcel;
 use Carbon\Carbon;
 use App\Services\DcService;
+use App\Services\CuttingService;
 use DB;
 
 class DCInController extends Controller
@@ -1364,6 +1365,21 @@ class DCInController extends Controller
             $message .= "<br> <span class='text-danger fw-bold'>" . $rescan->id_qr_stocker . " sudah discan pada tanggal " . $rescan->tgl_trans . "</span>";
         }
 
+        // Check Saldo WIP Cutting (config dc.wip_cutting_check : off / warn / block)
+        $wipCuttingCheck = $this->checkWipCuttingSaldo($user);
+        if ($wipCuttingCheck && $wipCuttingCheck['insufficient']) {
+            $saldoMessage = $this->wipCuttingSaldoMessage($wipCuttingCheck['insufficient']);
+
+            if (config('dc.wip_cutting_check', 'off') === 'block') {
+                return array(
+                    'status' => 400,
+                    'message' => 'Data gagal disimpan. Saldo WIP Cutting tidak cukup : <br><br>'.$saldoMessage,
+                );
+            }
+
+            $message .= "<br><br><span class='text-danger fw-bold'>Peringatan : saldo WIP Cutting tidak cukup</span><br>".$saldoMessage;
+        }
+
         // Log : data dc in lama dari stocker yang di-rescan (sebelum ditimpa REPLACE)
         $rescanOldData = [];
         $rescanIds = $dcRescan->pluck("dc_id")->toArray();
@@ -1516,6 +1532,8 @@ class DCInController extends Controller
                 "rescan_total" => count($rescanOldData),
                 "stockers" => $tmpToSave,
                 "rescan_old" => $rescanOldData,
+                // Hasil cek saldo WIP Cutting (null = tidak dicek / gagal dicek)
+                "wip_cutting_check" => $wipCuttingCheck,
             ]);
         }
 
@@ -1609,6 +1627,216 @@ class DCInController extends Controller
             where("user", $user)->
             get()->
             toArray();
+    }
+
+    /**
+     * Cek saldo akhir WIP Cutting saat store, untuk stocker BARU di tmp DC In milik user
+     * yang siap disimpan. Hanya jalan kalau config dc.wip_cutting_check = warn / block.
+     *
+     * @return array|null  null kalau tidak dicek / gagal dicek; selain itu
+     *                     ['insufficient' => [...], 'checked' => int, 'duration_ms' => int]
+     */
+    private function checkWipCuttingSaldo($user)
+    {
+        $mode = config('dc.wip_cutting_check', 'off');
+        if (!in_array($mode, ['warn', 'block'], true)) {
+            return null;
+        }
+
+        $startedAt = microtime(true);
+
+        try {
+            $result = $this->getWipCuttingSaldoTmp($user, true);
+            if ($result['checked'] == 0) {
+                return null;
+            }
+
+            // Ambil yang qty-nya melebihi saldo saja
+            $insufficient = [];
+            foreach ($result['rows'] as $row) {
+                if (!$row['cukup']) {
+                    $insufficient[] = $row;
+                }
+            }
+
+            return [
+                'insufficient' => $insufficient,
+                'checked'      => $result['checked'],
+                'duration_ms'  => (int) round((microtime(true) - $startedAt) * 1000),
+            ];
+        } catch (\Throwable $e) {
+            // Checker gagal: jangan hentikan DC In, cukup catat
+            \Log::warning("Cek saldo WIP Cutting (DC In) gagal : ".$e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * Tombol "Cek Stock" di halaman Scan DC IN: saldo WIP Cutting untuk stocker di tmp milik user
+     * (DataTable serverside, tidak tergantung config dc.wip_cutting_check).
+     */
+    public function cek_stock_tmp_dc_in(Request $request)
+    {
+        $user = Auth::user()->name;
+
+        try {
+            // Hasil disimpan sebentar (1 menit) supaya ganti halaman / sort / search di tabel
+            // tidak menjalankan query stock checker berulang. Kunci cache berubah kalau isi tmp berubah.
+            $result = $this->getWipCuttingSaldoTmp($user, false, 60);
+        } catch (\Throwable $e) {
+            \Log::warning("Cek stock tmp DC In gagal : ".$e->getMessage());
+
+            return response()->json(['message' => 'Cek stock gagal : '.$e->getMessage()], 500);
+        }
+
+        return DataTables::of(collect($result['rows']))
+            ->addColumn('jumlah_stocker', fn ($row) => count($row['stockers']))
+            ->editColumn('stockers', fn ($row) => implode(', ', $row['stockers']))
+            ->toJson();
+    }
+
+    /**
+     * Hitung saldo WIP Cutting untuk stocker baru di tmp DC In milik user.
+     * Stocker rescan (sudah pernah DC In), cancel, dan stocker manual dilewati.
+     *
+     * Kunci perbandingan = ws / color / size / panel / nama part (lewat CuttingService::getSaldoAkhirWipCutting).
+     * Panel & part mengikuti aturan laporan: complement, part_custom, STK-bag.
+     *
+     * @param  string $user
+     * @param  bool   $onlyReady     true = hanya tmp yang tujuan / tempat / lokasi-nya sudah diisi (yang akan disimpan)
+     * @param  int    $cacheSeconds  0 = tanpa cache
+     * @return array  ['checked' => jumlah stocker, 'rows' => [[ws, color, size, panel, part, qty, saldo, sisa, found, cukup, stockers], ...]]
+     */
+    private function getWipCuttingSaldoTmp($user, $onlyReady = true, $cacheSeconds = 0)
+    {
+        $readyCondition = $onlyReady ? "tmp.tujuan > '' AND tmp.lokasi > '' AND tmp.tempat > '' AND" : "";
+
+        // Stocker baru (belum pernah DC In) di tmp milik user, beserta ws / color / size / panel / part-nya
+        $stockers = DB::select("
+            SELECT
+                tmp.id_qr_stocker,
+                MAX(msb.ws) ws,
+                MAX(msb.color) color,
+                MAX(msb.size) size,
+                MAX(CASE WHEN COALESCE(pcust.set_part_status, pd.part_status) = 'complement' THEN COALESCE(pcom.panel, p.panel) ELSE p.panel END) panel,
+                MAX(CASE WHEN mp.nama_part = 'STK' THEN CONCAT(mp.nama_part, '-', mp.bag) ELSE mp.nama_part END) nama_part,
+                MAX(CASE WHEN s.qty_ply_mod > 0 THEN s.qty_ply_mod ELSE s.qty_ply END) qty
+            FROM
+                tmp_dc_in_input_new tmp
+                INNER JOIN stocker_input s ON s.id_qr_stocker = tmp.id_qr_stocker
+                LEFT JOIN dc_in_input dc ON dc.id_qr_stocker = tmp.id_qr_stocker
+                LEFT JOIN master_sb_ws msb ON msb.id_so_det = s.so_det_id
+                LEFT JOIN part_detail pd ON pd.id = s.part_detail_id
+                LEFT JOIN part p ON p.id = pd.part_id
+                LEFT JOIN part_detail pdcom ON pdcom.id = pd.from_part_detail
+                LEFT JOIN part pcom ON pcom.id = pdcom.part_id
+                LEFT JOIN master_part mp ON mp.id = pd.master_part_id
+                LEFT JOIN part_custom pcust ON pcust.part_id = p.id AND pcust.part_detail_id = pd.id AND pcust.color = s.color
+                    AND (pcust.tanggal_berlaku IS NULL OR pcust.tanggal_berlaku <= CURDATE())
+            WHERE
+                {$readyCondition}
+                tmp.user = ? AND
+                dc.id IS NULL AND
+                (s.cancel IS NULL OR s.cancel != 'y') AND
+                (s.notes IS NULL OR s.notes NOT LIKE '%STOCKER MANUAL%')
+            GROUP BY
+                tmp.id_qr_stocker
+        ", [$user]);
+
+        if (count($stockers) == 0) {
+            return ['checked' => 0, 'rows' => []];
+        }
+
+        // 1. Kelompokkan stocker per ws / color / size / panel / part, jumlahkan qty-nya
+        $needed = [];
+        $combos = [];
+        foreach ($stockers as $stocker) {
+            $key = $this->wipCuttingKey($stocker->ws, $stocker->color, $stocker->size, $stocker->panel, $stocker->nama_part);
+
+            if (!isset($needed[$key])) {
+                $needed[$key] = [
+                    'ws'       => $stocker->ws,
+                    'color'    => $stocker->color,
+                    'size'     => $stocker->size,
+                    'panel'    => $stocker->panel,
+                    'part'     => $stocker->nama_part,
+                    'qty'      => 0,
+                    'stockers' => [],
+                ];
+            }
+
+            $needed[$key]['qty'] += (float) $stocker->qty;
+            $needed[$key]['stockers'][] = $stocker->id_qr_stocker;
+
+            // ws / color / size untuk filter saldo (bukan so_det, karena laporan
+            // menggabungkan semua dest dari size yang sama)
+            $combos[] = [$stocker->ws, $stocker->color, $stocker->size];
+        }
+
+        // 2. Ambil saldo akhir WIP Cutting hari ini untuk ws / color / size tersebut
+        $getSaldo = fn () => app(CuttingService::class)->getSaldoAkhirWipCutting(date('Y-m-d'), ['combos' => $combos]);
+
+        if ($cacheSeconds > 0) {
+            $cacheKey  = 'dc-in-cek-stock:' . md5($user . '|' . date('Y-m-d') . '|' . json_encode($stockers));
+            $saldoRows = \Cache::remember($cacheKey, $cacheSeconds, $getSaldo);
+        } else {
+            $saldoRows = $getSaldo();
+        }
+
+        $saldo = [];
+        foreach ($saldoRows as $row) {
+            $key = $this->wipCuttingKey($row->ws, $row->color, $row->size, $row->panel, $row->nama_part);
+            $saldo[$key] = ($saldo[$key] ?? 0) + (float) $row->saldo_akhir;
+        }
+
+        // 3. Bandingkan: qty yang mau di-DC In tidak boleh lebih dari saldo
+        $rows = [];
+        foreach ($needed as $key => $item) {
+            $available = $saldo[$key] ?? 0;
+
+            $item['saldo'] = $available;
+            $item['sisa']  = $available - $item['qty'];   // saldo setelah DC In
+            $item['found'] = isset($saldo[$key]);         // false = saldo tidak ditemukan sama sekali
+            $item['cukup'] = $item['qty'] <= $available;
+
+            $rows[] = $item;
+        }
+
+        return ['checked' => count($stockers), 'rows' => $rows];
+    }
+
+    /**
+     * Kunci pembanding saldo: "WS|COLOR|SIZE|PANEL|PART" (huruf besar, tanpa spasi di ujung).
+     * Part kosong dan '-' dianggap sama (laporan lama pakai '', laporan baru pakai '-').
+     */
+    private function wipCuttingKey($ws, $color, $size, $panel, $part)
+    {
+        $part = trim((string) $part);
+        if ($part === '-') {
+            $part = '';
+        }
+
+        $values = [$ws, $color, $size, $panel, $part];
+        foreach ($values as $i => $value) {
+            $values[$i] = mb_strtoupper(trim((string) $value));
+        }
+
+        return implode('|', $values);
+    }
+
+    /**
+     * Pesan HTML kekurangan saldo WIP Cutting untuk ditampilkan ke user.
+     */
+    private function wipCuttingSaldoMessage(array $insufficient)
+    {
+        $lines = array_map(function ($item) {
+            return "<b>".e($item['ws'])." / ".e($item['color'])." / ".e($item['size'])." / ".e($item['panel'])." / ".e($item['part'] ?: '-')."</b>"
+                ." : qty ".$item['qty'].", saldo ".($item['found'] ? $item['saldo'] : 'tidak ditemukan')
+                ."<br><small>".e(implode(', ', $item['stockers']))."</small>";
+        }, $insufficient);
+
+        return implode("<br>", $lines);
     }
 
     /**

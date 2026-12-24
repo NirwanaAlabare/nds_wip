@@ -15,6 +15,12 @@
                 </a>
             </li>
             <li>
+                <a href="{{ route('cutting-return') }}"
+                    class="appeared dropdown-item {{ $routeName == 'cutting-return' ? 'active' : '' }}">
+                    Retur Fabric ke Warehouse <i class="fa-solid fa-reply"></i>
+                </a>
+            </li>
+            <li>
                 <a href="{{ route('form-cut-input') }}"
                     class="appeared dropdown-item {{ $routeName == 'form-cut-input' ? 'active' : '' }}">
                     Form Cutting <i class="fas fa-cut fa-sm"></i>
@@ -50,6 +56,20 @@
     </li>
 
     @strictmeja
+        <li class="nav-item dropdown">
+            <a href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
+                class="nav-link dropdown-toggle {{ $subPageGroup == 'cutting-approve' ? 'active' : '' }}">
+                Approve
+            </a>
+            <ul aria-labelledby="dropdownSubMenu2" class="dropdown-menu border-0 shadow">
+                <li>
+                    <a href="{{ route('cutting-approve-return') }}"
+                        class="dropdown-item {{ $routeName == 'cutting-approve-return' ? 'active' : '' }}">
+                        Approve Retur Fabric <i class="fas fa-thumbs-up fa-sm"></i>
+                    </a>
+                </li>
+            </ul>
+        </li>
         <li class="nav-item dropdown">
             <a href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
                 class="nav-link dropdown-toggle {{ $subPageGroup == 'cuttingplan-cutting' ? 'active' : '' }}">

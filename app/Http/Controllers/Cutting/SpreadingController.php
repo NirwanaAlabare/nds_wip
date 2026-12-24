@@ -598,8 +598,18 @@ class SpreadingController extends Controller
             return array(
                 "status" => 400,
                 "message" => "Form tidak ditemukan",
-                "table" => "datatable"
+                "table" => "datatable",
+                "callback" => "reloadDetailMarkerFormTable();"
             );
+        } else {
+            if ($spreadingForm->status != 'SPREADING') {
+                return array(
+                    "status" => 400,
+                    "message" => "Form sudah aktif",
+                    "table" => "datatable",
+                    "callback" => "reloadDetailMarkerFormTable();"
+                );
+            }
         }
 
         // Check Closing
@@ -607,7 +617,8 @@ class SpreadingController extends Controller
             return array(
                 "status" => 400,
                 "message" => "Data tidak dapat disimpan karena periode sudah ditutup.",
-                "additional" => "Closing"
+                "additional" => "Closing",
+                "callback" => "reloadDetailMarkerFormTable();"
             );
         }
 
@@ -619,7 +630,8 @@ class SpreadingController extends Controller
         if ($hasSwitching) {
             return array(
                 "status" => 400,
-                "message" => "Form sudah ada transfer switching."
+                "message" => "Form sudah ada transfer switching.",
+                "callback" => "reloadDetailMarkerFormTable();"
             );
         }
 
@@ -634,6 +646,7 @@ class SpreadingController extends Controller
                 'redirect' => '',
                 'table' => 'datatable',
                 'additional' => [],
+                "callback" => "reloadDetailMarkerFormTable();",
             );
         }
 
@@ -749,7 +762,8 @@ class SpreadingController extends Controller
                 return array(
                     "status" => 200,
                     "message" => "Form berhasil dihapus",
-                    "table" => "datatable"
+                    "table" => "datatable",
+                    "callback" => "reloadDetailMarkerFormTable();",
                 );
             }
 
@@ -763,7 +777,8 @@ class SpreadingController extends Controller
         return array(
             "status" => 400,
             "message" => "Form tidak berhasil dihapus",
-            "table" => "datatable"
+            "table" => "datatable",
+            "callback" => "reloadDetailMarkerFormTable();",
         );
     }
 

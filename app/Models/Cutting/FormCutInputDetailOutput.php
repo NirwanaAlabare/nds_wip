@@ -42,4 +42,9 @@ class FormCutInputDetailOutput extends Model
     {
         return $this->belongsTo(FormCutInput::class, 'form_cut_input_id', 'id');
     }
+
+    public function partDetail()
+    {
+        return $this->belongsTo(\App\Models\Part\PartDetail::class, 'part_detail_id', 'id');
+    }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Cutting;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Traits\FormatsActivityLogProperties;
 use App\Models\Cutting\FormCutInputDetail;
 use App\Models\Cutting\FormCutInputDetailOutput;
 use App\Models\Cutting\FormCutPiece;
@@ -43,6 +44,8 @@ use DB;
 
 class CuttingToolsController extends Controller
 {
+    use FormatsActivityLogProperties;
+
     const MODIFY_FORM_MARKER_LOG = 'modify_form_marker';
 
     // Model pemakaian roll => kolom ID roll, qty roll-nya dihitung ulang setelah restore dari activity_log
@@ -1799,7 +1802,16 @@ class CuttingToolsController extends Controller
     public function generateFormCutOutputAll(Request $request, CuttingService $cuttingService) {
         ini_set('max_execution_time', 3600);
 
-        return $cuttingService->generateFormCutInputDetailOutputAll($request->force ? true : false);
+        // Rentang tanggal (opsional) : kosong = semua form
+        $validatedRequest = $request->validate([
+            "date_from" => "nullable|date_format:Y-m-d",
+            "date_to" => "nullable|date_format:Y-m-d|after_or_equal:date_from",
+        ]);
+
+        $dateFrom = $validatedRequest["date_from"] ?? null;
+        $dateTo = $validatedRequest["date_to"] ?? null;
+
+        return $cuttingService->generateFormCutInputDetailOutputAll($request->force ? true : false, $dateFrom, $dateTo);
     }
 
     public function deleteRedundantRoll(Request $request, CuttingService $cuttingService) {
@@ -2442,77 +2454,6 @@ class CuttingToolsController extends Controller
             ->addColumn('properties_formatted', fn ($row) => $this->formatActivityLogProperties($row->properties, true))
             ->rawColumns(['properties_formatted'])
             ->toJson();
-    }
-
-    /**
-     * Format properties activity_log (attributes / old + key lain seperti route, action, url)
-     * untuk tabel ($html = true) maupun export Excel ($html = false).
-     * Nilai bisa berupa array (mis. log kustom created_details / deleted_relations): ditampilkan sebagai JSON.
-     */
-    private function formatActivityLogProperties($properties, bool $html)
-    {
-        $props = json_decode($properties, true);
-
-        if (!is_array($props) || !$props) {
-            return $html ? '-' : '';
-        }
-
-        $toString = function ($value) {
-            if (is_array($value)) {
-                return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            }
-
-            if (is_bool($value)) {
-                return $value ? 'true' : 'false';
-            }
-
-            return (string) $value;
-        };
-
-        $esc = fn ($value) => $html ? e($toString($value)) : $toString($value);
-        $key = fn ($name) => $html ? '<b>' . e($name) . '</b>' : $name;
-
-        $attributes = is_array($props['attributes'] ?? null) ? $props['attributes'] : [];
-        $old        = is_array($props['old'] ?? null) ? $props['old'] : [];
-
-        $lines = [];
-
-        foreach (array_unique(array_merge(array_keys($attributes), array_keys($old))) as $name) {
-            $newVal = $attributes[$name] ?? null;
-            $oldVal = $old[$name] ?? null;
-
-            if ($oldVal !== null && $newVal !== null) {
-                if ($oldVal != $newVal) {
-                    // Berubah
-                    $lines[] = $html
-                        ? $key($name) . ": <span class='text-muted'>" . $esc($oldVal) . "</span> → <span class='text-primary'>" . $esc($newVal) . "</span>"
-                        : "{$name}: " . $esc($oldVal) . " -> " . $esc($newVal);
-                }
-            } elseif ($newVal !== null) {
-                // Hanya nilai baru (created / deleted)
-                $lines[] = $html
-                    ? $key($name) . ": <span class='text-success'>" . $esc($newVal) . "</span>"
-                    : "{$name}: " . $esc($newVal);
-            } elseif ($oldVal !== null) {
-                // Hanya nilai lama (mis. deleted_relations)
-                $lines[] = $html
-                    ? $key($name) . ": <span class='text-danger'>" . $esc($oldVal) . "</span>"
-                    : "{$name}: " . $esc($oldVal);
-            }
-        }
-
-        // Key lain di luar attributes / old (route, action, url, snapshot kustom, dll)
-        foreach ($props as $name => $value) {
-            if (in_array($name, ['attributes', 'old'], true) || $value === null || $value === '' || $value === []) {
-                continue;
-            }
-
-            $lines[] = $html
-                ? $key($name) . ": <span class='text-secondary'>" . $esc($value) . "</span>"
-                : "{$name}: " . $esc($value);
-        }
-
-        return implode($html ? '<br>' : "\n", $lines) ?: ($html ? '-' : '');
     }
 
     public function getLogsCuttingActivity(Request $request)
