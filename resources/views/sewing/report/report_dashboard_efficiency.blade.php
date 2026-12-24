@@ -826,10 +826,10 @@ jQuery(document).on('select2:open', () => {
         LAST = '';
     // pilihan Buyer & Sewing line sudah dari server (lihat controller dashboard)
     // default: hari ini
-    const TODAY = (t =>
-        t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'))(
-        new Date()
-    );
+    // tanggal hari ini dari jam komputer (dihitung ulang tiap dipanggil, jadi tetap benar walau halaman dibuka sejak kemarin)
+    const todayStr = (t = new Date()) =>
+        t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+    const TODAY = todayStr();
     $('fFrom').value = TODAY;
     $('fTo').value = TODAY;
     // tanggal akhir ticker CM price: 7 hari terakhir s/d hari ini (ganti ke 'YYYY-MM-DD' bila ingin melihat periode lain)
@@ -1879,8 +1879,9 @@ jQuery(document).on('select2:open', () => {
     // Reset: semua filter kembali ke default (tanggal hari ini, semua buyer / style / line) lalu langsung ditampilkan
     $('bReset').onclick = () => {
         if (busy) return;
-        $('fFrom').value = TODAY;
-        $('fTo').value = TODAY;
+        const td = todayStr(); // hari ini saat Reset diklik, bukan saat halaman dibuka
+        $('fFrom').value = td;
+        $('fTo').value = td;
         $('fBuyer').value = 'all';
         $('fLine').value = 'all';
         fillSel();
