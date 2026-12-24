@@ -107,12 +107,13 @@
     .effd .effd-empty p{margin:0;font-size:.88rem;color:var(--muted);max-width:520px}
     /* peta: kalau tanggal banyak, geser ke samping di dalam card (tidak keluar card); kolom Line tetap terlihat */
     .effd .hmwrap{overflow-x:auto;padding:3px 3px 6px 0}
+    .effd .hmwrap{column-gap:28px}
     .effd .hmwrap.stk{row-gap:0}
     .effd .hmwrap.stk .hmt+.hmt thead{display:none}
     /* peta dibagi 2 tabel: lebar kolom Line / Eff / Earning dibuat tetap supaya tabel kedua sejajar bila turun ke bawah */
-    .effd .hmt td.ln,.effd .hmt thead th:first-child{width:max(110px,var(--lnw,0px));min-width:max(110px,var(--lnw,0px))}
-    .effd .hmt td.ef,.effd .hmt th.ef{width:84px;min-width:84px;padding-left:14px}
-    .effd .hmt td.ern,.effd .hmt th.ern{width:104px;min-width:104px}
+    .effd .hmt td.ln,.effd .hmt thead th:first-child{width:max(60px,var(--lnw,0px));min-width:max(60px,var(--lnw,0px))}
+    .effd .hmt td.ef,.effd .hmt th.ef{width:72px;min-width:72px;padding-left:8px}
+    .effd .hmt td.ern,.effd .hmt th.ern{width:96px;min-width:96px}
     .effd .hmt td.ln,.effd .hmt thead th:first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:-3px 0 0 3px #fff}
     /* tombol Export Excel: hijau (sama seperti Export Excel di Master SO PPIC) */
     .effd #bXls{background:#16a34a}
@@ -1194,7 +1195,6 @@ jQuery(document).on('select2:open', () => {
             D.length <= 12 && L.length > 12
                 ? [L.slice(0, Math.ceil(L.length / 2)), L.slice(Math.ceil(L.length / 2))]
                 : [L];
-        $('hm').style.setProperty('--lnw', Math.max(0, ...L.map(l => String(lineName(l)).length)) + 2 + 'ch');
         $('hm').innerHTML = parts
             .map(
                 P =>
@@ -1219,6 +1219,9 @@ jQuery(document).on('select2:open', () => {
     function hmStack() {
         const w = $('hm'),
             t = w.querySelectorAll('.hmt');
+        w.style.setProperty('--lnw', '0px');
+        const lw = Math.max(0, ...[...w.querySelectorAll('.hmt td.ln,.hmt thead th:first-child')].map(e => e.scrollWidth));
+        w.style.setProperty('--lnw', lw + 'px');
         w.classList.remove('stk');
         if (t.length > 1 && t[1].offsetTop > t[0].offsetTop + 5) w.classList.add('stk');
     }
