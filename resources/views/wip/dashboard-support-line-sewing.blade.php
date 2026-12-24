@@ -184,7 +184,7 @@
                 dataType: "json",
                 success: async function (response) {
                     // Chief Group By
-                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik }) => chief_nik));
+                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik, chief_name }) => chief_nik || chief_name || 'KOSONG'));
 
                     // Chief Daily Summary
                     let chiefDailyEfficiency = [];
@@ -831,7 +831,7 @@
                 dataType: "json",
                 success: async function (response) {
                     // Chief Group By
-                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik }) => chief_nik));
+                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik, chief_name }) => chief_nik || chief_name || 'KOSONG'));
 
                     // Chief Daily Summary
                     let chiefDailyEfficiency = [];
@@ -1250,7 +1250,7 @@
             let output = [];
             element.reduce((res, value) => {
                 if (value.tanggal === currentDate) {
-                    let id = value[`${role}_nik`] ?? value.sewing_line;
+                    let id = value[`${role}_nik`] || value[`${role}_name`] || value.sewing_line;
                     if (!res[id]) {
                         res[id] = {
                             id: value[`${role}_nik`],

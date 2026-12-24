@@ -140,21 +140,27 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Chief</label>
-                                <select class="form-select select2bs4-create-modal" name="chief_id" id="chief_id">
+                                <select class="form-select select2bs4-create-modal select-employee no-manual" name="chief_id" id="chief_id">
                                     <option value="">Pilih Chief</option>
                                     @foreach ($employeesChief as $employeeChief)
                                         <option value="{{ $employeeChief->enroll_id }}" data-nik="{{ $employeeChief->nik ? $employeeChief->nik : '' }}" data-name="{{ $employeeChief->employee_name ? $employeeChief->employee_name : '' }}">{{ $employeeChief->nik." - ".$employeeChief->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['chief'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="chief_nik" id="chief_nik" readonly>
                                 <input type="hidden" class="form-control" name="chief_name" id="chief_name" readonly>
                             </div>
                             <div class="col-md-12">
-                                <label class="form-label">Leader</label>
-                                <select class="form-select select2bs4-create-modal" name="leader_id" id="leader_id">
+                                <label class="form-label">Leader <span class="text-danger">*</span><small class="text-muted ps-3"><br>(Jika karyawan belum terdaftar, ketik namanya di kotak pencarian, lalu pilih <b>NAMA (tidak terdaftar)</b>)</small></label>
+                                <select class="form-select select2bs4-create-modal select-employee" name="leader_id" id="leader_id" required>
                                     <option value="">Pilih Leader</option>
                                     @foreach ($employeesLeader as $employeeLeader)
                                         <option value="{{ $employeeLeader->enroll_id }}" data-nik="{{ $employeeLeader->nik ? $employeeLeader->nik : '' }}" data-name="{{ $employeeLeader->employee_name ? $employeeLeader->employee_name : '' }}">{{ $employeeLeader->nik." - ".$employeeLeader->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['leader'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="leader_nik" id="leader_nik" readonly>
@@ -162,10 +168,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">IE</label>
-                                <select class="form-select select2bs4-create-modal" name="ie_id" id="ie_id">
+                                <select class="form-select select2bs4-create-modal select-employee no-manual" name="ie_id" id="ie_id">
                                     <option value="">Pilih IE</option>
                                     @foreach ($employeesIe as $employeeIe)
                                         <option value="{{ $employeeIe->enroll_id }}" data-nik="{{ $employeeIe->nik ? $employeeIe->nik : '' }}" data-name="{{ $employeeIe->employee_name ? $employeeIe->employee_name : '' }}">{{ $employeeIe->nik." - ".$employeeIe->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['ie'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="ie_nik" id="ie_nik" readonly>
@@ -173,10 +182,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Leader QC</label>
-                                <select class="form-select select2bs4-create-modal" name="leaderqc_id" id="leaderqc_id">
+                                <select class="form-select select2bs4-create-modal select-employee no-manual" name="leaderqc_id" id="leaderqc_id">
                                     <option value="">Pilih Leader QC</option>
                                     @foreach ($employeesLeaderQc as $employeeQc)
                                         <option value="{{ $employeeQc->enroll_id }}" data-nik="{{ $employeeQc->nik ? $employeeQc->nik : '' }}" data-name="{{ $employeeQc->employee_name ? $employeeQc->employee_name : '' }}">{{ $employeeQc->nik." - ".$employeeQc->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['leaderqc'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="leaderqc_nik" id="leaderqc_nik" readonly>
@@ -184,10 +196,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Mechanic</label>
-                                <select class="form-select select2bs4-create-modal" name="mechanic_id" id="mechanic_id">
+                                <select class="form-select select2bs4-create-modal select-employee no-manual" name="mechanic_id" id="mechanic_id">
                                     <option value="">Pilih Mechanic</option>
                                     @foreach ($employeesMechanic as $employeeMech)
                                         <option value="{{ $employeeMech->enroll_id }}" data-nik="{{ $employeeMech->nik ? $employeeMech->nik : '' }}" data-name="{{ $employeeMech->employee_name ? $employeeMech->employee_name : '' }}">{{ $employeeMech->nik." - ".$employeeMech->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['mechanic'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="mechanic_nik" id="mechanic_nik" readonly>
@@ -195,10 +210,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Technical</label>
-                                <select class="form-select select2bs4-create-modal" name="technical_id" id="technical_id">
+                                <select class="form-select select2bs4-create-modal select-employee no-manual" name="technical_id" id="technical_id">
                                     <option value="">Pilih Technical</option>
                                     @foreach ($employeesTechnical as $employeeTech)
                                         <option value="{{ $employeeTech->enroll_id }}" data-nik="{{ $employeeTech->nik ? $employeeTech->nik : '' }}" data-name="{{ $employeeTech->employee_name ? $employeeTech->employee_name : '' }}">{{ $employeeTech->nik." - ".$employeeTech->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['technical'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="technical_nik" id="technical_nik" readonly>
@@ -247,21 +265,27 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Chief</label>
-                                <select class="form-select select2bs4-edit-modal" name="edit_chief_id" id="edit_chief_id">
+                                <select class="form-select select2bs4-edit-modal select-employee no-manual" name="edit_chief_id" id="edit_chief_id">
                                     <option value="">Pilih Chief</option>
                                     @foreach ($employeesChief as $employee)
                                         <option value="{{ $employee->enroll_id }}" data-nik="{{ $employee->nik }}" data-name="{{ $employee->employee_name }}">{{ $employee->nik." - ".$employee->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['chief'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="edit_chief_nik" id="edit_chief_nik" readonly>
                                 <input type="hidden" class="form-control" name="edit_chief_name" id="edit_chief_name" readonly>
                             </div>
                             <div class="col-md-12">
-                                <label class="form-label">Leader</label>
-                                <select class="form-select select2bs4-edit-modal" name="edit_leader_id" id="edit_leader_id">
+                                <label class="form-label">Leader <span class="text-danger">*</span><small class="text-muted ps-3"><br>(Jika karyawan belum terdaftar, ketik namanya di kotak pencarian, lalu pilih <b>NAMA (tidak terdaftar)</b>)</small></label>
+                                <select class="form-select select2bs4-edit-modal select-employee" name="edit_leader_id" id="edit_leader_id" required>
                                     <option value="">Pilih Leader</option>
                                     @foreach ($employeesLeader as $employee)
                                         <option value="{{ $employee->enroll_id }}" data-nik="{{ $employee->nik }}" data-name="{{ $employee->employee_name }}">{{ $employee->nik." - ".$employee->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['leader'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="edit_leader_nik" id="edit_leader_nik" readonly>
@@ -269,10 +293,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">IE</label>
-                                <select class="form-select select2bs4-edit-modal" name="edit_ie_id" id="edit_ie_id">
+                                <select class="form-select select2bs4-edit-modal select-employee no-manual" name="edit_ie_id" id="edit_ie_id">
                                     <option value="">Pilih IE</option>
                                     @foreach ($employeesIe as $employee)
                                         <option value="{{ $employee->enroll_id }}" data-nik="{{ $employee->nik }}" data-name="{{ $employee->employee_name }}">{{ $employee->nik." - ".$employee->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['ie'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="edit_ie_nik" id="edit_ie_nik" readonly>
@@ -280,10 +307,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Leader QC</label>
-                                <select class="form-select select2bs4-edit-modal" name="edit_leaderqc_id" id="edit_leaderqc_id">
+                                <select class="form-select select2bs4-edit-modal select-employee no-manual" name="edit_leaderqc_id" id="edit_leaderqc_id">
                                     <option value="">Pilih Leader QC</option>
                                     @foreach ($employeesLeaderQc as $employee)
                                         <option value="{{ $employee->enroll_id }}" data-nik="{{ $employee->nik }}" data-name="{{ $employee->employee_name }}">{{ $employee->nik." - ".$employee->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['leaderqc'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="edit_leaderqc_nik" id="edit_leaderqc_nik" readonly>
@@ -291,10 +321,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Mechanic</label>
-                                <select class="form-select select2bs4-edit-modal" name="edit_mechanic_id" id="edit_mechanic_id">
+                                <select class="form-select select2bs4-edit-modal select-employee no-manual" name="edit_mechanic_id" id="edit_mechanic_id">
                                     <option value="">Pilih Mechanic</option>
                                     @foreach ($employeesMechanic as $employee)
                                         <option value="{{ $employee->enroll_id }}" data-nik="{{ $employee->nik }}" data-name="{{ $employee->employee_name }}">{{ $employee->nik." - ".$employee->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['mechanic'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="edit_mechanic_nik" id="edit_mechanic_nik" readonly>
@@ -302,10 +335,13 @@
                             </div>
                             <div class="col-md-12">
                                 <label class="form-label">Technical</label>
-                                <select class="form-select select2bs4-edit-modal" name="edit_technical_id" id="edit_technical_id">
+                                <select class="form-select select2bs4-edit-modal select-employee no-manual" name="edit_technical_id" id="edit_technical_id">
                                     <option value="">Pilih Technical</option>
                                     @foreach ($employeesTechnical as $employee)
                                         <option value="{{ $employee->enroll_id }}" data-nik="{{ $employee->nik }}" data-name="{{ $employee->employee_name }}">{{ $employee->nik." - ".$employee->employee_name }}</option>
+                                    @endforeach
+                                    @foreach ($manualEmployees['technical'] as $manualName)
+                                        <option value="manual:{{ $manualName }}" data-nik="" data-name="{{ $manualName }}">{{ $manualName }} (tidak terdaftar)</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" class="form-control" name="edit_technical_nik" id="edit_technical_nik" readonly>
@@ -387,14 +423,69 @@
         $('.select2bs4').select2({
             theme: 'bootstrap4'
         })
-        $('.select2bs4-create-modal').select2({
+        $('.select2bs4-create-modal:not(.select-employee)').select2({
             theme: 'bootstrap4',
             dropdownParent: $('#storeMasterLineModal')
         })
-        $('.select2bs4-edit-modal').select2({
+        $('.select2bs4-edit-modal:not(.select-employee)').select2({
             theme: 'bootstrap4',
             dropdownParent: $('#updateMasterLineModal')
         })
+
+        // Karyawan : bisa memilih dari daftar atau mengetik nama yang tidak terdaftar.
+        // Nama tidak terdaftar memakai value "manual:NAMA" (di controller disimpan tanpa id & nik).
+        //
+        // Untuk mematikan nama tidak terdaftar, tambahkan class "no-manual" pada :
+        // - <select> karyawan : hanya jabatan itu
+        // - <form>            : semua jabatan di form itu
+        // Untuk import excel diatur di MasterLineController::IMPORT_MANUAL_ROLES
+        const manualPrefix = "manual:";
+        const employeeRoles = ["chief", "leader", "ie", "leaderqc", "mechanic", "technical"];
+
+        function normalizeEmployeeName(name) {
+            return String(name ?? "").replace(/["<>\\]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
+        }
+
+        function isManualAllowed(select) {
+            return $(select).closest(".no-manual").length === 0;
+        }
+
+        function initEmployeeSelect(selector, modal) {
+            $(modal).find(".manual-hint").toggle($(selector).toArray().some(isManualAllowed));
+
+            $(selector).each(function () {
+                let select = $(this);
+                let allowManual = isManualAllowed(select);
+
+                if (!allowManual) {
+                    select.find(`option[value^="${manualPrefix}"]`).remove();
+                }
+
+                select.select2({
+                    theme: 'bootstrap4',
+                    dropdownParent: $(modal),
+                    tags: allowManual,
+                    createTag: function (params) {
+                        let name = normalizeEmployeeName(params.term);
+
+                        // nama yang sudah ada di daftar harus dipilih dari daftar
+                        let exist = select.find("option").not("[data-select2-tag]").toArray().some((option) => normalizeEmployeeName(option.getAttribute("data-name")) === name);
+                        if (!name || exist) {
+                            return null;
+                        }
+
+                        return { id: manualPrefix + name, text: name + " (tidak terdaftar)" };
+                    },
+                    insertTag: function (data, tag) {
+                        // paling bawah, supaya karyawan terdaftar tampil lebih dulu
+                        data.push(tag);
+                    }
+                });
+            });
+        }
+
+        initEmployeeSelect('.select2bs4-create-modal.select-employee', '#storeMasterLineModal');
+        initEmployeeSelect('.select2bs4-edit-modal.select-employee', '#updateMasterLineModal');
     </script>
 
     {{-- General --}}
@@ -463,7 +554,7 @@
                     render: (data, type, row, meta) => {
                         return `
                             <div class='d-flex gap-1 justify-content-center'>
-                                <a class='btn btn-primary btn-sm' data-bs-toggle="modal" data-bs-target="#updateMasterLineModal" onclick='editData(` + JSON.stringify(row) + `, "updateMasterLineModal");'>
+                                <a class='btn btn-primary btn-sm' data-bs-toggle="modal" data-bs-target="#updateMasterLineModal" onclick='editMasterLine(` + JSON.stringify(row) + `);'>
                                     <i class='fa fa-edit'></i>
                                 </a>
                                 <a class='btn btn-danger btn-sm' data='`+JSON.stringify(row)+`' data-url='{{ route('destroy-master-line') }}/`+row['id']+`' onclick='deleteData(this)'>
@@ -496,72 +587,72 @@
             $("#line_name").val($("#line_id").find(":selected").text());
         })
 
-        $("#chief_id").on("change", function () {
-            $("#chief_nik").val($("#chief_id").find(":selected").attr("data-nik"));
-            $("#chief_name").val($("#chief_id").find(":selected").attr("data-name"));
-        })
+        // Isi nik & nama (create & edit) sesuai karyawan yang dipilih
+        const employeePrefixes = ["", "edit_"];
+        employeePrefixes.forEach((prefix) => {
+            employeeRoles.forEach((role) => {
+                let select = $("#" + prefix + role + "_id");
 
-        $("#leader_id").on("change", function () {
-            $("#leader_nik").val($("#leader_id").find(":selected").attr("data-nik"));
-            $("#leader_name").val($("#leader_id").find(":selected").attr("data-name"));
-        })
+                select.on("change", function () {
+                    let value = select.val() ?? "";
+                    let selected = select.find(":selected");
+                    let isManual = value.startsWith(manualPrefix);
 
+                    $("#" + prefix + role + "_nik").val(selected.attr("data-nik") ?? "");
+                    $("#" + prefix + role + "_name").val(isManual ? value.slice(manualPrefix.length) : (selected.attr("data-name") ?? ""));
+                });
+            });
+        });
 
-        $("#ie_id").on("change", function () {
-            $("#ie_nik").val($("#ie_id").find(":selected").attr("data-nik"));
-            $("#ie_name").val($("#ie_id").find(":selected").attr("data-name"));
-        })
+        // Setelah disimpan form di-reset : line dikosongkan, karyawan tetap memakai pilihan terakhir (id, nik & nama ikut sama)
+        document.getElementById("store-master-line").addEventListener("reset", function () {
+            let lastEmployees = employeeRoles.map((role) => $("#" + role + "_id").val());
 
-        $("#leaderqc_id").on("change", function () {
-            $("#leaderqc_nik").val($("#leaderqc_id").find(":selected").attr("data-nik"));
-            $("#leaderqc_name").val($("#leaderqc_id").find(":selected").attr("data-name"));
-        })
-
-        $("#mechanic_id").on("change", function () {
-            $("#mechanic_nik").val($("#mechanic_id").find(":selected").attr("data-nik"));
-            $("#mechanic_name").val($("#mechanic_id").find(":selected").attr("data-name"));
-        })
-
-        $("#technical_id").on("change", function () {
-            $("#technical_nik").val($("#technical_id").find(":selected").attr("data-nik"));
-            $("#technical_name").val($("#technical_id").find(":selected").attr("data-name"));
-        })
-
+            setTimeout(() => {
+                employeeRoles.forEach((role, i) => $("#" + role + "_id").val(lastEmployees[i]).trigger("change"));
+                $("#line_id").val("").trigger("change");
+            }, 0);
+        });
         // EDIT SELECT2
         $("#edit_line_id").on("change", function () {
             $("#edit_line_name").val($("#edit_line_id").find(":selected").text());
         })
 
-        $("#edit_chief_id").on("change", function () {
-            $("#edit_chief_nik").val($("#edit_chief_id").find(":selected").attr("data-nik"));
-            $("#edit_chief_name").val($("#edit_chief_id").find(":selected").attr("data-name"));
-        })
+        // Pastikan karyawan pada data yang diedit ada di pilihan (nama tidak terdaftar / karyawan yang sudah keluar dari daftar)
+        function editMasterLine(row) {
+            let data = { ...row };
 
-        $("#edit_leader_id").on("change", function () {
-            $("#edit_leader_nik").val($("#edit_leader_id").find(":selected").attr("data-nik"));
-            $("#edit_leader_name").val($("#edit_leader_id").find(":selected").attr("data-name"));
-        })
+            // buang pilihan tambahan dari data yang diedit sebelumnya
+            $("#updateMasterLineModal option[data-from-row]").remove();
 
-        $("#edit_ie_id").on("change", function () {
-            $("#edit_ie_nik").val($("#edit_ie_id").find(":selected").attr("data-nik"));
-            $("#edit_ie_name").val($("#edit_ie_id").find(":selected").attr("data-name"));
-        })
+            employeeRoles.forEach((role) => {
+                let id = data[role + "_id"];
+                let nik = data[role + "_nik"] ?? "";
+                let name = data[role + "_name"] ?? "";
+                let select = $("#edit_" + role + "_id");
+                let options = select.find("option").toArray();
 
-        $("#edit_leaderqc_id").on("change", function () {
-            $("#edit_leaderqc_nik").val($("#edit_leaderqc_id").find(":selected").attr("data-nik"));
-            $("#edit_leaderqc_name").val($("#edit_leaderqc_id").find(":selected").attr("data-name"));
-        })
+                // data lama : nik terisi tapi id kosong
+                if (!id && nik) {
+                    id = options.find((option) => option.getAttribute("data-nik") === nik)?.value;
+                }
 
-        $("#edit_mechanic_id").on("change", function () {
-            $("#edit_mechanic_nik").val($("#edit_mechanic_id").find(":selected").attr("data-nik"));
-            $("#edit_mechanic_name").val($("#edit_mechanic_id").find(":selected").attr("data-name"));
-        })
+                if (!id) {
+                    id = name ? manualPrefix + name : "";
+                }
 
-        $("#edit_technical_id").on("change", function () {
-            $("#edit_technical_nik").val($("#edit_technical_id").find(":selected").attr("data-nik"));
-            $("#edit_technical_name").val($("#edit_technical_id").find(":selected").attr("data-name"));
-        })
+                id = String(id);
 
+                if (id && !options.some((option) => option.value === id)) {
+                    let label = nik ? nik + " - " + name : name + " (tidak terdaftar)";
+                    $(new Option(label, id)).attr({ "data-nik": nik, "data-name": name, "data-from-row": "1" }).appendTo(select);
+                }
+
+                data[role + "_id"] = id;
+            });
+
+            editData(data, "updateMasterLineModal");
+        }
         function updateImage() {
             Swal.fire({
                 icon: 'info',
@@ -797,13 +888,13 @@
                         Swal.fire({
                             icon: "success",
                             title: "Berhasil",
-                            message: response.message
+                            html: response.message
                         });
                     } else {
                         Swal.fire({
                             icon: "error",
                             title: "Gagal",
-                            message: response.message
+                            html: response.message
                         });
                     }
 
@@ -811,14 +902,14 @@
                     datatableTmpReload();
                 },
                 error: function (jqXHR) {
-                    document.getElementById("loading").classList.remove("d-none");
+                    document.getElementById("loading").classList.add("d-none");
 
                     console.error(jqXHR);
 
                     Swal.fire({
                         icon: "error",
                         title: "Gagal",
-                        message: "Terjadi Kesalahan"
+                        html: "Terjadi Kesalahan"
                     });
 
                     datatableReload();

@@ -365,6 +365,7 @@
                             let lineLeaderList = [];
                             let currentLeader = {
                                 "tanggal": element[0].tanggal,
+                                "leader_key": element[0].leader_nik || element[0].leader_name || 'KOSONG',
                                 "leader_nik": element[0].leader_nik,
                                 "leader_name": (element[0].leader_name ? element[0].leader_name.split(" ")[0] : "KOSONG"),
                             };
@@ -379,7 +380,7 @@
                                 res[value.tanggal].output += Number(value.output);
                                 res[value.tanggal].rft += Number(value.rft);
 
-                                if (value.leader_nik != currentLeader.leader_nik) {
+                                if ((value.leader_nik || value.leader_name || 'KOSONG') != currentLeader.leader_key) {
                                     lineLeaderList.push(
                                             {
                                             x: formatDateTick(currentLeader.tanggal),
@@ -394,6 +395,7 @@
 
                                 currentLeader = {
                                     "tanggal": value.tanggal,
+                                    "leader_key": value.leader_nik || value.leader_name || 'KOSONG',
                                     "leader_nik": value.leader_nik,
                                     "leader_name": (value.leader_name ? value.leader_name.split(" ")[0] : 'KOSONG'),
                                 };
@@ -455,6 +457,7 @@
                         let lineLeaderList = [];
                         let currentLeader = {
                             "tanggal": element[0].tanggal,
+                            "leader_key": element[0].leader_nik || element[0].leader_name || 'KOSONG',
                             "leader_nik": element[0].leader_nik,
                             "leader_name": (element[0].leader_name ? element[0].leader_name.split(" ")[0] : "KOSONG"),
                         };
@@ -469,7 +472,7 @@
                             res[value.tanggal].output += Number(value.output);
                             res[value.tanggal].rft += Number(value.rft);
 
-                            if (value.leader_nik != currentLeader.leader_nik) {
+                            if ((value.leader_nik || value.leader_name || 'KOSONG') != currentLeader.leader_key) {
                                 lineLeaderList.push(
                                         {
                                         x: formatDateTick(currentLeader.tanggal),
@@ -484,6 +487,7 @@
 
                             currentLeader = {
                                 "tanggal": value.tanggal,
+                                "leader_key": value.leader_nik || value.leader_name || 'KOSONG',
                                 "leader_nik": value.leader_nik,
                                 "leader_name": (value.leader_name ? value.leader_name.split(" ")[0] : 'KOSONG'),
                             };

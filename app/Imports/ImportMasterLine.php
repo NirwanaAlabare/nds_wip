@@ -9,6 +9,7 @@ use App\Models\SignalBit\MasterPlan;
 use App\Models\SignalBit\MasterLine;
 use App\Models\SignalBit\UserLine;
 use App\Models\Hris\MasterEmployee;
+use App\Models\SignalBit\EmployeeLine;
 use App\Models\SignalBit\EmployeeLineTmp;
 use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Concerns\WithStartRow;
@@ -21,6 +22,30 @@ class ImportMasterLine implements ToCollection, WithStartRow
     public function startRow(): int
     {
         return 2;
+    }
+
+    /**
+     * Cari karyawan : id -> nama persis -> sebagian nama (hanya kalau yang cocok tepat satu orang).
+     * Kalau tidak ketemu, nama dari excel disimpan sebagai karyawan tidak terdaftar.
+     */
+    private function findEmployee($id, $name)
+    {
+        $id = trim((string) $id);
+        $name = EmployeeLine::normalizeEmployeeName($name);
+
+        $employee = $id !== "" ? MasterEmployee::where("enroll_id", $id)->first() : null;
+        if ($employee || !$name) {
+            return $employee;
+        }
+
+        $employee = MasterEmployee::where("employee_name", $name)->orderByRaw("status_aktif = 'AKTIF' desc")->first();
+        if ($employee) {
+            return $employee;
+        }
+
+        $employees = MasterEmployee::where("employee_name", "LIKE", "%".addcslashes($name, "%_\\")."%")->limit(2)->get();
+
+        return $employees->count() == 1 ? $employees->first() : null;
     }
 
     public function collection(Collection $rows)
@@ -104,32 +129,32 @@ class ImportMasterLine implements ToCollection, WithStartRow
                 ]);
 
                 if ($storeMasterPlan) {
-                    $chief = MasterEmployee::where("enroll_id", $chief_id)->first() ?? MasterEmployee::where("employee_name", "LIKE", "%".$chief_name."%")->first();
-                    $leader = MasterEmployee::where("enroll_id", $leader_id)->first() ?? MasterEmployee::where("employee_name", "LIKE", "%".$leader_name."%")->first();
-                    $ie = MasterEmployee::where("enroll_id", $ie_id)->first() ?? MasterEmployee::where("employee_name", "LIKE", "%".$ie_name."%")->first();
-                    $leaderqc = MasterEmployee::where("enroll_id", $leaderqc_id)->first() ?? MasterEmployee::where("employee_name", "LIKE", "%".$leaderqc_name."%")->first();
-                    $mechanic = MasterEmployee::where("enroll_id", $mechanic_id)->first() ?? MasterEmployee::where("employee_name", "LIKE", "%".$mechanic_name."%")->first();
-                    $technical = MasterEmployee::where("enroll_id", $technical_id)->first() ?? MasterEmployee::where("employee_name", "LIKE", "%".$technical_name."%")->first();
+                    $chief = $this->findEmployee($chief_id, $chief_name);
+                    $leader = $this->findEmployee($leader_id, $leader_name);
+                    $ie = $this->findEmployee($ie_id, $ie_name);
+                    $leaderqc = $this->findEmployee($leaderqc_id, $leaderqc_name);
+                    $mechanic = $this->findEmployee($mechanic_id, $mechanic_name);
+                    $technical = $this->findEmployee($technical_id, $technical_name);
 
                     $updateEmployeeLine = EmployeeLineTmp::where("id", $storeMasterPlan->id)->update([
                         "chief_id" => $chief ? $chief->enroll_id : null,
                         "chief_nik" => $chief ? $chief->nik : null,
-                        "chief_name" => $chief ? $chief->employee_name : null,
+                        "chief_name" => $chief ? $chief->employee_name : EmployeeLine::normalizeEmployeeName($chief_name),
                         "leader_id" => $leader ? $leader->enroll_id : null,
                         "leader_nik" => $leader ? $leader->nik : null,
-                        "leader_name" => $leader ? $leader->employee_name : null,
+                        "leader_name" => $leader ? $leader->employee_name : EmployeeLine::normalizeEmployeeName($leader_name),
                         "ie_id" => $ie ? $ie->enroll_id : null,
                         "ie_nik" => $ie ? $ie->nik : null,
-                        "ie_name" => $ie ? $ie->employee_name : null,
+                        "ie_name" => $ie ? $ie->employee_name : EmployeeLine::normalizeEmployeeName($ie_name),
                         "leaderqc_id" => $leaderqc ? $leaderqc->enroll_id : null,
                         "leaderqc_nik" => $leaderqc ? $leaderqc->nik : null,
-                        "leaderqc_name" => $leaderqc ? $leaderqc->employee_name : null,
+                        "leaderqc_name" => $leaderqc ? $leaderqc->employee_name : EmployeeLine::normalizeEmployeeName($leaderqc_name),
                         "mechanic_id" => $mechanic ? $mechanic->enroll_id : null,
                         "mechanic_nik" => $mechanic ? $mechanic->nik : null,
-                        "mechanic_name" => $mechanic ? $mechanic->employee_name : null,
+                        "mechanic_name" => $mechanic ? $mechanic->employee_name : EmployeeLine::normalizeEmployeeName($mechanic_name),
                         "technical_id" => $technical ? $technical->enroll_id : null,
                         "technical_nik" => $technical ? $technical->nik : null,
-                        "technical_name" => $technical ? $technical->employee_name : null,
+                        "technical_name" => $technical ? $technical->employee_name : EmployeeLine::normalizeEmployeeName($technical_name),
                     ]);
 
                     \Log::info("Import Master Line on 'store_master_Line_tmp' ROW :".$i);

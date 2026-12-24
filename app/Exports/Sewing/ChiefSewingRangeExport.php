@@ -95,22 +95,22 @@ class ChiefSewingRangeExport implements FromView, ShouldAutoSize, WithCharts
                     ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
                 group by
                     tanggal,
-                    leader_id,
-                    chief_id,
+                    COALESCE(leader_id, leader_name),
+                    COALESCE(chief_id, chief_name),
                     line_id
                 order by
-                    chief_id asc,
+                    COALESCE(chief_id, chief_name) asc,
                     tanggal asc
             ) chief_sewing
             group by
-                chief_id,
+                COALESCE(chief_id, chief_name),
                 tanggal
             order by
-                chief_id,
+                COALESCE(chief_id, chief_name),
                 tanggal
         "));
 
-        $this->rowCount = $chiefPerformance->sortBy("tanggal")->groupBy("chief_nik")->count();
+        $this->rowCount = $chiefPerformance->sortBy("tanggal")->groupBy(fn ($row) => $row->chief_nik ?: $row->chief_name)->count();
         $alphabets = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z"];
         $colCount = $chiefPerformance->groupBy("tanggal")->count()+1;
         if ($colCount > (count($alphabets)-1)) {

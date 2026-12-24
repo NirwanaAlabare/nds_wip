@@ -34,11 +34,13 @@
             return $color;
         }
 
-        $chiefGroups = $chiefPerformance->groupBy("chief_nik");
+        // Group per NIK, kalau NIK kosong pakai nama
+        $chiefPerformance->each(function ($row) { $row->chief_key = $row->chief_nik ?: $row->chief_name; });
+        $chiefGroups = $chiefPerformance->groupBy("chief_key");
 
         $chiefGroup = $chiefGroups->map(function ($group) {
             return [
-                'chief_nik' => $group->first()->chief_nik, // opposition_id is constant inside the same group, so just take the first or whatever.
+                'chief_key' => $group->first()->chief_key, // opposition_id is constant inside the same group, so just take the first or whatever.
                 'chief_name' => $group->first()->chief_name, // opposition_id is constant inside the same group, so just take the first or whatever.
                 'total_rft' => $group->sum('rft'),
                 'total_output' => $group->sum('output'),
@@ -75,8 +77,8 @@
                         <td style="font-weight: 800;text-align: center;color: #ffffff;">{{ $chief['chief_name'] }}</td>
                         @foreach ($chiefPerformance->sortBy("tanggal")->groupBy("tanggal") as $dailyDate)
                             @php
-                                $thisMinsProd = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_prod");
-                                $thisMinsAvail = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_avail");
+                                $thisMinsProd = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_prod");
+                                $thisMinsAvail = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_avail");
 
                                 $thisEff = ($thisMinsAvail > 0 ? round(($thisMinsProd/$thisMinsAvail)*100, 2) : 0);
                             @endphp
@@ -116,8 +118,8 @@
                         <td style="font-weight: 800;text-align: center;color: #ffffff;">{{ $chief['chief_name'] }}</td>
                         @foreach ($chiefPerformance->sortBy("tanggal")->groupBy("tanggal") as $dailyDate)
                             @php
-                                $thisRft = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("rft");
-                                $thisOutput = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("output");
+                                $thisRft = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("rft");
+                                $thisOutput = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("output");
 
                                 $thisRftRate = ($thisOutput > 0 ? round(($thisRft/$thisOutput)*100, 2) : 0);
                             @endphp
@@ -188,10 +190,10 @@
                             @endphp
                             @foreach ($chiefPerformance->sortBy("tanggal")->groupBy("tanggal") as $dailyDate)
                                 @php
-                                    $thisRft = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("rft");
-                                    $thisOutput = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("output");
-                                    $thisMinsProd = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_prod");
-                                    $thisMinsAvail = $chiefPerformance->where('chief_nik', $chief['chief_nik'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_avail");
+                                    $thisRft = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("rft");
+                                    $thisOutput = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("output");
+                                    $thisMinsProd = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_prod");
+                                    $thisMinsAvail = $chiefPerformance->where('chief_key', $chief['chief_key'])->where('tanggal', $dailyDate->first()->tanggal)->sum("mins_avail");
 
                                     $thisRftRate = ($thisOutput > 0 ? round(($thisRft/$thisOutput)*100, 2) : 0);
                                     $thisEff = ($thisMinsAvail > 0 ? round(($thisMinsProd/$thisMinsAvail)*100, 2) : 0);

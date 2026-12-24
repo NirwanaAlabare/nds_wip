@@ -706,11 +706,11 @@ class DashboardWipLineController extends Controller
                 ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
             group by
                 tanggal,
-                leader_id,
-                chief_id,
+                COALESCE(leader_id, leader_name),
+                COALESCE(chief_id, chief_name),
                 line_id
             order by
-                chief_id asc,
+                COALESCE(chief_id, chief_name) asc,
                 tanggal asc
         ");
 
@@ -1347,13 +1347,13 @@ class DashboardWipLineController extends Controller
                 ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
             group by
                 tanggal,
-                technical_id,
-                mechanic_id,
-                leaderqc_id,
-                ie_id,
-                chief_id
+                COALESCE(technical_id, technical_name),
+                COALESCE(mechanic_id, mechanic_name),
+                COALESCE(leaderqc_id, leaderqc_name),
+                COALESCE(ie_id, ie_name),
+                COALESCE(chief_id, chief_name)
             order by
-                chief_id asc,
+                COALESCE(chief_id, chief_name) asc,
                 tanggal asc
         ");
 
@@ -1693,11 +1693,11 @@ class DashboardWipLineController extends Controller
                 ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
             group by
                 tanggal,
-                leader_nik,
-                chief_nik,
+                COALESCE(leader_nik, leader_name),
+                COALESCE(chief_nik, chief_name),
                 line_id
             order by
-                chief_nik asc,
+                COALESCE(chief_nik, chief_name) asc,
                 tanggal asc
         ");
 
@@ -1869,7 +1869,7 @@ class DashboardWipLineController extends Controller
                         output.tgl_output
                 ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
             group by
-                chief_nik
+                COALESCE(chief_nik, chief_name)
             order by
                 rft_efficiency desc
         ");
@@ -2034,7 +2034,7 @@ class DashboardWipLineController extends Controller
                         output.tgl_output
                 ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
             group by
-                leader_nik
+                COALESCE(leader_nik, leader_name)
             order by
                 rft_efficiency desc
         ");

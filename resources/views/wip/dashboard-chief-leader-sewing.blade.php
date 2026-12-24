@@ -220,7 +220,7 @@
 
         function processAllLeaderData(data) {
             // leader group by
-            let leaderEfficiency = objectValues(objectGroupBy(data, ({ leader_nik }) => leader_nik));
+            let leaderEfficiency = objectValues(objectGroupBy(data, ({ leader_nik, leader_name }) => leader_nik || leader_name || 'KOSONG'));
             leaderEfficiency = leaderEfficiency.map(element => {
                 let total_mins_avail = 0;
                 let total_mins_prod = 0;
@@ -240,7 +240,7 @@
                 let totalRft = total_output >= 1 ? (total_rft/total_output*100) : 0;
 
                 return {
-                    "id": element[0].leader_nik,
+                    "id": element[0].leader_nik || element[0].leader_name || 'KOSONG',
                     "totalValue": totalEfficiency+totalRft,
                 }
             });
@@ -261,7 +261,7 @@
 
         function processLeaderData(data) {
             // leader group by
-            let leaderEfficiency = objectValues(objectGroupBy(data, ({ leader_nik }) => leader_nik));
+            let leaderEfficiency = objectValues(objectGroupBy(data, ({ leader_nik, leader_name }) => leader_nik || leader_name || 'KOSONG'));
             leaderEfficiency = leaderEfficiency.map(element => {
                 let total_mins_avail = 0;
                 let total_mins_prod = 0;
@@ -281,7 +281,7 @@
                 let totalRft = total_output >= 1 ? (total_rft/total_output*100) : 0;
 
                 return {
-                    "id": element[0].leader_nik,
+                    "id": element[0].leader_nik || element[0].leader_name || 'KOSONG',
                     "totalValue": totalEfficiency+totalRft,
                 }
             });
@@ -311,6 +311,7 @@
                 let lineLeaderList = [];
                 let currentLeader = {
                     "tanggal": element[0].tanggal,
+                    "leader_key": element[0].leader_nik || element[0].leader_name || 'KOSONG',
                     "leader_nik": element[0].leader_nik,
                     "leader_name": (element[0].leader_name ? element[0].leader_name.split(" ")[0] : "KOSONG"),
                 };
@@ -325,7 +326,7 @@
                     res[value.tanggal].output += Number(value.output);
                     res[value.tanggal].rft += Number(value.rft);
 
-                    if (value.leader_nik != currentLeader.leader_nik) {
+                    if ((value.leader_nik || value.leader_name || 'KOSONG') != currentLeader.leader_key) {
                         lineLeaderList.push(
                                 {
                                 x: formatDateTick(currentLeader.tanggal),
@@ -343,6 +344,7 @@
 
                     currentLeader = {
                         "tanggal": value.tanggal,
+                        "leader_key": value.leader_nik || value.leader_name || 'KOSONG',
                         "leader_nik": value.leader_nik,
                         "leader_name": (value.leader_name ? value.leader_name.split(" ")[0] : 'KOSONG'),
                     };
@@ -351,9 +353,9 @@
                 }, {});
 
                 // get leader
-                let leaderRank = allLeaderData.map(e => e.id).indexOf(element[element.length-1].leader_nik ? element[element.length-1].leader_nik : null);
+                let leaderRank = allLeaderData.map(e => e.id).indexOf(element[element.length-1].leader_nik || element[element.length-1].leader_name || 'KOSONG');
 
-                lineDailyEfficiency.push({"id": element[element.length-1].leader_id ? element[element.length-1].leader_id : 'KOSONG', "nik": element[element.length-1].leader_nik ? element[element.length-1].leader_nik : 'KOSONG', "name": element[element.length-1].leader_name ? element[element.length-1].leader_name : 'KOSONG', "leader_rank": leaderRank+1, "line": element[element.length-1].line_name, "data": dateOutput, "leaders": lineLeaderList, "chief_id": element[element.length-1].chief_id, "chief_nik": element[element.length-1].chief_nik});
+                lineDailyEfficiency.push({"id": element[element.length-1].leader_id ? element[element.length-1].leader_id : 'KOSONG', "nik": element[element.length-1].leader_nik ? element[element.length-1].leader_nik : 'KOSONG', "name": element[element.length-1].leader_name ? element[element.length-1].leader_name : 'KOSONG', "leader_rank": leaderRank+1, "line": element[element.length-1].line_name, "data": dateOutput, "leaders": lineLeaderList, "chief_id": element[element.length-1].chief_id, "chief_nik": element[element.length-1].chief_nik, "chief_key": element[element.length-1].chief_nik || element[element.length-1].chief_name || 'KOSONG'});
             });
 
             // Sort line output efficiency
@@ -394,7 +396,7 @@
                     document.getElementById('chief-leader-line-charts').innerHTML = "";
 
                     // Chief Group By
-                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik }) => chief_nik));
+                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik, chief_name }) => chief_nik || chief_name || 'KOSONG'));
 
                     let chiefLineEfficiency = [];
                     chiefEfficiency.forEach(element => {
@@ -419,7 +421,7 @@
                         let currentData = currentFilter.length > 0 ? currentFilter[0] : dateOutputFilter[dateOutputFilter.length-1];
 
                         // get line data
-                        let lineEfficiency = sortedLineEfficiency.filter((item) => item.chief_nik == currentData.chief_nik);
+                        let lineEfficiency = sortedLineEfficiency.filter((item) => item.chief_key == (currentData.chief_nik || currentData.chief_name || 'KOSONG'));
 
                         // total
                         let total_mins_avail = 0;
@@ -484,7 +486,7 @@
                     let allLeaderData = processAllLeaderData(response);
 
                     // Chief Group By
-                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik }) => chief_nik));
+                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik, chief_name }) => chief_nik || chief_name || 'KOSONG'));
 
                     let chiefLineEfficiency = [];
                     chiefEfficiency.forEach(element => {
@@ -509,7 +511,7 @@
                         let currentData = currentFilter.length > 0 ? currentFilter[0] : dateOutputFilter[dateOutputFilter.length-1];
 
                         // get line data
-                        let lineEfficiency = sortedLineEfficiency.filter((item) => item.chief_nik == currentData.chief_nik);
+                        let lineEfficiency = sortedLineEfficiency.filter((item) => item.chief_key == (currentData.chief_nik || currentData.chief_name || 'KOSONG'));
 
                         // total
                         let total_mins_avail = 0;
