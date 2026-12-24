@@ -6,7 +6,7 @@
 @endsection
 
 @section('content')
-    <h5 class="text-sb fw-bold"><i class="fa fa-unlock text-sb-secondary"></i> Stocker Bypass Log</h5>
+    <h5 class="text-sb fw-bold"><i class="fa fa-history text-sb-secondary"></i> Stocker Bypass History</h5>
 
     <div class="card card-body mb-3">
         <div class="d-flex justify-content-between align-items-end flex-wrap gap-3">

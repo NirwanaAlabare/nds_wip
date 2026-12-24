@@ -42,7 +42,7 @@
             <li>
                 <a href="{{ route('stocker-bypass-log') }}"
                     class="dropdown-item {{ $routeName == 'stocker-bypass-log' ? 'active' : '' }}">
-                    Stocker Bypass Log <i class="fa-solid fa-unlock"></i>
+                    Stocker Bypass History <i class="fa-solid fa-history"></i>
                 </a>
             </li>
         </ul>
