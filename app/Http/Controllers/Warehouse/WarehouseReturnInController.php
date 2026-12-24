@@ -20,6 +20,7 @@ use Carbon\Carbon;
  * Alur singkat:
  * 1. Cutting mengirim retur  -> baris baru di signalbit.retur_inmaterial_barcode_cutting
  *                               (received = 0, status PENDING). Ini "Antrian dari Cutting".
+ *    Retur harus di-approve dulu (approved = 1, menu Approve Retur Cutting) sebelum bisa diterima.
  * 2. Warehouse menerima      -> dibuat dokumen GK/RI seperti RI barcode biasa:
  *                               bpb, whs_inmaterial_fabric (+ _det), whs_lokasi_inmaterial.
  *                               Baris retur ditandai received = 1, status TERIMA, no_ri = nomor RI.
@@ -330,6 +331,8 @@ class WarehouseReturnInController extends Controller
                 ->map(function ($row) use ($lokasi) {
                     $lok = $lokasi->get($row['id_roll']);
                     $row['dipilih'] = true;
+                    // Sudah diterima di RI ini, tetap boleh disimpan ulang walaupun data lama belum di-approve
+                    $row['sudah_di_ri'] = true;
                     $row['qty_terima'] = $lok ? round($lok->qty_aktual, 2) : $row['qty_kirim'];
                     $row['kode_lok'] = $lok ? $lok->kode_lok : '';
                     return $row;
@@ -371,6 +374,10 @@ class WarehouseReturnInController extends Controller
                 'message' => $barcode . ' sudah diterima di ' . $retur->no_ri . ($ri ? ' (' . $ri->status . ')' : '') . ($lok ? ' · rak ' . $lok->kode_lok : '') . '.',
                 'ri_id' => $ri ? $ri->id : null,
             ], 400);
+        }
+
+        if ($retur->approved != 1) {
+            return response()->json(['message' => $barcode . ' belum di-approve, belum bisa diterima.'], 400);
         }
 
         return response()->json(['message' => $barcode . ' masih di antrian.']);
@@ -529,6 +536,9 @@ class WarehouseReturnInController extends Controller
             return DB::connection('mysql_sb')->transaction(function () use ($id, $tgl, $note, $lines, $user) {
                 DB::connection('mysql_sb')->enableQueryLog();
 
+                // Id retur yang sebelumnya sudah ada di RI yang diedit (boleh disimpan ulang tanpa cek approve)
+                $idDiRiLama = [];
+
                 if ($id) {
                     // ===== Edit: pakai nomor lama, isi dokumen dibuat ulang =====
                     $header = DB::connection('mysql_sb')->table('whs_inmaterial_fabric')
@@ -545,6 +555,8 @@ class WarehouseReturnInController extends Controller
                         'no_dok' => $header->no_dok,
                         'bpbno' => DB::connection('mysql_sb')->table('bpb')->where('bpbno_int', $header->no_dok)->value('bpbno'),
                     ];
+
+                    $idDiRiLama = CuttingReturnFabric::where('no_ri', $header->no_dok)->pluck('id')->all();
 
                     // Roll lama dikembalikan dulu ke antrian, lalu isi dokumen lama dihapus
                     $this->kembalikanKeAntrian($header->no_dok);
@@ -564,6 +576,12 @@ class WarehouseReturnInController extends Controller
                 $sudahDiterima = $returs->where('received', 1)->pluck('id_roll');
                 if ($sudahDiterima->count()) {
                     abort(400, 'Sudah diterima di RI lain: ' . $sudahDiterima->implode(', '));
+                }
+                $belumApprove = $returs->filter(function ($retur) use ($idDiRiLama) {
+                    return $retur->approved != 1 && !in_array($retur->id, $idDiRiLama);
+                })->pluck('id_roll');
+                if ($belumApprove->count()) {
+                    abort(400, 'Retur belum di-approve, belum bisa diterima: ' . $belumApprove->implode(', '));
                 }
 
                 // Data gudang per roll (WS, item, harga, dll) dari pengeluaran terakhir
@@ -909,6 +927,9 @@ class WarehouseReturnInController extends Controller
                 'item' => $g->itemdesc ?? '-',
                 'no_ws' => $g->no_ws ?? '-',
                 'ada_data_gudang' => (bool) $g,
+                // Retur baru bisa diterima Warehouse setelah di-approve (menu Approve Retur Cutting)
+                'approved' => $r->approved == 1,
+                'sudah_di_ri' => false,
             ];
         })->values();
     }

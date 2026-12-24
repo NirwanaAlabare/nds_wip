@@ -16,6 +16,7 @@ use App\Http\Controllers\Cutting\GantiRejectController;
 use App\Http\Controllers\Cutting\MasterPipingController;
 use App\Http\Controllers\Cutting\PenerimaanCuttingController;
 use App\Http\Controllers\Cutting\CuttingReturnController;
+use App\Http\Controllers\Cutting\CuttingApproveReturnController;
 use App\Http\Controllers\Cutting\PipingController;
 use App\Http\Controllers\Cutting\PipingLoadingController;
 use App\Http\Controllers\Cutting\PipingProcessController;
@@ -84,7 +85,22 @@ Route::middleware('auth')->group(function () {
         Route::get('/history', 'history')->name('history-cutting-return');
         Route::get('/export-history', 'exportHistory')->name('export-history-cutting-return');
         Route::post('/store', 'store')->name('store-cutting-return');
+        Route::put('/update/{id?}', 'update')->name('update-cutting-return');
         Route::delete('/destroy/{id?}', 'destroy')->name('destroy-cutting-return');
+    });
+
+    // Approve Retur Fabric Cutting
+    Route::controller(CuttingApproveReturnController::class)->prefix("cutting-approve-return")->middleware("role:admin")->group(function () {
+        Route::get('/', 'index')->name('cutting-approve-return');
+        Route::post('/cutting-return-data', 'cuttingReturnData')->name('cutting-approve-return-data');
+
+        Route::post('/approve/{id?}', 'approve')->name('approve-cutting-approve-return');
+        Route::post('/unapprove/{id?}', 'unapprove')->name('unapprove-cutting-approve-return');
+        Route::post('/reject/{id?}', 'reject')->name('reject-cutting-approve-return');
+
+        Route::post('/mass-approve', 'massApprove')->name('mass-approve-cutting-approve-return');
+        Route::post('/mass-unapprove', 'massUnapprove')->name('mass-unapprove-cutting-approve-return');
+        Route::post('/mass-reject', 'massReject')->name('mass-reject-cutting-approve-return');
     });
 
     // CUTTING :

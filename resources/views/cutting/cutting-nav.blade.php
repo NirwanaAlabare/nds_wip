@@ -58,6 +58,20 @@
     @strictmeja
         <li class="nav-item dropdown">
             <a href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
+                class="nav-link dropdown-toggle {{ $subPageGroup == 'cutting-approve' ? 'active' : '' }}">
+                Approve
+            </a>
+            <ul aria-labelledby="dropdownSubMenu2" class="dropdown-menu border-0 shadow">
+                <li>
+                    <a href="{{ route('cutting-approve-return') }}"
+                        class="dropdown-item {{ $routeName == 'cutting-approve-return' ? 'active' : '' }}">
+                        Approve Retur Fabric <i class="fas fa-thumbs-up fa-sm"></i>
+                    </a>
+                </li>
+            </ul>
+        </li>
+        <li class="nav-item dropdown">
+            <a href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
                 class="nav-link dropdown-toggle {{ $subPageGroup == 'cuttingplan-cutting' ? 'active' : '' }}">
                 Plan
             </a>

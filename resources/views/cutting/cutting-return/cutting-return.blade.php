@@ -163,6 +163,8 @@
         .rt .st.ok { color: var(--ok); background: #f0fdf4; border: 1px solid #bbf7d0; }
         .rt .st.pd { color: var(--warn); background: #fff7ed; border: 1px solid #fed7aa; }
         .rt .undo { border: 1px solid #fbcaca; background: #fff; color: #b91c1c; border-radius: 6px; padding: 3px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+        .rt .edq { border: 1px solid #c7d2fe; background: #fff; color: #3b3a8f; border-radius: 6px; padding: 3px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer; margin-right: 4px; }
+        .rt .apv { font-size: 11.5px; font-weight: 600; color: #3b3a8f; }
 
         /* Pager */
         .rt .pager { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12.5px; flex-wrap: wrap; }
@@ -216,6 +218,21 @@
         .rt-mo .mhs td, .rt-mo .mhs th { padding: 6px 10px; border-bottom: 1px solid #efefec; }
         .rt-mo .mft { display: flex; padding: 12px 18px; border-top: 1px solid #e4e4e0; font-size: 12.5px; color: #71717a; background: #fafaf9; border-radius: 0 0 14px 14px; }
         .rt-mo .mft button { margin-left: auto; border: 1px solid #e4e4e0; background: #fff; border-radius: 8px; padding: 6px 16px; font-weight: 600; }
+        .rt-mo .mft button + button { margin-left: 8px; }
+        .rt-mo .mft .msave { border: 0; color: #fff; background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 70%, #18181b)); }
+        .rt-mo .mft .msave:disabled { background: #d4d4d8; cursor: not-allowed; }
+
+        /* Modal edit qty retur */
+        .rt-mo .eq { padding: 0 18px 16px; }
+        .rt-mo .eq label { display: block; font-size: 12px; font-weight: 600; color: #3f3f46; margin-bottom: 4px; }
+        .rt-mo .eq .qbox { position: relative; }
+        .rt-mo .eq input { width: 100%; height: 42px; border: 2px solid #e4e4e0; border-radius: 6px; padding: 0 56px 0 14px; font-size: 19px; font-weight: 600; outline: none; font-family: ui-monospace, Consolas, monospace; }
+        .rt-mo .eq input:focus { border-color: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 15%, transparent); }
+        .rt-mo .eq input.bad { border-color: #b91c1c; background: #fef2f2; }
+        .rt-mo .eq .u { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-weight: 600; color: #71717a; }
+        .rt-mo .eq .qhint { margin-top: 6px; font-size: 12px; color: #71717a; }
+        .rt-mo .eq .qhint b { color: var(--c); }
+        .rt-mo .eq .qhint.bad, .rt-mo .eq .qhint.bad b { color: #b91c1c; }
 
         /* Loading: spinner kecil + area tab yang sedang memuat */
         .rt .spin { display: inline-block; width: 18px; height: 18px; border: 3px solid #d6e3f6; border-top-color: #2a78d6; border-radius: 50%; animation: rt-spin .7s linear infinite; vertical-align: middle; }
@@ -290,6 +307,7 @@
         const URL_HISTORY = '{{ route('history-cutting-return') }}';
         const URL_STORE   = '{{ route('store-cutting-return') }}';
         const URL_DESTROY = '{{ route('destroy-cutting-return') }}';
+        const URL_UPDATE  = '{{ route('update-cutting-return') }}';
         const CSRF        = '{{ csrf_token() }}';
 
         // Satuan: Y = yard, M = meter, K = kg, O = lainnya
@@ -841,6 +859,18 @@
         // Pending = belum diterima Warehouse (kolom received belum 1)
         function isPending(h) { return h.received != 1; }
 
+        // Qty retur hanya bisa diubah selama belum di-approve dan belum diterima Warehouse
+        function isApproved(h) { return h.approved == 1; }
+        function canEditQty(h) { return isPending(h) && !isApproved(h); }
+
+        // Tombol untuk retur yang belum diterima Warehouse: Edit qty (kalau belum approve) + Batalkan
+        function pendingActions(h) {
+            return (
+                    canEditQty(h)
+                    ? `<button class="edq" data-id="${h.id}">✎ Edit qty</button><button class="undo" data-id="${h.id}" data-bc="${esc(h.id_roll)}">Batalkan</button>`
+                    : `<span class="apv" title="Sudah di-approve, qty tidak bisa diubah">✓ Approved</span> `);
+        }
+
         function renderHistory() {
             const data = histData;
             const rows = data.data;
@@ -882,10 +912,11 @@
             el('pane').querySelectorAll('.vt button').forEach(b => b.onclick = () => { HIST_VIEW = b.dataset.v; renderHistory(); });
             el('pane').querySelectorAll('.pg button[data-p]').forEach(b => b.onclick = () => { HIST_PAGE = +b.dataset.p; loadHistory(); });
             el('pane').querySelector('.per').onchange = function () { HIST_PER = +this.value; HIST_PAGE = 1; loadHistory(); };
-            el('pane').querySelectorAll('.hcard').forEach(card => card.onclick = e => { if (!e.target.closest('.undo')) openRoll(card.dataset.bc); });
+            el('pane').querySelectorAll('.hcard').forEach(card => card.onclick = e => { if (!e.target.closest('.undo, .edq')) openRoll(card.dataset.bc); });
             el('pane').querySelectorAll('.undo').forEach(b => b.onclick = () => {
                 if (confirm('Batalkan retur ' + b.dataset.bc + '? Saldo roll akan dikembalikan.')) undoRetur(b.dataset.id, b.dataset.bc);
             });
+            el('pane').querySelectorAll('.edq').forEach(b => b.onclick = () => openEditQty(rows.find(h => h.id == b.dataset.id)));
             el('expH').onclick = exportHistory;
 
             // Kursor tetap di kotak cari setelah tampilan di-render ulang
@@ -905,7 +936,7 @@
                         <div><small>Dikirim</small>${dateText(at)} · ${timeText(at)}<br><span class="muted">${esc(h.created_by_username)}</span></div>
                         <div class="r">${ok
                             ? `<small>Diterima</small>${h.received_at ? dateText(toDate(h.received_at)) + ' · ' + timeText(toDate(h.received_at)) : '-'}<br><span class="muted">${esc(h.received_by_username)}</span>`
-                            : `<small>Diterima</small><span class="muted">menunggu Warehouse…</span><br><button class="undo" data-id="${h.id}" data-bc="${esc(h.id_roll)}">Batalkan</button>`}</div>
+                            : `<small>Diterima</small><span class="muted">menunggu Warehouse…</span><br>${pendingActions(h)}`}</div>
                     </div></div>`;
             }).join('')}</div>`;
         }
@@ -922,7 +953,7 @@
                         <td>${ok ? '<span class="st ok">✓ Terima</span>' : '<span class="st pd">● Pending</span>'}</td>
                         <td>${ok
                             ? `${esc(h.received_by_username)} <span class="muted">${h.received_at ? dateText(toDate(h.received_at)) + ' ' + timeText(toDate(h.received_at)) : ''}</span>`
-                            : `<button class="undo" data-id="${h.id}" data-bc="${esc(h.id_roll)}">Batalkan</button>`}</td></tr>`;
+                            : pendingActions(h)}</td></tr>`;
                 }).join('') || '<tr><td colspan="7" class="empty">Tidak ada transaksi di rentang tanggal ini.</td></tr>'}
                 </tbody></table></div>`;
         }
@@ -1001,6 +1032,106 @@
 
         function closeRoll() { el('mo').classList.remove('on'); }
         el('mo').onclick = function (e) { if (e.target.id == 'mo') closeRoll(); };
+
+        /* =========================================================
+         * Modal edit qty retur (hanya selama belum di-approve & belum diterima Warehouse)
+         * Maksimal qty baru = saldo roll sekarang + qty retur lama.
+         * ========================================================= */
+        function openEditQty(h) {
+            if (!h || !canEditQty(h)) { toast('Retur ini sudah di-approve / diterima, qty tidak bisa diubah.'); return; }
+
+            loading(true);
+            $.get(URL_SCAN + '/' + encodeURIComponent(h.id_roll), function (data) {
+                const r = toRoll(data.roll), u = unitCode(h.unit), c = UNIT[u];
+                const qtyLama = round2(Number(h.qty));
+                // Saldo roll dalam satuan retur (biasanya sama; yard <-> meter dikonversi)
+                const saldo = r.u != u && ['Y', 'M'].includes(r.u) && ['Y', 'M'].includes(u) ? convert(r.saldo, r.u) : r.saldo;
+                const maks = round2(saldo + qtyLama);
+                let saving = false;
+
+                el('mbox').style.setProperty('--c', c.color);
+                el('mbox').innerHTML = `
+                    <div class="mhd"><div><span class="ub">EDIT QTY RETUR</span><h3>${esc(h.id_roll)}</h3><p>${esc(h.detail_item || r.name)}</p></div>
+                        <button class="mx" id="mx">✕</button></div>
+                    <div class="kvs">
+                        <div><small>Qty retur sekarang</small><b class="mono">${qtyText(qtyLama, u)}</b></div>
+                        <div><small>Saldo roll di Cutting</small><b class="mono">${qtyText(saldo, u)}</b></div>
+                        <div class="wide main"><small>Qty retur maksimal (saldo + qty retur sekarang)</small><b class="mono">${qtyText(maks, u)}</b></div>
+                    </div>
+                    <div class="eq">
+                        <label for="eqQty">Qty retur baru</label>
+                        <div class="qbox"><input id="eqQty" inputmode="decimal" autocomplete="off" value="${String(qtyLama).replace('.', ',')}"><span class="u">${c.short || esc(h.unit)}</span></div>
+                        <div class="qhint" id="eqHint"></div>
+                    </div>
+                    <div class="mft"><span>Dikirim ${dateText(toDate(h.created_at))} · ${timeText(toDate(h.created_at))} oleh ${esc(h.created_by_username)}</span>
+                        <button id="mclose">Batal</button><button class="msave" id="eqSave">Simpan</button></div>`;
+
+                const input = el('eqQty');
+
+                function check() {
+                    const raw = input.value.trim(), v = parseQty(raw);
+                    let ok = false, msg = '';
+                    if (raw == '' || isNaN(v)) msg = 'Isi angka yang benar';
+                    else if (v <= 0) msg = 'Qty harus lebih dari 0';
+                    else if (round2(v) > maks + 0.005) msg = `Melebihi saldo roll. Maksimal <b>${qtyText(maks, u)}</b>`;
+                    else if (round2(v) == qtyLama) msg = `Qty belum diubah. Maksimal <b>${qtyText(maks, u)}</b>`;
+                    else {
+                        ok = true;
+                        msg = `Sisa saldo di Cutting jadi: <b>${qtyText(round2(Math.max(0, maks - v)), u)}</b>`;
+                    }
+                    const bad = !ok && round2(v) != qtyLama;
+                    input.classList.toggle('bad', bad);
+                    el('eqHint').classList.toggle('bad', bad);
+                    el('eqHint').innerHTML = msg;
+                    el('eqSave').disabled = !ok || saving;
+                    return ok;
+                }
+
+                function save() {
+                    if (saving || !check()) return;
+                    const qty = round2(parseQty(input.value));
+
+                    saving = true;
+                    el('eqSave').disabled = true;
+                    el('eqSave').textContent = 'Menyimpan...';
+                    loading(true);
+
+                    $.ajax({
+                        url: URL_UPDATE + '/' + h.id,
+                        type: 'put',
+                        headers: { 'X-CSRF-TOKEN': CSRF },
+                        data: { qty: qty },
+                    }).done(function (res) {
+                        toast(`${h.id_roll} · qty retur ${qtyText(qtyLama, u)} → ${qtyText(qty, u)}`);
+                        closeRoll();
+                        if (cur && cur.bc == h.id_roll) lookup(h.id_roll);
+                        refreshAll();
+                    }).fail(function (xhr) {
+                        toast((xhr.responseJSON && xhr.responseJSON.message) || 'Gagal mengubah qty retur.');
+                        saving = false;
+                        el('eqSave').textContent = 'Simpan';
+                        check();
+                    }).always(function () {
+                        loading(false);
+                    });
+                }
+
+                input.oninput = check;
+                input.onkeydown = function (e) { if (e.key == 'Enter') { e.preventDefault(); save(); } };
+                el('eqSave').onclick = save;
+                el('mx').onclick = closeRoll;
+                el('mclose').onclick = closeRoll;
+
+                check();
+                el('mo').classList.add('on');
+                input.focus();
+                input.select();
+            }).fail(function (xhr) {
+                toast((xhr.responseJSON && xhr.responseJSON.message) || 'Gagal memuat saldo roll.');
+            }).always(function () {
+                loading(false);
+            });
+        }
 
         /* =========================================================
          * Toast (notifikasi kecil). Kalau ada fungsi undo, muncul tombol Undo
