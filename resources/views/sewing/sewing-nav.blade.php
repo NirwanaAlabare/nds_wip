@@ -26,6 +26,12 @@
                     Master Secondary Sewing <i class="fa-solid fa-diagram-project"></i>
                 </a>
             </li>
+            <li>
+                <a href="{{ route('master-aql') }}"
+                    class="dropdown-item {{ $routeName == 'master-aql' ? 'active' : '' }}">
+                    Master AQL <i class="fa-solid fa-percent"></i>
+                </a>
+            </li>
         </ul>
     </li>
     <li class="nav-item dropdown">
@@ -72,6 +78,12 @@
                 <a href="{{ route('check-output-qr-detail') }}"
                     class="dropdown-item {{ $routeName == 'check-output-qr-detail' ? 'active' : '' }}">
                     Check Output QR Detail <i class="fa-solid fa-circle-info"></i>
+                </a>
+            </li>
+            <li>
+                <a href="{{ route('sewing-aql') }}"
+                    class="dropdown-item {{ $routeName == 'sewing-aql' ? 'active' : '' }}">
+                    AQL <i class="fa-solid fa-clipboard-check"></i>
                 </a>
             </li>
         </ul>

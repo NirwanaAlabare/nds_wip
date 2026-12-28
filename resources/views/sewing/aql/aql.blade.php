@@ -1,0 +1,616 @@
+@extends('layouts.index')
+
+@section('custom-link')
+    <!-- DataTables -->
+    <link rel="stylesheet" href="{{ asset('plugins/datatables-bs4/css/dataTables.bootstrap4.min.css') }}">
+
+    @include('sewing.aql.partials.style')
+
+    <style>
+        .aql-filter {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        /* Tabel */
+        .aql-table-wrap {
+            overflow: auto;
+            border: 1px solid var(--aql-line);
+            border-radius: 10px;
+        }
+
+        .aql-page table.aql-table {
+            width: 100% !important;
+            margin: 0 !important;
+            border-collapse: separate !important;
+            border-spacing: 0;
+            color: var(--aql-ink);
+        }
+
+        .aql-page table.aql-table > thead > tr > th {
+            padding: 10px 16px;
+            border: 0;
+            background: var(--aql-main);
+            color: var(--light-color);
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .aql-page table.aql-table > tbody > tr > td {
+            padding: 7px 16px;
+            border: 0;
+            border-bottom: 1px solid var(--aql-line);
+            background: #fff;
+            font-size: 14px;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+
+        .aql-page table.aql-table > tbody > tr:last-child > td {
+            border-bottom: 0;
+        }
+
+        .aql-page table.aql-table > tbody > tr:hover > td {
+            background: var(--aql-soft);
+        }
+
+        /* Halaman */
+        .aql-paging {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px 18px;
+            margin-top: 12px;
+            color: var(--aql-label);
+        }
+
+        .aql-paging .dataTables_info,
+        .aql-paging .dataTables_length,
+        .aql-paging .dataTables_paginate {
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .aql-paging .dataTables_length label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+            font-weight: 400;
+        }
+
+        .aql-paging .dataTables_length select {
+            width: auto;
+            height: 36px;
+            padding: 0 28px 0 10px;
+            border: 1px solid var(--aql-field);
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .aql-paging .dataTables_paginate {
+            margin-left: auto !important;
+        }
+
+        .aql-paging .pagination {
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 0;
+        }
+
+        .aql-paging .page-item .page-link {
+            min-width: 38px;
+            height: 36px;
+            margin: 0;
+            padding: 0 11px;
+            border: 1px solid var(--aql-border);
+            border-radius: 8px !important;
+            background: #fff;
+            color: var(--aql-ink) !important;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 34px;
+            text-align: center;
+        }
+
+        .aql-paging .page-item.active .page-link {
+            border-color: var(--aql-main) !important;
+            background: var(--aql-main) !important;
+            color: #fff !important;
+        }
+
+        .aql-paging .page-item.disabled .page-link {
+            opacity: .45;
+        }
+
+        /* Isian per line */
+        .aql-count {
+            min-height: 21px;
+            margin: 8px 0;
+            color: var(--aql-accent);
+            font-size: 13.5px;
+            font-weight: 600;
+        }
+
+        .aql-lines {
+            display: grid;
+            grid-auto-flow: column;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(var(--aql-rows, 1), auto);
+            gap: 0 22px;
+        }
+
+        .aql-line {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 4px 8px;
+            border-bottom: 1px solid var(--aql-line);
+        }
+
+        .aql-line.is-changed {
+            background: color-mix(in srgb, var(--defect-color) 14%, #fff);
+        }
+
+        @media (max-width: 767.98px) {
+            .aql-lines {
+                grid-auto-flow: row;
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: none;
+                gap: 0 12px;
+            }
+
+            .aql-line {
+                padding: 4px 2px;
+            }
+
+            .aql-line .aql-field {
+                width: 58px;
+            }
+
+            .aql-paging .dataTables_paginate {
+                margin-left: 0 !important;
+            }
+        }
+    </style>
+@endsection
+
+@section('content')
+    <div class="aql-page">
+        @include('sewing.aql.partials.header', ['active' => 'aql'])
+
+        <section class="aql-card">
+            <div class="aql-card-head">
+                <div>
+                    <h2>Daftar AQL</h2>
+                    <p class="aql-sub" id="aql-total">&nbsp;</p>
+                </div>
+                <div class="aql-filter">
+                    <label class="aql-label">Dari
+                        <input type="date" class="aql-field" id="from" onchange="datatableAqlReload()">
+                    </label>
+                    <label class="aql-label">Sampai
+                        <input type="date" class="aql-field" id="to" onchange="datatableAqlReload()">
+                    </label>
+                    <label class="aql-label">Line
+                        <select class="aql-field" id="filter_line" onchange="datatableAqlReload()">
+                            <option value="">Semua line</option>
+                            @foreach ($lines as $line)
+                                <option value="{{ $line->line_id }}">{{ ucwords(str_replace('_', ' ', strtolower($line->username))) }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button type="button" class="aql-btn" onclick="resetFilter()">Reset</button>
+                </div>
+                <button type="button" class="aql-btn is-primary" onclick="openAqlForm()">+ Input baru</button>
+            </div>
+            <table id="datatable-aql" class="aql-table">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Line</th>
+                        <th>% Defect</th>
+                        <th>% Payment</th>
+                        <th>Amount</th>
+                        <th>Nama user</th>
+                        <th>Tanggal input</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    {{-- Input AQL --}}
+    <div class="modal fade aql-modal" id="aqlModal" tabindex="-1" aria-labelledby="aqlModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <form class="modal-content" action="{{ route('store-sewing-aql') }}" method="post" id="aql-form" onsubmit="submitAql(this, event)" autocomplete="off">
+                <input type="hidden" name="user">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="aqlModalLabel">Input AQL baru</h2>
+                        <p class="aql-sub">Isi % defect tiap line. Tekan Enter untuk pindah ke line berikutnya, atau tempel satu kolom dari Excel. Kosongkan isian untuk menghapus AQL line itu.</p>
+                    </div>
+                    <button type="button" class="aql-btn" onclick="closeAqlForm()">Tutup</button>
+                </div>
+                <div class="modal-body">
+                    <div class="aql-info">
+                        <label class="aql-label">Tanggal
+                            <input type="date" class="aql-field" name="tanggal" id="tanggal" value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}" onchange="changeTanggal()">
+                        </label>
+                        <div class="aql-label">User
+                            <span class="aql-info-user"></span>
+                        </div>
+                    </div>
+                    <p class="aql-count" id="aql-count" role="status"></p>
+                    <div class="aql-lines" id="aql-lines"></div>
+                    <details class="aql-history mt-3" id="aql-form-history" hidden>
+                        <summary></summary>
+                        <ol></ol>
+                    </details>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="aql-btn is-primary" id="aql-submit">Simpan</button>
+                    <button type="button" class="aql-btn" onclick="closeAqlForm()">Batal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Riwayat AQL --}}
+    <div class="modal fade aql-modal" id="aqlHistoryModal" tabindex="-1" aria-labelledby="aqlHistoryModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="aqlHistoryModalLabel"></h2>
+                        <p class="aql-sub" id="aqlHistoryModalInfo"></p>
+                    </div>
+                    <button type="button" class="aql-btn" data-bs-dismiss="modal">Tutup</button>
+                </div>
+                <div class="modal-body">
+                    <div class="aql-history border-0">
+                        <ol class="px-0" id="aql-history-list"></ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+@endsection
+
+@section('custom-script')
+    <!-- DataTables & Plugins -->
+    <script src="{{ asset('plugins/datatables/jquery.dataTables.min.js') }}"></script>
+    <script src="{{ asset('plugins/datatables-bs4/js/dataTables.bootstrap4.min.js') }}"></script>
+
+    @include('sewing.aql.partials.script')
+
+    <script>
+        $(document).ready(function () {
+            let currentDate = new Date();
+
+            $("#from").val(formatDate(currentDate)).trigger("change");
+            $("#to").val(formatDate(currentDate)).trigger("change");
+        });
+
+        function lineLabel(name) {
+            return name ? name.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase()) : '-';
+        }
+
+        // Daftar AQL
+        let datatableAql = $("#datatable-aql").DataTable({
+            ordering: false,
+            processing: false,
+            serverSide: true,
+            autoWidth: false,
+            pageLength: 15,
+            lengthMenu: [15, 30, 50, 100],
+            dom: '<"aql-table-wrap"t><"aql-paging"ilp>',
+            language: {
+                info: '_START_ – _END_ dari _TOTAL_ data',
+                infoEmpty: '0 data',
+                infoFiltered: '',
+                lengthMenu: 'Baris per halaman _MENU_',
+                thousands: '.',
+                loadingRecords: 'Memuat data...',
+                emptyTable: 'Belum ada data AQL yang cocok. Klik <b>+ Input baru</b> untuk mulai.',
+                zeroRecords: 'Belum ada data AQL yang cocok. Klik <b>+ Input baru</b> untuk mulai.',
+                paginate: { previous: 'Sebelumnya', next: 'Berikutnya' },
+            },
+            ajax: {
+                url: '{{ route('sewing-aql') }}',
+                dataType: 'json',
+                dataSrc: 'data',
+                data: function (d) {
+                    d.from = $('#from').val();
+                    d.to = $('#to').val();
+                    d.line_id = $('#filter_line').val();
+                },
+            },
+            columns: [
+                {
+                    data: 'tanggal',
+                    render: (data) => shortDate(data),
+                },
+                {
+                    data: 'line_name',
+                    className: 'fw-bold',
+                    render: (data) => lineLabel(data),
+                },
+                {
+                    data: 'defect_rate',
+                    className: 'text-end fw-bold',
+                    render: (data) => percent(data),
+                },
+                {
+                    data: 'tarif',
+                    className: 'text-end d-none',
+                    render: (data) => {
+                        if (!data.master) {
+                            return '<span class="text-muted">Belum ada master</span>';
+                        }
+
+                        return data.pay_rate === null ? '<span class="text-danger">Tidak ada tarif</span>' : percent(data.pay_rate);
+                    },
+                },
+                {
+                    data: 'tarif',
+                    className: 'text-end d-none',
+                    render: (data) => data.pay_amount === null ? '-' : rupiah(data.pay_amount),
+                },
+                { data: 'user' },
+                {
+                    data: 'updated_at',
+                    render: (data) => data ? shortDateTime(data) : '-',
+                },
+                {
+                    data: 'id',
+                    className: 'text-end',
+                    render: (data, type, row) => `
+                        <button type="button" class="aql-btn is-small" onclick="openHistory('${row.tanggal}', ${row.line_id}, '${lineLabel(row.line_name)}')">Riwayat</button>
+                        <button type="button" class="aql-btn is-small is-danger" data='{"id": ${row.id}}' data-message="AQL ${lineLabel(row.line_name)} tanggal ${shortDate(row.tanggal)}" onclick="deleteAql(this, ${row.id})">Hapus</button>
+                    `,
+                },
+            ],
+            drawCallback: function () {
+                let total = this.api().page.info().recordsDisplay;
+
+                document.getElementById('aql-total').textContent = formatNumber(total) + ' data';
+                $('.aql-paging').toggleClass('d-none', total < 1);
+            },
+        });
+
+        function datatableAqlReload() {
+            datatableAql.ajax.reload();
+        }
+
+        function resetFilter() {
+            $('#from, #to, #filter_line').val('');
+            datatableAqlReload();
+        }
+
+        function deleteAql(button, id) {
+            let user = requireAqlUser();
+
+            if (user) {
+                button.setAttribute('data-url', '{{ route('destroy-sewing-aql') }}/' + id + '?user=' + encodeURIComponent(user));
+                deleteData(button);
+            }
+        }
+
+        // Riwayat satu line di satu tanggal
+        function openHistory(tanggal, lineId, line) {
+            showLoading();
+
+            $.ajax({
+                url: '{{ route('sewing-aql-history') }}',
+                type: 'get',
+                data: { tanggal: tanggal, line_id: lineId },
+                success: function (res) {
+                    document.getElementById('aqlHistoryModalLabel').textContent = 'Riwayat AQL ' + line;
+                    document.getElementById('aqlHistoryModalInfo').textContent = 'Tanggal ' + shortDate(tanggal);
+                    document.getElementById('aql-history-list').innerHTML = historyItems(res.data.map((history) => ({ ...history, line: null })));
+                    $('#aqlHistoryModal').modal('show');
+                },
+                error: function () {
+                    showNotification('error', 'Riwayat gagal dimuat');
+                },
+                complete: hideLoading,
+            });
+        }
+
+        // Riwayat semua line di tanggal yang dipilih, termasuk yang sudah dihapus
+        function showFormHistory(histories) {
+            let details = document.getElementById('aql-form-history');
+
+            details.hidden = histories.length < 1;
+            details.open = false;
+            details.querySelector('summary').textContent = 'Riwayat (' + histories.length + ')';
+            details.querySelector('ol').innerHTML = historyItems(histories);
+        }
+
+        // Form input
+        let loadedTanggal = '';
+        let aqlRequest = null;
+
+        const aqlInputs = () => [...document.querySelectorAll('#aql-lines .aql-input')];
+        const isChanged = (input) => input.value.trim() !== input.dataset.original;
+        const changedInputs = () => aqlInputs().filter(isChanged);
+
+        function isInvalidRate(value) {
+            value = value.trim().replace('%', '').trim().replace(',', '.');
+
+            return value !== '' && (!/^\d+(\.\d+)?$/.test(value) || Number(value) > 100);
+        }
+
+        function paintInput(input) {
+            input.classList.toggle('is-bad', isInvalidRate(input.value));
+            input.closest('.aql-line').classList.toggle('is-changed', isChanged(input));
+        }
+
+        function countInputs() {
+            let inputs = aqlInputs();
+
+            document.getElementById('aql-count').textContent = inputs.filter((input) => input.value.trim() !== '').length + ' dari ' + inputs.length + ' line terisi.';
+        }
+
+        function confirmDiscard(action, button) {
+            let total = changedInputs().length;
+
+            return total < 1 ? Promise.resolve(true) : confirmAql(total + ' isian belum disimpan', action, button);
+        }
+
+        function openAqlForm() {
+            let form = document.getElementById('aql-form');
+
+            form.reset();
+
+            if (applyAqlUser(form)) {
+                loadLines();
+                $('#aqlModal').modal('show');
+            }
+        }
+
+        async function closeAqlForm() {
+            if (await confirmDiscard('Tutup tanpa menyimpan?', 'Tutup')) {
+                $('#aqlModal').modal('hide');
+            }
+        }
+
+        async function changeTanggal() {
+            let input = document.getElementById('tanggal');
+
+            if (!input.value || input.value > input.max || !await confirmDiscard('Ganti tanggal tanpa menyimpan?', 'Ganti Tanggal')) {
+                input.value = loadedTanggal;
+                return;
+            }
+
+            loadLines();
+        }
+
+        function loadLines() {
+            let tanggal = document.getElementById('tanggal').value;
+            let container = document.getElementById('aql-lines');
+
+            loadedTanggal = tanggal;
+            container.innerHTML = '';
+            showFormHistory([]);
+            document.getElementById('aql-count').textContent = 'Memuat line...';
+            document.getElementById('aql-submit').disabled = true;
+
+            // Tanggal diganti sebelum data sebelumnya selesai dimuat
+            if (aqlRequest) {
+                aqlRequest.abort();
+            }
+
+            aqlRequest = $.ajax({
+                url: '{{ route('sewing-aql-lines') }}',
+                type: 'get',
+                data: { tanggal: tanggal },
+                success: function (res) {
+                    container.style.setProperty('--aql-rows', Math.max(1, Math.ceil(res.data.length / 3)));
+                    container.innerHTML = res.data.map((line) => {
+                        let value = line.defect_rate ?? '';
+
+                        return `
+                            <div class="aql-line">
+                                <b>${lineLabel(line.line_name)}</b>
+                                <label class="aql-unit">
+                                    <input type="text" inputmode="decimal" class="aql-field aql-input" name="defect_rate[${line.line_id}]" value="${value}" data-original="${value}" aria-label="AQL ${lineLabel(line.line_name)} (persen)">%
+                                </label>
+                            </div>
+                        `;
+                    }).join('');
+
+                    showFormHistory(res.histories);
+                    document.getElementById('aql-submit').disabled = false;
+                    countInputs();
+                },
+                error: function (jqXHR, status) {
+                    if (status !== 'abort') {
+                        document.getElementById('aql-count').textContent = 'Line gagal dimuat. Tutup lalu buka lagi form ini.';
+                    }
+                }
+            });
+        }
+
+        function submitAql(form, event) {
+            event.preventDefault();
+
+            let changed = changedInputs();
+            let invalid = changed.find((input) => isInvalidRate(input.value));
+
+            if (changed.length < 1) {
+                return showNotification('warning', 'Belum ada yang diisi atau diubah');
+            }
+
+            if (invalid) {
+                invalid.focus();
+                return showNotification('error', 'Belum disimpan. Isi angka 0 sampai 100');
+            }
+
+            // Hanya line yang berubah yang dikirim, supaya tidak menimpa isian user lain
+            let unchanged = aqlInputs().filter((input) => !isChanged(input));
+
+            unchanged.forEach((input) => input.disabled = true);
+            submitForm(form, event);
+            unchanged.forEach((input) => input.disabled = false);
+        }
+
+        $('#aql-lines').on('input', '.aql-input', function () {
+            commaToDot(this);
+            paintInput(this);
+            countInputs();
+        });
+
+        // Enter pindah ke line berikutnya
+        $('#aql-lines').on('keydown', '.aql-input', function (e) {
+            if (e.key !== 'Enter') {
+                return;
+            }
+
+            e.preventDefault();
+
+            let inputs = aqlInputs();
+            let next = inputs[inputs.indexOf(this) + 1];
+
+            if (next) {
+                next.focus();
+                next.select();
+            } else {
+                document.getElementById('aql-submit').focus();
+            }
+        });
+
+        // Tempel satu kolom dari Excel
+        $('#aql-lines').on('paste', '.aql-input', function (e) {
+            let values = e.originalEvent.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '').split('\n');
+
+            if (values.length < 2) {
+                return;
+            }
+
+            e.preventDefault();
+
+            let inputs = aqlInputs();
+            let start = inputs.indexOf(this);
+
+            values.forEach((value, i) => {
+                let input = inputs[start + i];
+
+                if (input) {
+                    input.value = value.split('\t')[0].trim().replace(/,/g, '.');
+                    paintInput(input);
+                }
+            });
+
+            countInputs();
+        });
+    </script>
+@endsection
