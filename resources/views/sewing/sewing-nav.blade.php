@@ -159,6 +159,12 @@
                 </a>
             </li>
             <li>
+                <a href="{{ route('dashboard-performa-line')}}"
+                    class="dropdown-item {{ $routeName == 'dashboard-performa-line' ? 'active' : '' }}">
+                    Performance Dashboard <i class="fa-solid fa-file"></i>
+                </a>
+            </li>
+            <li>
                 <a href="{{ route('report-sewing-out-subcont') }}"
                     class="dropdown-item {{ $subPage == 'report-sewing-out-subcont' ? 'active' : '' }}">
                     Sewing Out Subcont <i class="fas fa-file-excel"></i>

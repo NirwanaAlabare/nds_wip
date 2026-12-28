@@ -43,6 +43,11 @@ Route::get('/dashboard-wip/top-chief-sewing-data', [DashboardWipLineController::
 Route::get('/dashboard-wip/top-leader-sewing/{year?}/{month?}', [DashboardWipLineController::class, 'topLeaderSewing'])->name('dashboard-top-leader-sewing');
 Route::get('/dashboard-wip/top-leader-sewing-data', [DashboardWipLineController::class, 'topLeaderSewingData'])->name('dashboard-top-leader-sewing-data');
 
+Route::get('/dashboard-wip/performa-line', [DashboardWipLineController::class, 'performaLine'])->middleware('auth')->name('dashboard-performa-line');
+Route::get('/dashboard-wip/performa-line-data', [DashboardWipLineController::class, 'performaLineData'])->middleware('auth')->name('dashboard-performa-line-data');
+Route::get('/dashboard-wip/performa-line-export', [DashboardWipLineController::class, 'performaLineExport'])->middleware('auth')->name('dashboard-performa-line-export');
+
+
 Route::get('/marker-qty', [DashboardController::class, 'markerQty'])->middleware('auth')->name('marker-qty');
 Route::get('/dashboard-cutting', [DashboardController::class, 'cutting'])->middleware('auth')->name('dashboard-cutting');
 Route::get('/dashboard-cutting-chart', [DashboardController::class, 'cutting_chart'])->middleware('auth')->name('dashboard-cutting-chart');

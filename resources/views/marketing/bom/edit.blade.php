@@ -1104,7 +1104,11 @@
             columns: [
                 {
                     data: 'id', orderable: false, searchable: false, className: 'text-center align-middle',
-                    render: data => `<input type="checkbox" class="row-checkbox" value="${data}">`
+                    render: (data, type, row) => row.marker
+                        ? `<span class="d-inline-block px-1" style="cursor: not-allowed;" title="Tidak bisa diedit / dihapus, sudah ada di marker: ${row.marker}">
+                                <input type="checkbox" disabled style="pointer-events: none;">
+                           </span>`
+                        : `<input type="checkbox" class="row-checkbox" value="${data}">`
                 },
                 { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false, className: 'text-center' },
                 { data: 'category', name: 'category', className: 'text-center' },
@@ -1137,7 +1141,13 @@
                 { data: 'nama_panel', name: 'nama_panel', className: 'text-center' },
                 {
                     data: 'id', orderable: false, searchable: false, className: 'text-center align-middle',
-                    render: data => `
+                    render: (data, type, row) => row.marker
+                        ? `<span class="d-inline-block" style="cursor: not-allowed;" title="Tidak bisa diedit / dihapus, sudah ada di marker: ${row.marker}">
+                                <button type="button" class="btn btn-sm btn-secondary py-1 px-2" disabled style="pointer-events: none;">
+                                    <i class="fas fa-lock"></i>
+                                </button>
+                           </span>`
+                        : `
                         <div class="d-flex justify-content-center" style="gap: 5px;">
                             <button type="button" class="btn btn-sm btn-info py-1 px-2"
                                     onclick="edit_item_row(${data})" title="Edit Item">

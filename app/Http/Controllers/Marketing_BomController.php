@@ -397,6 +397,20 @@ class Marketing_BomController extends Controller
 
             if (count($removed_sizes) === 1 && count($added_sizes) === 1) {
 
+                // Size yang itemnya sudah ada di marker tidak boleh diganti
+                $marked = $this->getMarkedItems($id_bom);
+                $marked_id = $marked ? $mysql_sb->table('bom_marketing_detail')
+                    ->where('id_bom_marketing', $id_bom)
+                    ->where('id_size', $removed_sizes[0])
+                    ->where('cancel', 'N')
+                    ->pluck('id')
+                    ->first(function ($id) use ($marked) { return isset($marked[$id]); }) : null;
+
+                if ($marked_id) {
+                    $mysql_sb->rollback();
+                    return response()->json(['status' => 422, 'message' => 'Size tidak bisa diganti karena itemnya sudah ada di marker ' . $marked[$marked_id] . '.']);
+                }
+
                 $affected_sos = $mysql_sb->table('so')->where('id_bom', $id_bom)->pluck('id');
 
                 foreach ($removed_sizes as $idx => $old_size_id) {
@@ -634,14 +648,19 @@ class Marketing_BomController extends Controller
                 ->orderByRaw("(CASE WHEN d.category = 'Manufacturing' THEN 999 WHEN a.root_group IS NULL THEN 998 ELSE a.root_group END) ASC")
                 ->orderBy('d.id', 'asc');
 
+            $marked_items = $this->getMarkedItems($id);
+
             return DataTables::of($data)
                 ->addIndexColumn()
+                ->addColumn('marker', function($row) use ($marked_items) {
+                    return $marked_items[$row->id] ?? null;
+                })
                 ->filterColumn('item_name', function($query, $keyword) {
                     $sql = "(CASE WHEN d.category = 'Manufacturing' THEN CONCAT(i.itemdesc, ' ', i.color, ' ', i.size, ' ', i.add_info) ELSE CONCAT(i.id_item, ' ', i.itemdesc) END) like ?";
                     $query->whereRaw($sql, ["%{$keyword}%"]);
                 })
                 ->filterColumn('content_name', function($query, $keyword) {
-                    $sql = "(CASE WHEN d.category = 'Manufacturing' THEN CONCAT(mfg.cfcode, ' ', mfg.cfdesc, IF(d.item_desc IS NOT NULL AND d.item_desc != '', CONCAT(' [', d.item_desc, ']'), ''), IF(st.nama IS NOT NULL, CONCAT(' [', st.nama, ']'), '')) ELSE CONCAT(e.id, ' ', a.nama_group, ' ', s_grp.nama_sub_group, ' ', d2.nama_type, ' ', e.nama_contents, IF(d.item_desc IS NOT NULL AND d.item_desc != '', CONCAT(' [', d.item_desc, ']'), ''), IF(st.nama IS NOT NULL, CONCAT(' [', st.nama, ']'), '')) END) like ?";
+                    $sql = "CONVERT((CASE WHEN d.category = 'Manufacturing' THEN CONCAT(mfg.cfcode, ' ', mfg.cfdesc, IF(d.item_desc IS NOT NULL AND d.item_desc != '', CONCAT(' [', d.item_desc, ']'), ''), IF(st.nama IS NOT NULL, CONCAT(' [', st.nama, ']'), '')) ELSE CONCAT(e.id, ' ', a.nama_group, ' ', s_grp.nama_sub_group, ' ', d2.nama_type, ' ', e.nama_contents, IF(d.item_desc IS NOT NULL AND d.item_desc != '', CONCAT(' [', d.item_desc, ']'), ''), IF(st.nama IS NOT NULL, CONCAT(' [', st.nama, ']'), '')) END) USING utf8mb4) like ?";
                     $query->whereRaw($sql, ["%{$keyword}%"]);
                 })
                 ->filterColumn('id_content', function($query, $keyword) {
@@ -724,6 +743,12 @@ class Marketing_BomController extends Controller
     {
         $mysql_sb = DB::connection('mysql_sb');
         try {
+            $id_bom_cek = $mysql_sb->table('bom_marketing_detail')->where('id', $id)->value('id_bom_marketing');
+            $marked = $this->getMarkedItems($id_bom_cek);
+            if (isset($marked[$id])) {
+                return response()->json(['status' => 422, 'message' => 'Item tidak bisa diedit karena sudah ada di marker ' . $marked[$id] . '.']);
+            }
+
             $id_item_val = (!empty($request->id_item) && $request->id_item !== 'null') ? $request->id_item : null;
             $mysql_sb->table('bom_marketing_detail')->where('id', $id)->update([
                 'id_item'  => $id_item_val,
@@ -1254,6 +1279,14 @@ class Marketing_BomController extends Controller
             $firstDetail = $mysql_sb->table('bom_marketing_detail')->where('id', $ids[0] ?? null)->first();
             $id_bom = $firstDetail ? $firstDetail->id_bom_marketing : null;
 
+            $id_boms = $mysql_sb->table('bom_marketing_detail')->whereIn('id', $ids)->distinct()->pluck('id_bom_marketing');
+            foreach ($id_boms as $id_bom_cek) {
+                $marked = array_intersect_key($this->getMarkedItems($id_bom_cek), array_flip($ids));
+                if ($marked) {
+                    return response()->json(['status' => 422, 'message' => count($marked) . ' item tidak bisa dihapus karena sudah ada di marker ' . reset($marked) . '.']);
+                }
+            }
+
             // $mysql_sb->table('bom_marketing_detail')->whereIn('id', $ids)->delete();
             // delete jangan hapus langsung ubah cancel jadi Y
             $mysql_sb->table('bom_marketing_detail')
@@ -1337,6 +1370,10 @@ class Marketing_BomController extends Controller
 
     public function delete($id)
     {
+        if ($this->hasMarker($id)) {
+            return response()->json(['status' => 422, 'message' => 'BOM tidak bisa dibatalkan karena sudah dibuat marker.']);
+        }
+
         $mysql_sb = DB::connection('mysql_sb');
         $mysql_sb->beginTransaction();
         try {
@@ -1601,6 +1638,92 @@ class Marketing_BomController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream('BOM_Marketing_'.$bom->no_katalog_bom.'.pdf');
+    }
+
+    // Cek marker aktif di semua SO milik BOM
+    private function hasMarker($id_bom)
+    {
+        $so_det_ids = DB::connection('mysql_sb')->table('so_det')
+            ->join('so', 'so.id', '=', 'so_det.id_so')
+            ->whereIn('so.id_bom', collect($id_bom))
+            ->pluck('so_det.id');
+
+        foreach ($so_det_ids->chunk(1000) as $chunk) {
+            $exists = DB::table('marker_input_detail')
+                ->join('marker_input', 'marker_input.id', '=', 'marker_input_detail.marker_id')
+                ->whereIn('marker_input_detail.so_det_id', $chunk)
+                ->where(function ($q) {
+                    $q->whereNull('marker_input.cancel')->orWhere('marker_input.cancel', '!=', 'Y');
+                })
+                ->exists();
+
+            if ($exists) return true;
+        }
+
+        return false;
+    }
+
+    // Item fabric BOM yang panel, color & size-nya sudah dipakai marker aktif: [id detail => kode marker]
+    private function getMarkedItems($id_bom)
+    {
+        $mysql_sb = DB::connection('mysql_sb');
+
+        $items = $mysql_sb->table('bom_marketing_detail as d')
+            ->join('masteritem as i', 'i.id_item', '=', 'd.id_item')
+            ->join('masterpanel as mp', 'mp.id', '=', 'd.shell')
+            ->leftJoin('master_set as st', 'st.id', '=', 'd.id_set')
+            ->where('d.id_bom_marketing', $id_bom)
+            ->where('d.cancel', 'N')
+            ->where('i.mattype', 'F')
+            ->select('d.id', 'd.id_color', 'd.id_size', 'd.id_set', 'mp.nama_panel', 'st.nama as nama_set')
+            ->get();
+
+        if ($items->isEmpty()) return [];
+
+        $so_dets = $mysql_sb->table('so_det')
+            ->join('so', 'so.id', '=', 'so_det.id_so')
+            ->where('so.id_bom', $id_bom)
+            ->select('so_det.id', 'so_det.id_color', 'so_det.id_size', 'so_det.product_set')
+            ->get()
+            ->keyBy('id');
+
+        $markers = [];
+        foreach ($so_dets->keys()->chunk(1000) as $chunk) {
+            $rows = DB::table('marker_input_detail')
+                ->join('marker_input', 'marker_input.id', '=', 'marker_input_detail.marker_id')
+                ->whereIn('marker_input_detail.so_det_id', $chunk)
+                ->where('marker_input_detail.ratio', '>', 0)
+                ->where(function ($q) {
+                    $q->whereNull('marker_input.cancel')->orWhere('marker_input.cancel', '!=', 'Y');
+                })
+                ->select('marker_input_detail.so_det_id', 'marker_input.panel', 'marker_input.kode')
+                ->distinct()
+                ->get();
+
+            foreach ($rows as $row) {
+                $markers[strtoupper(trim($row->panel))][$row->so_det_id][$row->kode] = true;
+            }
+        }
+
+        $result = [];
+        foreach ($items as $item) {
+            $kodes = [];
+            foreach ($markers[strtoupper(trim($item->nama_panel))] ?? [] as $so_det_id => $list) {
+                $so_det = $so_dets[$so_det_id];
+                if ($item->id_color !== null && $item->id_color != $so_det->id_color) continue;
+                if ($item->id_size !== null && $item->id_size != $so_det->id_size) continue;
+                if ($item->id_set !== null && $item->nama_set != $so_det->product_set) continue;
+                $kodes += $list;
+            }
+
+            if ($kodes) {
+                $kodes = array_keys($kodes);
+                $sisa = count($kodes) - 3;
+                $result[$item->id] = implode(', ', array_slice($kodes, 0, 3)) . ($sisa > 0 ? " (+$sisa lainnya)" : '');
+            }
+        }
+
+        return $result;
     }
 
     private function triggerAutoSyncSO($id_bom_marketing)

@@ -16,6 +16,7 @@ use App\Models\SignalBit\SoDet;
 use App\Models\SignalBit\Rft;
 use App\Exports\Sewing\ChiefSewingRangeExport;
 use App\Exports\Sewing\LeaderSewingRangeExport;
+use App\Exports\Sewing\PerformaLineRewardExport;
 use Yajra\DataTables\Facades\DataTables;
 use App\Events\TriggerWipLine;
 use DB;
@@ -811,7 +812,8 @@ class DashboardWipLineController extends Controller
                 SUM( output ) output,
                 SUM( mins_prod ) mins_prod,
                 SUM( mins_avail ) mins_avail,
-                SUM( cumulative_mins_avail ) cumulative_mins_avail
+                SUM( cumulative_mins_avail ) cumulative_mins_avail,
+                MAX( output.jam_kerja ) jam_kerja_aktual
             FROM
                 output_employee_line
                 LEFT JOIN userpassword ON userpassword.line_id = output_employee_line.line_id
@@ -2040,5 +2042,291 @@ class DashboardWipLineController extends Controller
         ");
 
         return $efficiencyLeader;
+    }
+
+    function performaLine() {
+        $from = date("Y-m-d", strtotime(date("Y-m-d")." -7 days"));
+        $to = date("Y-m-d");
+
+        $buyers = DB::connection('mysql_sb')->table('mastersupplier')->
+            selectRaw('Supplier as name')->
+            leftJoin('act_costing', 'act_costing.id_buyer', '=', 'mastersupplier.Id_Supplier')->
+            leftJoin('master_plan', 'master_plan.id_ws', '=', 'act_costing.id')->
+            where('mastersupplier.tipe_sup', 'C')->
+            where('master_plan.cancel', 'N')->
+            whereRaw('tgl_plan between cast((now() - interval 1 year) as date) AND cast(CURRENT_DATE() as date)')->
+            orderBy('Supplier', 'ASC')->
+            groupBy('Supplier')->
+            get();
+
+        return view('wip.dashboard-performa-line', ['page' => 'dashboard-sewing-eff', 'subPageGroup' => 'sewing-report', 'subPage' => 'performa-line', "from" => $from, "to" => $to, "buyers" => $buyers]);
+    }
+
+    // Data mentah Performa Line, status dan ranking dihitung di halaman
+    function performaLineData(Request $request) {
+        $request->validate([
+            "from" => "required|date_format:Y-m-d",
+            "to" => "required|date_format:Y-m-d|after_or_equal:from",
+        ]);
+
+        // Efficiency per line per hari disamakan dengan Dashboard Leader Sewing
+        $lineRows = $this->leaderSewingData(new Request(["from" => $request->from, "to" => $request->to]));
+
+        $styleRows = DB::connection("mysql_sb")->select("
+            SELECT
+                userpassword.line_id,
+                DATE( rfts.updated_at ) tanggal,
+                act_costing.styleno style,
+                mastersupplier.Supplier buyer,
+                COUNT( rfts.id ) output,
+                SUM( CASE WHEN rfts.status = 'NORMAL' THEN 1 ELSE 0 END ) rft,
+                SUM( master_plan.smv ) mins_prod
+            FROM
+                output_rfts rfts
+                INNER JOIN master_plan ON master_plan.id = rfts.master_plan_id
+                INNER JOIN act_costing ON act_costing.id = master_plan.id_ws
+                INNER JOIN mastersupplier ON mastersupplier.Id_Supplier = act_costing.id_buyer
+                INNER JOIN so_det ON so_det.id = rfts.so_det_id
+                INNER JOIN userpassword ON userpassword.username = master_plan.sewing_line
+            WHERE
+                rfts.updated_at >= ? AND rfts.updated_at <= ?
+                AND master_plan.tgl_plan >= DATE_SUB(?, INTERVAL 20 DAY) AND master_plan.tgl_plan <= ?
+                AND master_plan.cancel = 'N'
+            GROUP BY
+                userpassword.line_id,
+                DATE( rfts.updated_at ),
+                act_costing.styleno,
+                mastersupplier.Supplier
+        ", [$request->from." 00:00:00", $request->to." 23:59:59", $request->from, $request->to]);
+
+        return $this->formatPerformaLine($lineRows, $styleRows);
+    }
+
+    // Export Excel Performa Line (format Reward Proposal). % Defect dari output_aql dan tarif dari output_aql_master
+    function performaLineExport(Request $request) {
+        $request->validate([
+            "from" => "required|date_format:Y-m-d",
+            "to" => "required|date_format:Y-m-d|after_or_equal:from",
+            "min_days" => "required|integer|min:1",
+            "optimal_eff" => "required|numeric",
+            "optimal_rft" => "required|numeric",
+            "optimal_eff_operator" => "required|in:≥,>",
+            "optimal_rft_operator" => "required|in:≥,>",
+        ]);
+
+        $meetsStandard = function ($value, $key) use ($request) {
+            $limit = (float) $request->input($key);
+
+            return $request->input($key."_operator") == ">" ? $value > $limit : $value >= $limit;
+        };
+
+        $isOptimal = function ($day) use ($meetsStandard) {
+            return $meetsStandard($day["eff"], "optimal_eff") && $meetsStandard($day["rft"], "optimal_rft");
+        };
+
+        $months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        $monthName = function ($date) use ($months) {
+            return $months[date("n", strtotime($date)) - 1];
+        };
+        $shortDate = function ($date) use ($monthName) {
+            return date("j", strtotime($date))." ".substr($monthName($date), 0, 3);
+        };
+
+        $data = $this->performaLineData($request);
+
+        if (!count($data["rows"])) {
+            abort(404, "Tidak ada output di periode ini");
+        }
+
+        // Sama dengan halamannya, periode mengikuti hari pertama dan terakhir yang ada output
+        $dates = collect($data["days"])->values()->all();
+        $from = $dates[0];
+        $to = end($dates);
+        $year = date("Y", strtotime($to));
+        $isSameMonth = substr($from, 0, 7) == substr($to, 0, 7);
+        $monthTitle = strtoupper(($isSameMonth ? "" : $monthName($from)." - ").$monthName($to)." ".$year);
+
+        $meta = [
+            "title" => "REWARD PROPOSAL, THE BEST PERFORMANCE SEWING LINE COMPETITION ".$monthTitle,
+            "subtitle" => "Periode ".$shortDate($from)." – ".$shortDate($to)." ".$year
+                ." · ".($request->buyer ? "Buyer ".$request->buyer : "Semua buyer")
+                ." · Ditarik ".$shortDate(date("Y-m-d"))." ".date("Y, H.i")
+                ." · Minimal ".$request->min_days." hari berturut-turut · Standar Optimal: Eff ".$request->optimal_eff_operator." ".$request->optimal_eff."% dan RFT ".$request->optimal_rft_operator." ".$request->optimal_rft."%",
+        ];
+
+        $lines = $this->performaLineRewardLines($data, $request->buyer, $this->performaLineAql($from, $to));
+        $path = tempnam(sys_get_temp_dir(), "reward");
+
+        (new PerformaLineRewardExport($lines, $dates, $this->performaLineTariffs($from, $to), $isOptimal, (int) $request->min_days, $meta))->save($path);
+
+        return response()->download($path, "Reward Proposal ".$shortDate($from)." - ".$shortDate($to)." ".$year.".xlsx")->deleteFileAfterSend(true);
+    }
+
+    // Eff dan RFT per line per hari, dihitung sama seperti di halaman Performa Line
+    private function performaLineRewardLines($data, $buyer, $aql) {
+        $totals = [];
+
+        foreach ($data["rows"] as $row) {
+            [$day, $line, $style, $output, $minsProd, $minsAvail, $rft] = $row;
+
+            // Spasi di ujung nama buyer sudah dihapus Laravel dari request
+            if ($buyer && trim($data["styles"][$style][1]) !== trim($buyer)) {
+                continue;
+            }
+
+            if (!isset($totals[$line][$day])) {
+                $totals[$line][$day] = ["output" => 0, "mins_prod" => 0, "mins_avail" => 0, "rft" => 0];
+            }
+
+            $totals[$line][$day]["output"] += $output;
+            $totals[$line][$day]["mins_prod"] += $minsProd;
+            $totals[$line][$day]["mins_avail"] += $minsAvail;
+            $totals[$line][$day]["rft"] += $rft;
+        }
+
+        ksort($totals);
+
+        $lines = [];
+
+        foreach ($totals as $line => $lineDays) {
+            $lineName = preg_replace("/^Line 0*(?=\d)/", "", $data["lines"][$line]);
+            $days = [];
+
+            foreach ($lineDays as $day => $total) {
+                $date = $data["days"][$day];
+                $leader = "";
+
+                foreach ($data["leaders"][$line] as $period) {
+                    if ($period[0] <= $day) {
+                        $leader = $period[1];
+                    }
+                }
+
+                $days[$date] = [
+                    "leader" => $leader,
+                    "eff" => $total["mins_avail"] ? $total["mins_prod"] / $total["mins_avail"] * 100 : 0,
+                    "rft" => $total["output"] ? $total["rft"] / $total["output"] : 0,
+                    "aql" => $aql->get($data["line_ids"][$line]."|".$date), // null = belum diinput
+                    "jk" => $data["hours"][$line][$day],
+                ];
+            }
+
+            $lines[] = ["line" => is_numeric($lineName) ? (int) $lineName : $lineName, "days" => $days];
+        }
+
+        return $lines;
+    }
+
+    // % defect AQL yang sudah diinput, kuncinya line_id|tanggal
+    private function performaLineAql($from, $to) {
+        return DB::connection("mysql_sb")->table("output_aql")->
+            select("line_id", "tanggal", "defect_rate")->
+            whereBetween("tanggal", [$from, $to])->
+            whereNotNull("defect_rate")->
+            get()->
+            mapWithKeys(function ($row) {
+                return [$row->line_id."|".$row->tanggal => (float) $row->defect_rate];
+            });
+    }
+
+    // Master tarif AQL yang berlaku di periode ini, aktif maupun tidak. Yang pertama dipakai untuk perhitungan, sisanya info. Tiap master berisi rentang AQL (%) beserta payment (%) dan amount
+    private function performaLineTariffs($from, $to) {
+        $rows = DB::connection("mysql_sb")->table("output_aql_master")->
+            select("output_aql_master.id", "tanggal_awal", "tanggal_akhir", "defect_standard", "defect_amount", "rate_from", "rate_to", "pay_rate", "pay_amount")->
+            join("output_aql_master_details", "output_aql_master_details.aql_master_id", "=", "output_aql_master.id")->
+            where("tanggal_awal", "<=", $to)->
+            where(function ($query) use ($from) {
+                $query->where("tanggal_akhir", ">=", $from)->orWhereNull("tanggal_akhir");
+            })->
+            orderBy("tanggal_awal")->
+            orderByDesc("is_active")->
+            orderBy("output_aql_master.id")->
+            orderBy("rate_from")->
+            get();
+
+        return $rows->groupBy("id")->map(function ($rates) {
+            return [
+                "from" => $rates->first()->tanggal_awal,
+                "to" => $rates->first()->tanggal_akhir,
+                "defect_standard" => $rates->first()->defect_standard === null ? null : (float) $rates->first()->defect_standard,
+                "defect_amount" => (float) $rates->first()->defect_amount,
+                "rates" => $rates->map(function ($rate) {
+                    return [
+                        "min" => (float) $rate->rate_from,
+                        "max" => (float) $rate->rate_to,
+                        "payment" => (float) $rate->pay_rate,
+                        "amount" => (float) $rate->pay_amount,
+                    ];
+                })->values()->all(),
+            ];
+        })->values()->all();
+    }
+
+    private function formatPerformaLine($lineRows, $styleRows) {
+        $lineRows = collect($lineRows)->filter(function ($row) {
+            return stripos($row->sewing_line, "sample") === false && $row->cumulative_mins_avail > 0 && $row->output > 0;
+        });
+
+        $stylesByLineDay = collect($styleRows)->groupBy(function ($row) {
+            return $row->line_id."|".$row->tanggal;
+        });
+
+        $days = $lineRows->pluck("tanggal")->unique()->sort()->values();
+        $dayIndex = $days->flip();
+
+        $lines = [];
+        $lineIds = [];
+        $leaders = [];
+        $styles = [];
+        $styleIndex = [];
+        $rows = [];
+        $hours = [];
+
+        foreach ($lineRows->groupBy("line_id") as $lineId => $lineDays) {
+            $line = count($lines);
+            $lines[] = ucwords(strtolower(str_replace("_", " ", $lineDays->first()->sewing_line)));
+            $lineIds[] = $lineId;
+            $leaders[$line] = [];
+            $currentLeader = null;
+
+            foreach ($lineDays->sortBy("tanggal") as $lineDay) {
+                $day = $dayIndex[$lineDay->tanggal];
+                $hours[$line][$day] = round($lineDay->jam_kerja_aktual, 4);
+
+                if (!$leaders[$line] || $lineDay->leader_nik != $currentLeader) {
+                    $leaders[$line][] = [$day, $lineDay->leader_name ? $lineDay->leader_name : "KOSONG", $lineDay->leader_nik];
+                    $currentLeader = $lineDay->leader_nik;
+                }
+
+                foreach ($stylesByLineDay->get($lineId."|".$lineDay->tanggal, []) as $styleRow) {
+                    $styleKey = $styleRow->style."|".$styleRow->buyer;
+
+                    if (!isset($styleIndex[$styleKey])) {
+                        $styleIndex[$styleKey] = count($styles);
+                        $styles[] = [(string) $styleRow->style, (string) $styleRow->buyer];
+                    }
+
+                    $rows[] = [
+                        $day,
+                        $line,
+                        $styleIndex[$styleKey],
+                        (int) $styleRow->output,
+                        round($styleRow->mins_prod, 4),
+                        round($lineDay->cumulative_mins_avail * $styleRow->output / $lineDay->output, 4),
+                        $styleRow->rft * 100,
+                    ];
+                }
+            }
+        }
+
+        return [
+            "days" => $days,
+            "lines" => $lines,
+            "line_ids" => $lineIds,
+            "styles" => $styles,
+            "leaders" => $leaders,
+            "hours" => $hours,
+            "rows" => $rows,
+        ];
     }
 }
