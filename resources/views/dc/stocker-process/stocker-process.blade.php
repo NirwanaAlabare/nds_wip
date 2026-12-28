@@ -79,7 +79,7 @@
 @endsection
 
 @section('content')
-    <h5 class="text-sb fw-bold mb-3"><i class="fa fa-cogs"></i> Cek Proses Stocker</h5>
+    <h5 class="text-sb fw-bold mb-3"><i class="fa fa-cogs"></i> Cek Proses Bundle Stocker</h5>
     <!-- Filter Bar -->
     <div class="card card-sb mb-3">
         <div class="card-body py-3">
