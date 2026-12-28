@@ -80,12 +80,6 @@
                     Check Output QR Detail <i class="fa-solid fa-circle-info"></i>
                 </a>
             </li>
-            <li>
-                <a href="{{ route('sewing-aql') }}"
-                    class="dropdown-item {{ $routeName == 'sewing-aql' ? 'active' : '' }}">
-                    AQL <i class="fa-solid fa-clipboard-check"></i>
-                </a>
-            </li>
         </ul>
     </li>
     <li class="nav-item dropdown">
