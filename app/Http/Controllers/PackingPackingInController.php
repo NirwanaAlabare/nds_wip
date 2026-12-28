@@ -235,8 +235,8 @@ class PackingPackingInController extends Controller
 			m.ws,
 			m.color,
 			m.size,
-			p.barcode,
-			p.dest,
+			COALESCE(p.barcode, l.barcode) barcode,
+			COALESCE(p.dest, l.dest) dest,
 			a.po,
             'PCS' unit
             from packing_trf_garment_out_temporary a
@@ -245,12 +245,17 @@ class PackingPackingInController extends Controller
                 select packing_trf_garment_out_temporary_id,sum(qty) qty_in from packing_packing_in
                 group by packing_trf_garment_out_temporary_id
                 ) b on a.id = b.packing_trf_garment_out_temporary_id
-            inner join (
+            left join (
                 select id_so_det, max(barcode) barcode, max(dest) dest
                 from ppic_master_so
                 group by id_so_det
             ) p on a.id_so_det = p.id_so_det
-            inner join master_sb_ws m on p.id_so_det = m.id_so_det
+            left join (
+                select id_so_det, max(barcode) barcode, max(dest) dest
+                from ppic_master_so_log
+                group by id_so_det
+            ) l on a.id_so_det = l.id_so_det
+            inner join master_sb_ws m on a.id_so_det = m.id_so_det
             left join signalbit_erp.act_costing act on m.id_act_cost = act.id
             where a.po = 'TEMPORARY PACKING' AND a.no_trans = '" . $request->cbono . "' and (act.close_order != 'Y' OR act.close_order IS NULL)
             having a.qty - coalesce(b.qty_in,0) != '0'
@@ -263,16 +268,21 @@ class PackingPackingInController extends Controller
 			m.ws,
 			m.color,
 			m.size,
-			p.barcode,
+			COALESCE(p.barcode, l.barcode) barcode,
 			'-' dest,
 			'GUDANG STOK' po,
             'PCS' unit
             from fg_stok_bppb a
-            inner join (
+            left join (
                 select id_so_det, max(barcode) barcode, max(dest) dest
                 from ppic_master_so
                 group by id_so_det
             ) p on a.id_so_det = p.id_so_det
+            left join (
+                select id_so_det, max(barcode) barcode, max(dest) dest
+                from ppic_master_so_log
+                group by id_so_det
+            ) l on a.id_so_det = l.id_so_det
             left join
                 (
                 select fg_stok_bppb_id,sum(qty) qty_in from packing_packing_in where sumber = 'FGS'
@@ -477,12 +487,17 @@ class PackingPackingInController extends Controller
                     $status = $_POST['status'][$key] ?? '';
 
                     if($status == 'FGS'){
-                        $cek = DB::select("select fg_stok_bppb.*, ppic_master_so.barcode, ppic_master_so.dest from fg_stok_bppb 
-                            inner join (
+                        $cek = DB::select("select fg_stok_bppb.*, COALESCE(ppic_master_so.barcode, ppic_log.barcode) barcode, COALESCE(ppic_master_so.dest, ppic_log.dest) dest from fg_stok_bppb 
+                            left join (
                                 select id_so_det, max(barcode) barcode, max(dest) dest
                                 from ppic_master_so
                                 group by id_so_det
                             ) ppic_master_so on fg_stok_bppb.id_so_det = ppic_master_so.id_so_det
+                            left join (
+                                select id_so_det, max(barcode) barcode, max(dest) dest
+                                from ppic_master_so_log
+                                group by id_so_det
+                            ) ppic_log on fg_stok_bppb.id_so_det = ppic_log.id_so_det
                             where fg_stok_bppb.id = ? for update", [$txtid_trf_garment]);
                         if (empty($cek)) {
                             continue;
@@ -516,12 +531,17 @@ class PackingPackingInController extends Controller
 
                     }else if($status == 'TEMPORARY PACKING'){
                         
-                        $cek = DB::select("select packing_trf_garment_out_temporary.*, ppic_master_so.barcode, ppic_master_so.dest from packing_trf_garment_out_temporary 
-                            inner join (
+                        $cek = DB::select("select packing_trf_garment_out_temporary.*, COALESCE(ppic_master_so.barcode, ppic_log.barcode) barcode, COALESCE(ppic_master_so.dest, ppic_log.dest) dest from packing_trf_garment_out_temporary 
+                            left join (
                                 select id_so_det, max(barcode) barcode, max(dest) dest
                                 from ppic_master_so
                                 group by id_so_det
                             ) ppic_master_so on packing_trf_garment_out_temporary.id_so_det = ppic_master_so.id_so_det
+                            left join (
+                                select id_so_det, max(barcode) barcode, max(dest) dest
+                                from ppic_master_so_log
+                                group by id_so_det
+                            ) ppic_log on packing_trf_garment_out_temporary.id_so_det = ppic_log.id_so_det
                             where packing_trf_garment_out_temporary.id = ? for update", [$txtid_trf_garment]);
                         if (empty($cek)) {
                             continue;
