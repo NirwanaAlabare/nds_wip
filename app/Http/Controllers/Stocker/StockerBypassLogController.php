@@ -38,6 +38,7 @@ class StockerBypassLogController extends Controller
                 stocker_input_bypass_log.id,
                 stocker_input_bypass_log.created_at tanggal,
                 form_cut_input.no_form,
+                form_cut_input.id form_cut_id,
                 form_cut_input.no_cut,
                 master_sb_ws.ws,
                 master_sb_ws.styleno style,

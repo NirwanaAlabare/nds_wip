@@ -40,8 +40,8 @@
                 <table id="datatable" class="table table-bordered table-hover table-sm w-100">
                     <thead>
                         <tr>
-                            <th>Tanggal</th><th>No. Form</th><th>No. Cut</th><th>WS</th><th>Style</th><th>Color</th><th>Size</th>
-                            <th>Panel</th><th>Part</th><th>Group Stocker</th><th>Ratio</th><th>Range</th><th>Stocker</th><th>Notes</th><th>User</th>
+                            <th>Notes</th><th>Tanggal</th><th>No. Form</th><th>No. Cut</th><th>WS</th><th>Style</th><th>Color</th><th>Size</th>
+                            <th>Panel</th><th>Part</th><th>Group Stocker</th><th>Ratio</th><th>Range</th><th>Stocker</th><th>User</th>
                         </tr>
                     </thead>
                 </table>
@@ -93,10 +93,10 @@
             },
             columns: [
                 // Sama dengan kolom export (columns di StockerBypassLogController)
-                { data: 'tanggal' }, { data: 'no_form' }, { data: 'no_cut' }, { data: 'ws' }, { data: 'style' }, { data: 'color' }, { data: 'size' },
+                { data: 'notes' }, { data: 'tanggal' }, { data: 'no_form' }, { data: 'no_cut' }, { data: 'ws' }, { data: 'style' }, { data: 'color' }, { data: 'size' },
                 { data: 'panel' }, { data: 'part' }, { data: 'group_stocker' }, { data: 'ratio' }, { data: 'range_stocker' },
                 { data: 'stocker', searchable: false },
-                { data: 'notes' }, { data: 'created_by_username' },
+                { data: 'created_by_username' },
             ],
             columnDefs: [
                 {
@@ -104,6 +104,12 @@
                     defaultContent: '-',
                     className: 'text-nowrap align-middle',
                 },
+                {
+                    targets: [2],
+                    render: (data, type, row, meta) => {
+                        return "<a class='text-decoration-underline' href='{{ route('show-stocker') }}/"+row.form_cut_id+"' target='_blank'>"+data+"</a>"
+                    }
+                }
             ],
         });
 

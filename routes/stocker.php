@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Stocker\StockerActivityLogController;
 use App\Http\Controllers\Stocker\StockerController;
 use App\Http\Controllers\Stocker\StockerBypassLogController;
 use App\Http\Controllers\Stocker\StockerRejectController;
@@ -194,5 +195,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/list', 'list')->name('reset-stocker-form-log-list');
         Route::get('/detail', 'detail')->name('reset-stocker-form-log-detail');
         Route::post('/restore', 'restore')->name('reset-stocker-form-log-restore');
+    });
+
+    // Stocker Tools - Log Aktivitas Stocker (dibaca dari activity_log)
+    Route::controller(StockerActivityLogController::class)->prefix("stocker/stocker-activity-log")->middleware('role:superadmin')->group(function () {
+        Route::get('/', 'index')->name('stocker-activity-log');
+        Route::post('/list', 'list')->name('stocker-activity-log-list');
+        Route::post('/export', 'export')->name('stocker-activity-log-export');
     });
 });
