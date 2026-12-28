@@ -64,4 +64,9 @@
             </form>
         </div>
     </div>
+    @if (Auth::user()->username == "nirwana_it")
+        <div class="border-top p-3 d-flex justify-content-end gap-2 bg-body">
+            <a class="text-decoration-underline" target="_blank" href="http://10.10.5.62:8000/nds-docs/docs/category/memulai">docs</a>
+        </div>
+    @endif
 </div>
