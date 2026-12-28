@@ -208,7 +208,7 @@
                     let dateOutput = [];
 
                     // Chief Group By
-                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik }) => chief_nik));
+                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik, chief_name }) => chief_nik || chief_name || 'KOSONG'));
 
                     // Chief Daily Summary
                     let chiefDailyEfficiency = [];

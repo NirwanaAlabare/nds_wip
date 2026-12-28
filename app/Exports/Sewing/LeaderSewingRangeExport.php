@@ -271,8 +271,8 @@ class LeaderSewingRangeExport implements FromArray, ShouldAutoSize, WithCustomSt
                     ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
                 group by
                     tanggal,
-                    leader_id,
-                    chief_id,
+                    COALESCE(leader_id, leader_name),
+                    COALESCE(chief_id, chief_name),
                     line_id
                 order by
                     line_id asc,

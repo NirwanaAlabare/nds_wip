@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Intervention\Image\Facades\Image;
 use Yajra\DataTables\Facades\DataTables;
 use DB;
@@ -23,6 +24,58 @@ use Carbon\Carbon;
 
 class MasterLineController extends Controller
 {
+    const EMPLOYEE_ROLES = ["chief", "leader", "ie", "leaderqc", "mechanic", "technical"];
+    const EMPLOYEE_LABELS = ["chief" => "Chief", "leader" => "Leader", "ie" => "IE", "leaderqc" => "Leader QC", "mechanic" => "Mechanic", "technical" => "Technical"];
+
+    // Jabatan yang boleh memakai nama tidak terdaftar saat import excel (untuk form : class "no-manual" di master-line.blade.php)
+    const IMPORT_MANUAL_ROLES = ["leader"];
+
+    /**
+     * Rapikan input karyawan (id, nik, name) tiap jabatan.
+     * Karyawan yang tidak terdaftar dikirim dengan id "manual:NAMA", disimpan hanya namanya (id & nik null).
+     */
+    private function normalizeEmployees(array $input, $prefix = "") {
+        foreach (self::EMPLOYEE_ROLES as $role) {
+            $key = $prefix.$role;
+
+            $employee = [];
+            foreach (["id", "nik", "name"] as $field) {
+                $value = trim($input[$key."_".$field] ?? "");
+                $employee[$field] = $value !== "" && $value !== "null" ? $value : null;
+            }
+
+            if ($employee["id"] && Str::startsWith($employee["id"], "manual:")) {
+                // data lama bisa punya nik tanpa id, nik-nya tetap dipertahankan
+                $employee["name"] = EmployeeLine::normalizeEmployeeName(Str::after($employee["id"], "manual:"));
+                $employee["id"] = null;
+            }
+
+            foreach ($employee as $field => $value) {
+                $input[$key."_".$field] = $value;
+            }
+        }
+
+        return $input;
+    }
+
+    /**
+     * Nama tidak terdaftar yang pernah dipakai (180 hari terakhir), supaya tinggal dipilih dan ejaannya sama.
+     */
+    private function getManualEmployees() {
+        $manualEmployees = [];
+        foreach (self::EMPLOYEE_ROLES as $role) {
+            $manualEmployees[$role] = EmployeeLine::where("tanggal", ">=", Carbon::now()->subDays(180)->format("Y-m-d"))->
+                whereNull($role."_id")->
+                whereNull($role."_nik")->
+                where($role."_name", "!=", "")->
+                distinct()->
+                orderBy($role."_name")->
+                pluck($role."_name");
+        }
+
+        return $manualEmployees;
+    }
+
     public function index(Request $request) {
         if ($request->ajax()) {
             $data = EmployeeLine::where("tanggal", ">=", $request->from)->where("tanggal", "<=", $request->to);
@@ -109,7 +162,7 @@ class MasterLineController extends Controller
 
         $lines = UserLine::select('line_id', "username")->where('Groupp', 'SEWING')->whereRaw("(Locked != 1 || Locked IS NULL)")->orderBy('line_id', 'asc')->get();
 
-        return view("sewing.master-line.master-line", ["lines" => $lines, "employeesChief" => $employeesChief, "employeesLeader" => $employeesLeader, "employeesIe" => $employeesIe, "employeesLeaderQc" => $employeesLeaderQc, "employeesMechanic" => $employeesMechanic, "employeesTechnical" => $employeesTechnical, "page" => "dashboard-sewing-eff", "subPageGroup" => "sewing-master", "subPage" => "master-line"]);
+        return view("sewing.master-line.master-line", ["lines" => $lines, "employeesChief" => $employeesChief, "employeesLeader" => $employeesLeader, "employeesIe" => $employeesIe, "employeesLeaderQc" => $employeesLeaderQc, "employeesMechanic" => $employeesMechanic, "employeesTechnical" => $employeesTechnical, "manualEmployees" => $this->getManualEmployees(), "page" => "dashboard-sewing-eff", "subPageGroup" => "sewing-master", "subPage" => "master-line"]);
     }
 
     public function show($id = 0) {
@@ -137,6 +190,9 @@ class MasterLineController extends Controller
     }
 
     public function store(Request $request) {
+        // leader wajib diisi, minimal namanya (karyawan tidak terdaftar tidak punya id & nik)
+        $request->merge($this->normalizeEmployees($request->all()));
+
         $validatedRequest = $request->validate([
             "tanggal" => "required",
             "line_id" => "required",
@@ -146,7 +202,7 @@ class MasterLineController extends Controller
             "chief_name" => "nullable",
             "leader_id" => "nullable",
             "leader_nik" => "nullable",
-            "leader_name" => "nullable",
+            "leader_name" => "required",
             "ie_id" => "nullable",
             "ie_nik" => "nullable",
             "ie_name" => "nullable",
@@ -159,7 +215,7 @@ class MasterLineController extends Controller
             "technical_id" => "nullable",
             "technical_nik" => "nullable",
             "technical_name" => "nullable",
-        ]);
+        ], ["required" => ":attribute wajib diisi."], ["leader_name" => "Leader"]);
 
         // if ($validatedRequest["chief_id"] || $validatedRequest["leader_id"]) {
             $storeEmployeeLine = EmployeeLine::create([
@@ -285,6 +341,9 @@ class MasterLineController extends Controller
     }
 
     public function update(Request $request) {
+        // leader wajib diisi, minimal namanya (karyawan tidak terdaftar tidak punya id & nik)
+        $request->merge($this->normalizeEmployees($request->all(), "edit_"));
+
         $validatedRequest = $request->validate([
             "edit_id" => "required",
             "edit_tanggal" => "required",
@@ -295,7 +354,7 @@ class MasterLineController extends Controller
             "edit_chief_name" => "nullable",
             "edit_leader_id" => "nullable",
             "edit_leader_nik" => "nullable",
-            "edit_leader_name" => "nullable",
+            "edit_leader_name" => "required",
             "edit_ie_id" => "nullable",
             "edit_ie_nik" => "nullable",
             "edit_ie_name" => "nullable",
@@ -308,9 +367,10 @@ class MasterLineController extends Controller
             "edit_technical_id" => "nullable",
             "edit_technical_nik" => "nullable",
             "edit_technical_name" => "nullable",
-        ]);
+        ], ["required" => ":attribute wajib diisi."], ["edit_leader_name" => "Leader"]);
+        $updateEmployeeLine = null;
 
-        if ($validatedRequest["edit_chief_id"] || $validatedRequest["edit_leader_id"]) {
+        if ($validatedRequest["edit_chief_id"] || $validatedRequest["edit_chief_name"] || $validatedRequest["edit_leader_id"] || $validatedRequest["edit_leader_name"]) {
             $updateEmployeeLine = EmployeeLine::where("id", $validatedRequest["edit_id"])->update([
                 "tanggal" => $validatedRequest["edit_tanggal"],
                 "line_id" => $validatedRequest["edit_line_id"],
@@ -585,6 +645,35 @@ class MasterLineController extends Controller
             $tmpData = EmployeeLineTmp::where("created_by", $user->id)->get();
 
             if ($tmpData) {
+                // Leader wajib diisi & nama tidak terdaftar hanya untuk jabatan yang diizinkan, tidak ada yang disimpan kalau masih ada yang salah
+                $errors = [];
+                foreach ($tmpData as $data) {
+                    $rowErrors = [];
+
+                    if (!$data->leader_name || $data->leader_name == 'null') {
+                        $rowErrors[] = "Leader masih kosong";
+                    }
+
+                    foreach (self::EMPLOYEE_LABELS as $role => $label) {
+                        $name = $data->{$role."_name"};
+
+                        if (!in_array($role, self::IMPORT_MANUAL_ROLES) && $name && $name != 'null' && !$data->{$role."_id"}) {
+                            $rowErrors[] = $label." ".$name." tidak terdaftar";
+                        }
+                    }
+
+                    if (count($rowErrors) > 0) {
+                        $errors[] = e($data->tanggal." ".$data->sewing_line." : ".implode(", ", $rowErrors));
+                    }
+                }
+
+                if (count($errors) > 0) {
+                    return array(
+                        "status" => 400,
+                        "message" => "Data belum disimpan, periksa data berikut : <br>".implode("<br>", $errors),
+                    );
+                }
+
                 $masterPlanSuccess = [];
                 $masterLineSuccess = [];
 

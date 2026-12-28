@@ -184,7 +184,7 @@
                 dataType: "json",
                 success: async function (response) {
                     // Chief Group By
-                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik }) => chief_nik));
+                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik, chief_name }) => chief_nik || chief_name || 'KOSONG'));
 
                     // Last Three Date
                     // let lastThreeDate = response.sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)).slice(0, 3);
@@ -232,7 +232,7 @@
                         let totalOutput = 0;
                         let totalRft = 0;
                         element.reduce(function(res, value) {
-                            let param = value.leader_nik;
+                            let param = value.leader_nik || value.leader_name || value.sewing_line;
                             if (!res[param]) {
                                 res[param] = { leader_id: value.leader_id, leader_nik: value.leader_nik, leader_name: value.leader_name, sewing_line: "", mins_avail: 0, mins_prod: 0, output: 0, rft: 0 };
                                 leaderOutput.push(res[param]);
@@ -936,7 +936,7 @@
                 dataType: "json",
                 success: async function (response) {
                     // Chief Group By
-                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik }) => chief_nik));
+                    let chiefEfficiency = objectValues(objectGroupBy(response, ({ chief_nik, chief_name }) => chief_nik || chief_name || 'KOSONG'));
 
                     // Last Three Date
                     // let lastThreeDate = response.sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)).slice(0, 3);
@@ -980,7 +980,7 @@
                         let leaderOutput = [];
                         element.reduce(function(res, value) {
                             if (value.tanggal == (currentData ? currentData.tanggal : formatDate(new Date()))) {
-                                let param = value.leader_nik ? value.leader_nik : value.sewing_line;
+                                let param = value.leader_nik || value.leader_name || value.sewing_line;
                                 if (!res[param]) {
                                     res[param] = { leader_id: value.leader_id, leader_nik: value.leader_nik, leader_name: value.leader_name, sewing_line: "", mins_avail: 0, mins_prod: 0, output: 0, rft: 0 };
                                     leaderOutput.push(res[param]);
@@ -1476,7 +1476,7 @@
             let output = [];
             element.reduce((res, value) => {
                 if (value.tanggal === currentDate) {
-                    let id = value[`${role}_nik`] ?? value.sewing_line;
+                    let id = value[`${role}_nik`] || value[`${role}_name`] || value.sewing_line;
                     if (!res[id]) {
                         res[id] = {
                             id: value[`${role}_nik`],
