@@ -2229,17 +2229,17 @@ class DashboardWipLineController extends Controller
             });
     }
 
-    // Master tarif AQL yang berlaku di periode ini, aktif maupun tidak. Tiap master berisi rentang AQL (%) beserta payment (%) dan amount
+    // Master tarif AQL yang berlaku di periode ini, aktif maupun tidak. Yang pertama dipakai untuk perhitungan, sisanya info. Tiap master berisi rentang AQL (%) beserta payment (%) dan amount
     private function performaLineTariffs($from, $to) {
         $rows = DB::connection("mysql_sb")->table("output_aql_master")->
-            select("output_aql_master.id", "tanggal_awal", "tanggal_akhir", "is_active", "rate_from", "rate_to", "pay_rate", "pay_amount")->
+            select("output_aql_master.id", "tanggal_awal", "tanggal_akhir", "defect_standard", "defect_amount", "rate_from", "rate_to", "pay_rate", "pay_amount")->
             join("output_aql_master_details", "output_aql_master_details.aql_master_id", "=", "output_aql_master.id")->
             where("tanggal_awal", "<=", $to)->
             where(function ($query) use ($from) {
-                // Tanggal akhir kosong = berlaku seterusnya
                 $query->where("tanggal_akhir", ">=", $from)->orWhereNull("tanggal_akhir");
             })->
             orderBy("tanggal_awal")->
+            orderByDesc("is_active")->
             orderBy("output_aql_master.id")->
             orderBy("rate_from")->
             get();
@@ -2248,7 +2248,8 @@ class DashboardWipLineController extends Controller
             return [
                 "from" => $rates->first()->tanggal_awal,
                 "to" => $rates->first()->tanggal_akhir,
-                "active" => (bool) $rates->first()->is_active,
+                "defect_standard" => $rates->first()->defect_standard === null ? null : (float) $rates->first()->defect_standard,
+                "defect_amount" => (float) $rates->first()->defect_amount,
                 "rates" => $rates->map(function ($rate) {
                     return [
                         "min" => (float) $rate->rate_from,
