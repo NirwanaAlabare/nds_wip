@@ -127,7 +127,7 @@ class InvoiceEximController extends Controller
     public function createExport()
     {
         return view('export-import.invoice.export.form', $this->dataFormExport() + array(
-            'noInvoice' => $this->nomorInvoiceBerikutnya('NAG', 'E'),
+            'noInvoice' => '-',
         ));
     }
 

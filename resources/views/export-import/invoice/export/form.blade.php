@@ -3526,8 +3526,8 @@ $(function () {
             + (MODE_UBAH
                 ? '<p class="dn-swal-catatan">The invoice number stays the same. Shipment Details,'
                     + ' Invoice Summary and SJ rows will be replaced by what is on this form.</p>'
-                : '<p class="dn-swal-catatan">The invoice number is assigned when it is saved,'
-                    + ' so it may differ from the one shown on the form. It will be saved with status DRAFT.</p>');
+                : '<p class="dn-swal-catatan">The invoice number is generated when it is saved.'
+                    + ' It will be saved with status DRAFT.</p>');
         // Tanggal SJ yang ikut berubah disebut di sini juga - itu mengubah
         // data SJ di gudang, bukan cuma invoicenya.
         var pindah = sjPindahTanggal();
@@ -3648,11 +3648,12 @@ $(function () {
             Swal.fire({
                 icon: 'success',
                 title: MODE_UBAH ? 'Invoice updated' : 'Invoice saved',
-                html: 'Invoice <b>' + teksAman(res.no_invoice) + '</b> '
-                    + (MODE_UBAH ? 'has been updated. Status stays <b>DRAFT</b>.'
-                                 : 'has been saved with status <b>DRAFT</b>.'),
+                html: '<div class="dn-swal-nomor"><span>Invoice Number</span><b>' + teksAman(res.no_invoice) + '</b></div>'
+                    + (MODE_UBAH ? 'Has been updated. Status stays <b>DRAFT</b>.'
+                                 : 'Has been saved with status <b>DRAFT</b>.'),
                 confirmButtonText: 'OK',
                 allowOutsideClick: false,
+                allowEscapeKey: false,
                 customClass: { popup: 'dn-swal' }
             }).then(function () { window.location.href = RUT_DAFTAR; });
         }).fail(function (x) {
