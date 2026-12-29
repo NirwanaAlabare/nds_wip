@@ -123,6 +123,7 @@
         var stockerTable = $("#stocker-table").DataTable({
             ordering: false,
             processing: true,
+            scrollX: "100%",
             scrollY: "500px",
             pageLength: 100,
             ajax: {

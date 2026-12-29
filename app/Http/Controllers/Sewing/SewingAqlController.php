@@ -52,7 +52,7 @@ class SewingAqlController extends Controller
 
         $lines = $this->activeLines()->get();
 
-        return view("sewing.aql.aql", ["page" => "dashboard-sewing-eff", "subPageGroup" => "sewing-sewing", "subPage" => "sewing-aql", "containerFluid" => true, "lines" => $lines]);
+        return view("sewing.aql.aql", ["page" => "dashboard-sewing-eff", "subPageGroup" => "sewing-master", "subPage" => "master-aql", "containerFluid" => true, "lines" => $lines]);
     }
 
     /**
