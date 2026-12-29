@@ -410,7 +410,7 @@
     }
 
     // Submit Marker Form
-    function submitMarkerForm(e, evt) {
+    function submitMarkerForm(e, evt, bypassCompletedForm = false) {
         document.getElementById("loading").classList.remove("d-none");
         $("input[type=submit][clicked=true]").attr('disabled', true);
 
@@ -418,15 +418,42 @@
 
         clearModified();
 
+        let formData = new FormData(e);
+        if (bypassCompletedForm) {
+            formData.append('bypass_completed_form', 1);
+        }
+
         $.ajax({
             url: e.getAttribute('action'),
             type: e.getAttribute('method'),
-            data: new FormData(e),
+            data: formData,
             processData: false,
             contentType: false,
             success: async function(res) {
                 document.getElementById("loading").classList.add("d-none");
                 $("input[type=submit][clicked=true]").removeAttr('disabled');
+
+                // Form Selesai : Konfirmasi Bypass
+                // (return sebelum reload datatable supaya ratio yang sudah diinput tidak hilang)
+                if (res.bypass) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Sudah ada form yang selesai',
+                        html: res.message,
+                        showCancelButton: true,
+                        showConfirmButton: true,
+                        confirmButtonText: 'Bypass & Simpan',
+                        cancelButtonText: 'Batal',
+                        confirmButtonColor: '#dc3545',
+                        focusCancel: true,
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            submitMarkerForm(e, evt, true);
+                        }
+                    });
+
+                    return;
+                }
 
                 // Success Response
                 if (res.status == 200) {

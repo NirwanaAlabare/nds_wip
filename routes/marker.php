@@ -37,6 +37,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('marker-tools');
         Route::get('/activity-log', 'getMarkerActivityLog')->name('marker-activity-log');
         Route::get('/activity-log/export', 'exportMarkerActivityLog')->name('marker-activity-log-export');
+        Route::get('/restore', 'previewRestoreMarker')->name('marker-tools-restore-preview');
+        Route::post('/restore', 'restoreMarker')->name('marker-tools-restore');
         Route::post('/split-size', 'addSubSize')->name('marker-tools-split-size');
         Route::get('/split-size', 'getSubSizeList')->name('marker-tools-split-size-list');
         Route::post('/split-size/mass-delete', 'massRemoveSubSize')->name('marker-tools-split-size-mass-delete');
