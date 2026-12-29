@@ -1060,8 +1060,45 @@
             opacity: 1;
         }
 
+        .pl-avatar img.is-loaded,
+        .pl-podium-avatar img.is-loaded {
+            cursor: zoom-in;
+        }
+
         .pl-leader .pl-avatar {
             margin: 0 auto 6px;
+        }
+
+        /* ===== Preview foto leader ===== */
+        .pl-photo-preview {
+            position: fixed;
+            inset: 0;
+            z-index: 2100;
+            display: none;
+            place-content: center;
+            justify-items: center;
+            gap: 12px;
+            padding: 16px;
+            background: rgba(15, 23, 42, .8);
+            color: #fff;
+            text-align: center;
+            cursor: zoom-out;
+        }
+
+        .pl-photo-preview.is-open {
+            display: grid;
+        }
+
+        .pl-photo-preview img {
+            width: min(380px, 85vw);
+            max-height: 75vh;
+            border-radius: 14px;
+            background: #fff;
+            object-fit: contain;
+        }
+
+        .pl-photo-preview b {
+            font-size: 18px;
         }
 
         /* ===== Peta harian ===== */
@@ -1436,6 +1473,7 @@
             .offcanvas,
             .performa-line,
             .performa-line-modal,
+            .pl-photo-preview,
             .pl-tooltip,
             .iziToast-wrapper {
                 display: none !important;
@@ -1892,6 +1930,9 @@
         </div>
     </div>
 
+    <!-- Preview foto leader -->
+    <div class="pl-photo-preview" id="photo-preview"></div>
+
     <div class="pl-tooltip" id="chart-tooltip"></div>
 
     <!-- Panduan -->
@@ -1979,7 +2020,7 @@
             function leaderAvatar([, name, nik]) {
                 const photo = `{{ env('EMPLOYEE_PHOTO_URL') ?: asset('../storage/employee_profile') }}/${encodeURIComponent(`${nik} ${name}`)}.png`;
 
-                return initials(name) + (nik ? `<img src="${photo}" alt="" onload="this.classList.add('is-loaded')" onerror="this.remove()">` : '');
+                return initials(name) + (nik ? `<img src="${photo}" alt="" data-name="${escapeHtml(formatName(name))}" title="Klik untuk memperbesar" onload="this.classList.add('is-loaded')" onerror="this.remove()">` : '');
             }
 
             function joinList(items) {
@@ -3144,6 +3185,25 @@
 
                 showLineDetail($(this).data('line'), day.length ? day.data('day') : null);
             });
+
+            // Klik foto hanya membuka preview, tidak ikut membuka detail line
+            $('.performa-line, #line-detail').on('click', 'img.is-loaded', function (event) {
+                event.stopPropagation();
+
+                $('#photo-preview').html(`<img src="${this.src}" alt=""><b>${escapeHtml(this.dataset.name)}</b>`).addClass('is-open');
+            });
+
+            $('#photo-preview').on('click', function () {
+                $(this).removeClass('is-open');
+            });
+
+            // Esc menutup preview dulu, popup detail di belakangnya tetap terbuka
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && $('#photo-preview').hasClass('is-open')) {
+                    event.stopPropagation();
+                    $('#photo-preview').removeClass('is-open');
+                }
+            }, true);
 
             $('#line-detail').on('click', '[data-detail-line]', function () {
                 const day = $(this).data('detail-day');
