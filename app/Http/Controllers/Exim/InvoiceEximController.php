@@ -2589,15 +2589,8 @@ class InvoiceEximController extends Controller
         if ($tgl === null)                       { $kurang[] = 'Invoice Date'; }
         if (!in_array($docType, self::DOC_TYPE_EXPORT, true)) { $kurang[] = 'Document Type'; }
         if (!is_array($kirim) || !$kirim)        { $kurang[] = 'Shipment Details (at least one row)'; }
-        // Harus ada ISINYA - dari SJ atau dari SO, tidak harus dua-duanya.
-        // Keduanya sah: invoice yang terbit sebelum barangnya keluar baru punya
-        // baris SO, sedangkan yang barangnya sudah keluar bisa saja langsung
-        // punya SJ tanpa SO-nya pernah dipesan lebih dulu.
-        $adaWs = is_array($barisWs) && $barisWs;
-        $adaSj = is_array($baris) && $baris;
-        if (!$adaWs && !$adaSj) {
-            $kurang[] = 'Detail SJ or Detail SO (at least one row)';
-        }
+        // Detail SJ/SO & Invoice Summary boleh kosong: nomor invoice dibooking
+        // dulu, isinya dilengkapi lewat Edit.
         if ($kurang) {
             return $salah(implode(', ', $kurang) . (count($kurang) > 1 ? ' are' : ' is') . ' required.', 422);
         }
@@ -2790,8 +2783,6 @@ class InvoiceEximController extends Controller
         $diskonWarna = array(); // kunci warna+harga => disc baris summary
         $urutanSaja  = array(); // warna saja => urutan baris summary pertamanya
         $diskonSaja  = array(); // warna saja => disc baris summary pertamanya
-        $tanpaKode = array();
-        $tanpaSet  = array();   // baris SET yang Total Pieces-nya belum diisi
         $tangan    = false;     // ada baris yang angkanya diubah/ditambah tangan
         $ketikan   = array();   // baris yang nilai CM-nya dari ketikan - lihat pemeriksaan total di bawah
         $total = $discount = $totalFob = $discFob = 0;
@@ -2823,9 +2814,7 @@ class InvoiceEximController extends Controller
             $x = $isian[$kunci];
 
             $kode = isset($x['color_code']) && is_scalar($x['color_code']) ? trim((string) $x['color_code']) : '';
-            if ($kode === '') {
-                $tanpaKode[] = $no . ' (' . $w . ')';
-            } elseif (mb_strlen($kode) > 255) {
+            if (mb_strlen($kode) > 255) {
                 return $salah('Invoice Summary row ' . $no . ': Color Code is too long (max 255 characters).', 422);
             }
 
@@ -2899,11 +2888,9 @@ class InvoiceEximController extends Controller
             if ($diubah) { $tangan = true; }
 
             // Satuan asli: Total Pieces selalu sama dengan Qty Invoiced - angka
-            // dari layar tidak dipercaya. SET: wajib diisi user.
+            // dari layar tidak dipercaya. SET: diketik user.
             if ($satuan !== 'SET') {
                 $pieces = $qty;
-            } elseif ($pieces <= 0) {
-                $tanpaSet[] = $no . ' (' . $w . ')';
             }
             // Total FOB dihitung dari Total Pieces (satuan custom), bukan Qty Invoiced.
             $kotorFob = $pieces * $fob;
@@ -2960,9 +2947,7 @@ class InvoiceEximController extends Controller
             }
 
             $kode = isset($x['color_code']) && is_scalar($x['color_code']) ? trim((string) $x['color_code']) : '';
-            if ($kode === '') {
-                $tanpaKode[] = $no . ' (' . $w . ')';
-            } elseif (mb_strlen($kode) > 255) {
+            if (mb_strlen($kode) > 255) {
                 return $salah('Invoice Summary row ' . $no . ': Color Code is too long (max 255 characters).', 422);
             }
 
@@ -2984,8 +2969,6 @@ class InvoiceEximController extends Controller
             $fob  = round($fob, 4);
             if ($satuan !== 'SET') {
                 $pieces = $qty;
-            } elseif ($pieces <= 0) {
-                $tanpaSet[] = $no . ' (' . $w . ')';
             }
 
             $kotorCm  = $qty * $unit;
@@ -3037,15 +3020,6 @@ class InvoiceEximController extends Controller
                 $diskon[$id]   = isset($diskonSaja[$w]) ? $diskonSaja[$w] : 0;
             }
         }
-        if ($tanpaKode) {
-            return $salah('Color Code is required on Invoice Summary row ' . implode(', ', $tanpaKode)
-                . '. Type - if there is none.', 422);
-        }
-        if ($tanpaSet) {
-            return $salah('Total Pieces is required on Invoice Summary row ' . implode(', ', $tanpaSet)
-                . ' because the unit is SET.', 422);
-        }
-
         // ---- Total Invoice Summary harus sama dengan total Detail SJ/SO ----
         // Barisnya boleh dirapikan - qty/unit cost diketik, baris dibuang atau
         // ditambah (Add Row) - tapi yang ditagih tetap sebesar SJ/SO-nya. AR
@@ -3193,6 +3167,11 @@ class InvoiceEximController extends Controller
                 $c = trim((string) (isset($r['curr']) ? $r['curr'] : ''));
                 if ($c !== '' && $c !== '-') { return $c; }
             }
+        }
+        // Belum ada baris SO/SJ (booking nomor dulu): pakai Currency Shipment Details.
+        foreach ((array) (isset($s['kirim']) ? $s['kirim'] : array()) as $k) {
+            $c = strtoupper(trim((string) (isset($k['currency']) ? $k['currency'] : '')));
+            if ($c !== '' && $c !== '-') { return $c; }
         }
         return '';
     }

@@ -431,7 +431,7 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Color Code <span class="dn-wajib" title="Required">*</span></th>
+                            <th>Color Code</th>
                             <th>Color Name</th>
                             <th>Total Pieces (Custom Units)</th>
                             <th>Qty Invoiced (Each)</th>
@@ -2603,7 +2603,7 @@ $(function () {
                 + '</select>'
                 + (set
                     ? '<input type="number" class="form-control form-control-sm dn-ringkas-isi dn-angka-input"'
-                      + ' data-w="' + teksAman(w) + '" data-kunci="total_pieces" min="0" placeholder="Required"'
+                      + ' data-w="' + teksAman(w) + '" data-kunci="total_pieces" min="0" placeholder="0"'
                       + ' value="' + teksAman(r.total_pieces) + '" autocomplete="off">'
                     : '<input type="text" class="form-control form-control-sm dn-angka-input"'
                       + ' data-kunci="total_pieces" value="' + teksAman(angka(qty)) + '" readonly tabindex="-1"'
@@ -3439,44 +3439,9 @@ $(function () {
             if (!pertama) { pertama = $(sel).closest('.card'); }
         }
         if (!kirimBaris.length) { kartuKurang('#inv-table-kirim', 'Shipment Details: add at least one row'); }
-        // Harus ada isinya - dari SJ atau dari SO, tidak harus dua-duanya.
-        // Invoice yang terbit sebelum barangnya keluar baru punya baris SO;
-        // yang barangnya sudah keluar bisa langsung punya SJ saja.
-        if (!invSo.length && !invBaris.length) {
-            kartuKurang('#inv-table-ringkas',
-                'Detail SJ or Detail SO: add at least one row (Add SJ / WS)');
-        }
+        // Detail SJ/SO & Invoice Summary boleh kosong - booking nomor dulu, dilengkapi lewat Edit.
 
         var warna = warnaUrut();
-        if ((invSo.length || invBaris.length) && !warna.length) {
-            kartuKurang('#inv-table-ringkas', 'Invoice Summary: at least one colour row');
-        }
-        var tanpaKode = [];
-        warna.forEach(function (w, i) {
-            if (String(isiWarna(w).color_code || '').trim() === '') {
-                tanpaKode.push((i + 1) + ' (' + w + ')');
-                var $kotak = $('#inv-table-ringkas tbody tr').eq(i).find('[data-kunci="color_code"]').addClass('dn-kurang');
-                if (!pertama) { pertama = $kotak; }
-            }
-        });
-        if (tanpaKode.length) {
-            kurang.push('Color Code on Invoice Summary row ' + tanpaKode.join(', ')
-                + ' &ndash; type <b>-</b> if there is none');
-        }
-        // Satuan SET: Total Pieces wajib diketik (dipakai Total FOB).
-        var tanpaSet = [];
-        warna.forEach(function (w, i) {
-            var r = isiWarna(w);
-            if (r.total_pieces_unit === 'SET' && !((parseFloat(r.total_pieces) || 0) > 0)) {
-                tanpaSet.push((i + 1) + ' (' + w + ')');
-                var $kotak = $('#inv-table-ringkas tbody tr').eq(i).find('[data-kunci="total_pieces"]').addClass('dn-kurang');
-                if (!pertama) { pertama = $kotak; }
-            }
-        });
-        if (tanpaSet.length) {
-            kurang.push('Total Pieces on Invoice Summary row ' + tanpaSet.join(', ')
-                + ' &ndash; required when the unit is <b>SET</b>');
-        }
 
         // Total Invoice Summary harus sama dengan Detail SJ/SO, Add Row sekalipun
         // - server menolaknya juga, lihat cekTotalSumber().
