@@ -80,6 +80,8 @@ class MasterLineController extends Controller
         if ($request->ajax()) {
             $data = EmployeeLine::where("tanggal", ">=", $request->from)->where("tanggal", "<=", $request->to);
 
+            config(["datatables.search.multi_term" => false]);
+
             return Datatables::eloquent($data)->toJson();
         }
 

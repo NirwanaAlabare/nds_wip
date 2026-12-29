@@ -106,9 +106,29 @@ class PartService
     }
 
     /**
+     * Apakah semua part detail (part yang diedit & complement-nya) asalnya non secondary, atau secondary-nya tidak berubah.
+     *
+     * @param  string|null  $newSecondaries  id master secondary sesuai urutan, dipisah koma. Kosong = tidak diubah
+     */
+    public function isNonSecondaryOrUnchanged($editedPartDetailID, $partDetailIDs, $newSecondaries): bool
+    {
+        $currentSecondaries = fn ($id) => $this->partSecondarySnapshot($id)["secondaries"];
+
+        $newIds = $newSecondaries ? explode(",", $newSecondaries) : array_column($currentSecondaries($editedPartDetailID), "master_secondary_id");
+
+        return collect($partDetailIDs)->every(function ($id) use ($currentSecondaries, $newIds) {
+            $secondaries = $currentSecondaries($id);
+
+            return collect($secondaries)->every(fn ($row) => $row["tujuan"] == "NON SECONDARY")
+                || array_column($secondaries, "master_secondary_id") == $newIds;
+        });
+    }
+
+    /**
+     * @param  bool  $keepTransaction  true = transaksi secondary tidak dihapus (DC In sudah closing)
      * @return array  transaksi yang dihapus : [nama tabel => baris]
      */
-    public function updateDcTransaction($partDetailID)
+    public function updateDcTransaction($partDetailID, $keepTransaction = false)
     {
         $deleted = [];
         $collectDeleted = function ($rows) use (&$deleted) {
@@ -187,7 +207,7 @@ class PartService
             $stocker->save();
 
             // Delete Secondary Dalam
-            if ($withSecondaryInhouse < 1) {
+            if ($withSecondaryInhouse < 1 && !$keepTransaction) {
                 Log::channel("updateDcTransaction")->info("Deleting Secondary Inhouse (Dalam)", [
                     "id_qr_stocker" => $stocker->id_qr_stocker,
                 ]);
@@ -221,7 +241,7 @@ class PartService
             }
 
             // Delete Secondary Luar
-            if ($withSecondaryIn < 1) {
+            if ($withSecondaryIn < 1 && !$keepTransaction) {
                 Log::channel("updateDcTransaction")->info("Processing Secondary Luar deletion", [
                     "id_qr_stocker" => $stocker->id_qr_stocker,
                 ]);

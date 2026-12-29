@@ -1340,6 +1340,7 @@ class PartController extends Controller
             && !($request->edit_part_status && $request->edit_part_status != $currentPartDetail->part_status)
             && !$request->edit_item;
 
+        $keepTransaction = false;
         if ($onlySecondary) {
             // Hanya proses yang berubah : cukup cek DC In, termasuk part complement yang ikut berubah
             $partDetailIds = PartDetail::where("from_part_detail", $currentPartDetail->id)->pluck("id")->push($currentPartDetail->id);
@@ -1347,6 +1348,13 @@ class PartController extends Controller
             $closingDate = DCIn::join("stocker_input", "stocker_input.id_qr_stocker", "=", "dc_in_input.id_qr_stocker")->
                 whereIn("stocker_input.part_detail_id", $partDetailIds)->
                 min("dc_in_input.tgl_trans");
+
+            // Jika secondary asal merupakan non secondary / secondary tidak berubah maka tetap bisa walaupun sudah closing.
+            // Transaksi secondary yang sudah ada dibiarkan, supaya data periode closing tidak ada yang terhapus.
+            if (checkClosingDate($closingDate) && $partService->isNonSecondaryOrUnchanged($currentPartDetail->id, $partDetailIds, $request->edit_urutan)) {
+                $closingDate = null;
+                $keepTransaction = true;
+            } 
         } else {
             $closingDate = DB::table("form_cut_input")->
                 join("part_form", "part_form.form_id", "=", "form_cut_input.id")->
@@ -1518,8 +1526,8 @@ class PartController extends Controller
 
                 // Update DC Transaction if exist
                 // (satu transaksi dengan log-nya, supaya data yang terhapus pasti tercatat. Lihat Stocker Tools - Log Update Part Secondary)
-                DB::transaction(function () use ($partService, $validatedRequest, $snapshotBefore) {
-                    $deleted = $partService->updateDcTransaction($validatedRequest['edit_id']);
+                DB::transaction(function () use ($partService, $validatedRequest, $snapshotBefore, $keepTransaction) {
+                    $deleted = $partService->updateDcTransaction($validatedRequest['edit_id'], $keepTransaction);
 
                     logHistory($validatedRequest['edit_id'], [
                         "before" => $snapshotBefore,
