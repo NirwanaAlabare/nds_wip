@@ -1390,6 +1390,8 @@ class PartController extends Controller
             count();
 
         if ($checkDc < 1 || (Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0)) {
+            $snapshotBefore = $partService->partSecondarySnapshot($validatedRequest['edit_id']);
+
             $update_part = PartDetail::where("id", $validatedRequest['edit_id'])->
                 update([
                     'tujuan' => $validatedRequest['edit_tujuan'],
@@ -1401,8 +1403,6 @@ class PartController extends Controller
                 if ($request->edit_master_part_id && $request->edit_master_part_id != $partDetail->master_part_id) {
                     // Check Part Detail with same master_part_id on same part_id
                     $checkPartDetail = PartDetail::where("id", "!=", $partDetail->id)->where("part_id", $partDetail->part_id)->where("master_part_id", $request->edit_master_part_id)->whereRaw("(status != 'inactive' OR status IS NULL)")->count();
-
-                    dd($checkPartDetail);
 
                     if ($checkPartDetail > 0) {
                         $masterPart = MasterPart::where("id", $request->edit_master_part_id)->first();
@@ -1506,7 +1506,16 @@ class PartController extends Controller
                 }
 
                 // Update DC Transaction if exist
-                $partService->updateDcTransaction($validatedRequest['edit_id']);
+                // (satu transaksi dengan log-nya, supaya data yang terhapus pasti tercatat. Lihat Stocker Tools - Log Update Part Secondary)
+                DB::transaction(function () use ($partService, $validatedRequest, $snapshotBefore) {
+                    $deleted = $partService->updateDcTransaction($validatedRequest['edit_id']);
+
+                    logHistory($validatedRequest['edit_id'], [
+                        "before" => $snapshotBefore,
+                        "after" => $partService->partSecondarySnapshot($validatedRequest['edit_id']),
+                        "deleted" => $deleted,
+                    ]);
+                });
 
                 // Similar Recursive Call — propagate secondary changes to complement parts
                 $similarPartDetail = PartDetail::where("from_part_detail", $validatedRequest['edit_id'])->get();
@@ -1600,6 +1609,9 @@ class PartController extends Controller
                 // Phase 3 (Check New Part Detail's Sources)
                 $fromPartDetail = PartDetail::where("id", $validatedRequest['edit_com_from_part_id'])->first();
                 if ($fromPartDetail) {
+                    $partService = app(PartService::class);
+                    $snapshotBefore = $partService->partSecondarySnapshot($validatedRequest['edit_com_id']);
+
                     // Phase 4 (Delete Part Detail's old Secondaries)
                     $deletePartDetailSecondary = PartDetailSecondary::where("part_detail_id", $validatedRequest['edit_com_id'])->delete();
                     // if ($deletePartDetailSecondary) {
@@ -1649,6 +1661,12 @@ class PartController extends Controller
 
                             PartDetailItem::upsert($partItemData, ['part_detail_id', 'bom_jo_item_id'], ["updated_at"]);
                         }
+
+                        // Activity diisi manual karena method ini juga dipanggil dari updatePartSecondary
+                        logHistory($validatedRequest['edit_com_id'], [
+                            "before" => $snapshotBefore,
+                            "after" => $partService->partSecondarySnapshot($validatedRequest['edit_com_id']),
+                        ], "updatePartSecondaryComplement");
 
                         $status = "200";
                         $message = 'Data Part Secondary "' . $validatedRequest["edit_com_id"] . '" berhasil disimpan.';
