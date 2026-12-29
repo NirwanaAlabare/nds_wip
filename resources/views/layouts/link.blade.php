@@ -88,4 +88,26 @@
     }
 </style>
 
+{{-- Setting "Tampilan Lebar" (layouts.setting-modal) : diterapkan di <head> supaya navbar & isi
+     halaman langsung tampil dengan lebar yang benar.
+     Isi localStorage : auto (ikut $containerFluid tiap halaman) / container / container-fluid.
+     Selain auto, pilihan user menimpa $containerFluid. --}}
+<style>
+    /* Lebar penuh : halaman .container dilebarkan */
+    html[data-page-width="container-fluid"] .main-header > .container,
+    html[data-page-width="container-fluid"] .content-wrapper > .content > .container,
+    html[data-page-width="container-fluid"] .content-wrapper > .content-header > .container,
+    html[data-page-width="container-fluid"] .home-content,
+    html[data-page-width="container-fluid"] .hero-inner { max-width: 100%; }
+
+    /* Standar : halaman .container-fluid dipersempit */
+    html[data-page-width="container"] .main-header > .container-fluid,
+    html[data-page-width="container"] .content-wrapper > .content > .container-fluid { max-width: 1140px; }
+</style>
+<script>
+    try {
+        document.documentElement.dataset.pageWidth = localStorage.getItem('nds.pageWidth.{{ auth()->id() }}') || 'auto';
+    } catch (e) {}
+</script>
+
 @yield('custom-link')

@@ -131,6 +131,7 @@
                         <option value="created">Created</option>
                         <option value="updated">Updated</option>
                         <option value="deleted">Deleted</option>
+                        <option value="{{ \App\Services\MarkerBypassService::LOG_DESCRIPTION }}">Bypass Form Selesai</option>
                     </select>
                 </div>
                 <div class="col-md-1">
@@ -151,6 +152,7 @@
                             <thead>
                                 <tr>
                                     <th class="text-center">#</th>
+                                    <th class="text-center">Restore</th>
                                     <th class="text-center">Tanggal</th>
                                     <th class="text-center">Subject ID</th>
                                     <th class="text-center">Event</th>
@@ -160,6 +162,7 @@
                                     <th class="text-center">Oleh</th>
                                 </tr>
                                 <tr class="activity-log-filter">
+                                    <th class="sorting_disabled"></th>
                                     <th class="sorting_disabled"></th>
                                     <th class="sorting_disabled"><input type="text" class="form-control form-control-sm" data-col="1"></th>
                                     <th class="sorting_disabled"><input type="text" class="form-control form-control-sm" data-col="2"></th>
@@ -226,6 +229,39 @@
                             <i class="fa fa-trash fa-xs"></i> Hapus Terpilih
                         </button>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Modal: Restore Bypass Marker --}}
+    <div class="modal fade" id="modalRestoreMarker" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-sb-secondary">
+                    <h5 class="modal-title fw-bold"><i class="fa fa-undo"></i> Restore Marker <span id="restoreMarkerKode"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-1">Marker, ratio, part form, No. Cut, dan output cutting akan kembali ke kondisi sebelum bypass.</p>
+                    <small class="text-muted" id="restoreMarkerInfo"></small>
+                    <div class="alert alert-warning py-2 my-2 d-none" id="restoreMarkerNotes"></div>
+                    <div class="table-responsive mt-2">
+                        <table class="table table-bordered table-sm w-100 mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Kolom</th>
+                                    <th>Saat Ini</th>
+                                    <th>Setelah Restore</th>
+                                </tr>
+                            </thead>
+                            <tbody id="restoreMarkerRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="btnRestoreMarker"><i class="fa fa-undo"></i> Restore</button>
                 </div>
             </div>
         </div>
@@ -542,6 +578,7 @@
                 },
                 columns: [
                     { data: 'id' },
+                    { data: 'restore_status', orderable: false, searchable: false },
                     { data: 'created_at' },
                     { data: 'subject_id' },
                     { data: 'description' },
@@ -558,15 +595,24 @@
                     },
                     {
                         targets: [1],
-                        className: 'text-center',
-                        render: (data) => data ? data.substring(0, 19).replace('T', ' ') : '-',
+                        className: 'text-center text-nowrap',
+                        render: (data, type, row) => {
+                            if (data === 'restored') return '<span class="badge badge-secondary">Sudah di-restore</span>';
+                            if (data !== 'available') return '-';
+                            return `<button type="button" class="btn btn-sb-secondary btn-sm btn-restore-marker" data-id="${row.id}"><i class="fa fa-undo fa-xs"></i></button>`;
+                        },
                     },
                     {
                         targets: [2],
                         className: 'text-center',
+                        render: (data) => data ? data.substring(0, 19).replace('T', ' ') : '-',
                     },
                     {
                         targets: [3],
+                        className: 'text-center',
+                    },
+                    {
+                        targets: [4],
                         className: 'text-center',
                         render: (data) => {
                             const map = { created: 'success', updated: 'warning', deleted: 'danger' };
@@ -575,16 +621,16 @@
                         },
                     },
                     {
-                        targets: [4],
+                        targets: [5],
                         className: 'text-center text-nowrap',
                         render: (data) => `<span class="badge badge-info">${data}</span>`,
                     },
                     {
-                        targets: [5],
+                        targets: [6],
                         className: 'text-nowrap',
                     },
                     {
-                        targets: [6],
+                        targets: [7],
                         render: (data) => {
                             if (!data || data === '-') return '-';
                             return `
@@ -597,7 +643,7 @@
                         },
                     },
                     {
-                        targets: [7],
+                        targets: [8],
                         className: 'text-nowrap',
                         render: (data) => data ?? '<span class="text-muted">System</span>',
                     },
@@ -609,6 +655,67 @@
             });
 
         }
+
+        // ===== Restore bypass marker =====
+        let restoreMarkerLogId = null; // log yang sedang di-preview
+
+        $(document).on('click', '.btn-restore-marker', function () {
+            const logId = $(this).data('id');
+
+            Swal.fire({ title: 'Please Wait...', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+
+            $.ajax({
+                type: 'GET',
+                url: '{{ route("marker-tools-restore-preview") }}',
+                data: { log_id: logId },
+                success: function (res) {
+                    Swal.close();
+
+                    restoreMarkerLogId = logId;
+                    const cell = (value) => $('<td class="text-break">').text(value === null || value === '' ? '-' : value);
+
+                    $('#restoreMarkerKode').text(res.kode);
+                    $('#restoreMarkerInfo').text(`Log #${res.log.id} | ${res.log.created_at} | oleh ${res.log.user || '-'}`);
+                    $('#restoreMarkerNotes')
+                        .toggleClass('d-none', !res.notes.length)
+                        .empty()
+                        .append(res.notes.map(note => $('<div>').text(note)));
+                    $('#restoreMarkerRows').empty().append(
+                        res.rows.length
+                            ? res.rows.map(row => $('<tr>').append(cell(row.field), cell(row.current), cell(row.restored).addClass('fw-bold text-primary')))
+                            : '<tr><td colspan="3" class="text-center text-muted">Data saat ini sudah sama dengan kondisi sebelum bypass</td></tr>'
+                    );
+
+                    $('#modalRestoreMarker').modal('show');
+                },
+                error: function (xhr) {
+                    Swal.fire({ title: 'Tidak bisa di-restore', text: xhr.responseJSON?.message ?? 'Terjadi kesalahan', icon: 'error' });
+                },
+            });
+        });
+
+        $('#btnRestoreMarker').on('click', function () {
+            if (!restoreMarkerLogId) return;
+
+            const $btn = $(this).prop('disabled', true);
+
+            $.ajax({
+                type: 'POST',
+                url: '{{ route("marker-tools-restore") }}',
+                data: { _token: '{{ csrf_token() }}', log_id: restoreMarkerLogId },
+                success: function (res) {
+                    $('#modalRestoreMarker').modal('hide');
+                    Swal.fire({ title: 'Berhasil', text: res.message, icon: 'success' });
+                    table.ajax.reload(null, false);
+                },
+                error: function (xhr) {
+                    Swal.fire({ title: 'Gagal', text: xhr.responseJSON?.message ?? 'Terjadi kesalahan', icon: 'error' });
+                },
+                complete: function () {
+                    $btn.prop('disabled', false);
+                },
+            });
+        });
 
         // Header filter (didaftarkan sekali, baris filter statis di HTML)
         let activityLogFilterTimer = null;

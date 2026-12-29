@@ -74,8 +74,69 @@ class PartService
             );
     }
 
-    public function updateDcTransaction($partDetailID)
+    /**
+     * Kondisi part detail & urutan secondary saat ini, untuk log update part secondary.
+     */
+    public function partSecondarySnapshot($partDetailID): array
     {
+        $partDetail = PartDetail::select("master_part.nama_part", "part_detail.tujuan", "part_detail.cons", "part_detail.part_status", "part_detail.notes", "part_detail.master_secondary_id")->
+            leftJoin("master_part", "master_part.id", "=", "part_detail.master_part_id")->
+            where("part_detail.id", $partDetailID)->
+            first();
+
+        $secondaries = DB::table("part_detail_secondary")->
+            select("part_detail_secondary.urutan", "part_detail_secondary.master_secondary_id", "master_secondary.tujuan", "master_secondary.proses")->
+            leftJoin("master_secondary", "master_secondary.id", "=", "part_detail_secondary.master_secondary_id")->
+            where("part_detail_secondary.part_detail_id", $partDetailID)->
+            orderBy("part_detail_secondary.urutan")->
+            get();
+
+        // Data lama : secondary masih tersimpan di part_detail
+        if ($secondaries->isEmpty() && $partDetail) {
+            $secondaries = DB::table("master_secondary")->
+                selectRaw("0 as urutan, id as master_secondary_id, tujuan, proses")->
+                where("id", $partDetail->master_secondary_id)->
+                get();
+        }
+
+        return [
+            "part_detail" => $partDetail ? $partDetail->getAttributes() : [],
+            "secondaries" => $secondaries->map(fn ($row) => (array) $row)->all(),
+        ];
+    }
+
+    /**
+     * Apakah semua part detail (part yang diedit & complement-nya) asalnya non secondary, atau secondary-nya tidak berubah.
+     *
+     * @param  string|null  $newSecondaries  id master secondary sesuai urutan, dipisah koma. Kosong = tidak diubah
+     */
+    public function isNonSecondaryOrUnchanged($editedPartDetailID, $partDetailIDs, $newSecondaries): bool
+    {
+        $currentSecondaries = fn ($id) => $this->partSecondarySnapshot($id)["secondaries"];
+
+        $newIds = $newSecondaries ? explode(",", $newSecondaries) : array_column($currentSecondaries($editedPartDetailID), "master_secondary_id");
+
+        return collect($partDetailIDs)->every(function ($id) use ($currentSecondaries, $newIds) {
+            $secondaries = $currentSecondaries($id);
+
+            return collect($secondaries)->every(fn ($row) => $row["tujuan"] == "NON SECONDARY")
+                || array_column($secondaries, "master_secondary_id") == $newIds;
+        });
+    }
+
+    /**
+     * @param  bool  $keepTransaction  true = transaksi secondary tidak dihapus (DC In sudah closing)
+     * @return array  transaksi yang dihapus : [nama tabel => baris]
+     */
+    public function updateDcTransaction($partDetailID, $keepTransaction = false)
+    {
+        $deleted = [];
+        $collectDeleted = function ($rows) use (&$deleted) {
+            foreach ($rows as $row) {
+                $deleted[$row->getTable()][] = $row->getAttributes();
+            }
+        };
+
         $actor = Auth::user() ? Auth::user()->id . " " . Auth::user()->username : "System";
 
         Log::channel("updateDcTransaction")->info("Starting updateDcTransaction", [
@@ -90,7 +151,7 @@ class PartService
             Log::channel("updateDcTransaction")->warning("Part Detail not found", [
                 "part_detail_id" => $partDetailID,
             ]);
-            return;
+            return $deleted;
         }
 
         // Part Detail Secondary
@@ -146,12 +207,13 @@ class PartService
             $stocker->save();
 
             // Delete Secondary Dalam
-            if ($withSecondaryInhouse < 1) {
+            if ($withSecondaryInhouse < 1 && !$keepTransaction) {
                 Log::channel("updateDcTransaction")->info("Deleting Secondary Inhouse (Dalam)", [
                     "id_qr_stocker" => $stocker->id_qr_stocker,
                 ]);
 
                 // Secondary Inhouse IN
+                $collectDeleted(SecondaryInhouseIn::where("id_qr_stocker", $stocker->id_qr_stocker)->get());
                 $deleteSecondaryInhouseIn = SecondaryInhouseIn::where("id_qr_stocker", $stocker->id_qr_stocker)->delete();
 
                 // Get Secondary Inhouse OUT
@@ -165,7 +227,10 @@ class PartService
                 // Delete Secondary Inhouse OUT & Secondary IN
                 foreach ($getSecondaryInhouse as $secInhouse) {
                     // Secondary IN
-                    $deleteSecondaryIn = SecondaryIn::where("id_qr_stocker", $stocker->id_qr_stocker)->where(DB::raw("IFNULL(urutan, '-')"), ($secInhouse->urutan ?? '-'))->delete();
+                    $secondaryInQuery = SecondaryIn::where("id_qr_stocker", $stocker->id_qr_stocker)->where(DB::raw("IFNULL(urutan, '-')"), ($secInhouse->urutan ?? '-'));
+                    $collectDeleted((clone $secondaryInQuery)->get());
+                    $collectDeleted([$secInhouse]);
+                    $deleteSecondaryIn = $secondaryInQuery->delete();
                     $deleteSecondaryInhouse = $secInhouse->delete();
 
                     Log::channel("updateDcTransaction")->info("Deleted Secondary Inhouse OUT & Secondary IN", [
@@ -176,7 +241,7 @@ class PartService
             }
 
             // Delete Secondary Luar
-            if ($withSecondaryIn < 1) {
+            if ($withSecondaryIn < 1 && !$keepTransaction) {
                 Log::channel("updateDcTransaction")->info("Processing Secondary Luar deletion", [
                     "id_qr_stocker" => $stocker->id_qr_stocker,
                 ]);
@@ -190,6 +255,7 @@ class PartService
 
                     // When it doesn't have secondary inhouse then it is secondary luar
                     if ($totalSecondaryInhouse < 1) {
+                        $collectDeleted([$sec]);
                         $deleteSecondaryIn = $sec->delete();
 
                         Log::channel("updateDcTransaction")->info("Deleted Secondary Luar", [
@@ -228,5 +294,7 @@ class PartService
         Log::channel("updateDcTransaction")->info("Finished updateDcTransaction", [
             "part_detail_id" => $partDetailID,
         ]);
+
+        return $deleted;
     }
 }

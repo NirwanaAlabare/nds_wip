@@ -56,6 +56,8 @@
     @include('layouts.link')
 
     @yield('custom-link')
+
+    @stack('links')
 </head>
 
 <body class="hold-transition layout-top-nav">
@@ -67,6 +69,9 @@
 
         <!-- Offcanvas -->
         @include('layouts.offcanvas')
+
+        <!-- Warehouse Modal -->
+        @include('layouts.warehouse-modal')
 
         <!-- Loading -->
         <div class="loading-container-fullscreen d-none" id="loading">

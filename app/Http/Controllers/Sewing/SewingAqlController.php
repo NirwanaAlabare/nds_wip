@@ -47,6 +47,8 @@ class SewingAqlController extends Controller
                         "pay_amount" => $tier ? $tier->pay_amount : null,
                     ];
                 })->
+                // "Line 01" di tampilan = "line_01" di database
+                filterColumn("line_name", fn ($query, $keyword) => $query->where("userpassword.username", "like", "%".str_replace(" ", "_", $keyword)."%"))->
                 toJson();
         }
 
@@ -557,7 +559,7 @@ class SewingAqlController extends Controller
 
     private function activeLines()
     {
-        return UserLine::select("line_id", "username")->where("Groupp", "SEWING")->whereRaw("(Locked IS NULL OR Locked != 1)")->orderBy("line_id", "asc");
+        return UserLine::select("line_id", "username")->where("Groupp", "SEWING")->whereRaw("(Locked IS NULL OR Locked != 1)")->where('username', 'like', 'line_%')->where("username", "not like", '%sample%')->orderBy("line_id", "asc");
     }
 
     // Kosong = null, bukan angka = false. Koma desimal diterima

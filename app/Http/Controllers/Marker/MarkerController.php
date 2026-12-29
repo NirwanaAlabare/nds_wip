@@ -8,9 +8,11 @@ use App\Models\Marker\Marker;
 use App\Models\Marker\MarkerDetail;
 use App\Models\Marker\SubSize;
 use App\Models\Stocker\Stocker;
+use App\Services\MarkerBypassService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
 use Yajra\DataTables\Facades\DataTables;
 use PDF;
@@ -893,7 +895,7 @@ class MarkerController extends Controller
      * @param  \App\Models\Marker\Marker  $marker
      * @return \Illuminate\Http\Response
      */
-    public function update(Marker $marker, Request $request, $id)
+    public function update(Marker $marker, Request $request, MarkerBypassService $markerBypassService, $id)
     {
         $validatedRequest = $request->validate([
             "tgl_cutting" => "required",
@@ -933,27 +935,36 @@ class MarkerController extends Controller
         $currentMarker = Marker::where('id', $id)->first();
 
         // Chained Stocker Validation
-        $formIds = FormCutInput::select("id")->where('id_marker', $currentMarker->kode)->pluck("id")->toArray();
-        if ($formIds) {
+        // (termasuk form lebih dari 1 tahun, karena tetap ikut terdampak perubahan marker)
+        $markerForms = $markerBypassService->markerForms($currentMarker->kode);
+        $completedForms = $markerForms->where("status", MarkerBypassService::FORM_COMPLETED)->values();
+        $bypassCompletedForm = $completedForms->isNotEmpty();
+        $panelChanged = strtoupper(trim($currentMarker->panel)) != strtoupper(trim($validatedRequest['panel']));
+        $reject = fn ($message) => ["status" => 400, "message" => $message, "additional" => []];
 
-            // If stocker has been generated
-            $stockerCount = Stocker::whereIn("form_cut_id", $formIds)->count();
-            if ($stockerCount > 0) {
-                return array(
-                    "status" => 400,
-                    "message" => "Marker tidak dapat diupdate karena sudah diproses di Stocker",
-                    "additional" => [],
-                );
+        if (Stocker::whereIn("form_cut_id", $markerForms->pluck("id"))->exists()) {
+            return $reject("Marker tidak dapat diupdate karena sudah diproses di Stocker");
+        }
+
+        // Form yang sudah selesai hanya bisa di-bypass superadmin, dengan konfirmasi
+        if ($bypassCompletedForm) {
+            $completedMessage = "Marker tidak dapat diupdate karena sudah ada form yang selesai";
+
+            if (!$markerBypassService->isAllowed()) {
+                return $reject($completedMessage);
             }
 
-            // If form has been completed
-            $completedFormCount = FormCutInput::select("id")->whereIn("id", $formIds)->where("status", "SELESAI PENGERJAAN")->count();
-            if ($completedFormCount > 0) {
-                return array(
-                    "status" => 400,
-                    "message" => "Marker tidak dapat diupdate karena sudah ada form yang selesai",
+            if ($blockedReason = $markerBypassService->blockedReason($completedForms)) {
+                return $reject($completedMessage.". <br> ".$blockedReason);
+            }
+
+            if (!$request->boolean("bypass_completed_form")) {
+                return [
+                    "status" => 409,
+                    "bypass" => true,
+                    "message" => $markerBypassService->confirmMessage($currentMarker, $completedForms, $panelChanged ? $validatedRequest['panel'] : null),
                     "additional" => [],
-                );
+                ];
             }
         }
 
@@ -987,7 +998,7 @@ class MarkerController extends Controller
             $newBalance = max(0, intval($validatedRequest['gelar_marker_qty']) - intval($usedLembar));
 
             $updateMarkerArr = [];
-            if ($markerPartForm->count() < 1) {
+            if ($markerPartForm->count() < 1 || $bypassCompletedForm) {
                 $updateMarkerArr = [
                     'tgl_cutting' => $validatedRequest['tgl_cutting'],
                     'act_costing_id' => $validatedRequest['ws_id'],
@@ -1054,39 +1065,84 @@ class MarkerController extends Controller
 
                 $updateMarkerPanel = false;
             }
-            if ($updateMarkerArr) {
-                $markerUpdate = Marker::where('id', $id)->update($updateMarkerArr);
-            }
+            $bypassMessage = "";
 
-            // Marker Ratio
-            $timestamp = Carbon::now();
-            $markerDetailData = [];
-            for ($i = 0; $i < intval($request['jumlah_so_det']); $i++) {
-                $existingDetail = MarkerDetail::where('marker_id', $id)->where('so_det_id', $request["so_det_id"][$i])->where('size', $request["size"][$i])->first();
-                if ($existingDetail) {
-                    $existingDetail->update([
-                        "ratio"      => $request["ratio"][$i],
-                        "cut_qty"    => $request["cut_qty"][$i],
-                        "cancel"     => 'N',
-                        "updated_at" => $timestamp,
-                    ]);
-                } else {
-                    MarkerDetail::create([
-                        "marker_id"  => $id,
-                        'so_det_id'  => $request["so_det_id"][$i],
-                        "size"       => $request["size"][$i],
-                        "ratio"      => $request["ratio"][$i],
-                        "cut_qty"    => $request["cut_qty"][$i],
-                        "cancel"     => 'N',
-                        "created_at" => $timestamp,
-                        "updated_at" => $timestamp,
-                    ]);
+            DB::beginTransaction();
+            try {
+                // Kondisi sebelum bypass, untuk restore di Marker Tools
+                $stateBefore = $bypassCompletedForm ? $markerBypassService->captureState($id) : null;
+
+                if ($updateMarkerArr) {
+                    $markerUpdate = Marker::where('id', $id)->update($updateMarkerArr);
                 }
+
+                // Marker Ratio
+                $timestamp = Carbon::now();
+                $markerDetailData = [];
+                for ($i = 0; $i < intval($request['jumlah_so_det']); $i++) {
+                    $existingDetail = MarkerDetail::where('marker_id', $id)->where('so_det_id', $request["so_det_id"][$i])->where('size', $request["size"][$i])->first();
+                    if ($existingDetail) {
+                        $existingDetail->update([
+                            "ratio"      => $request["ratio"][$i],
+                            "cut_qty"    => $request["cut_qty"][$i],
+                            "cancel"     => 'N',
+                            "updated_at" => $timestamp,
+                        ]);
+                    } else {
+                        MarkerDetail::create([
+                            "marker_id"  => $id,
+                            'so_det_id'  => $request["so_det_id"][$i],
+                            "size"       => $request["size"][$i],
+                            "ratio"      => $request["ratio"][$i],
+                            "cut_qty"    => $request["cut_qty"][$i],
+                            "cancel"     => 'N',
+                            "created_at" => $timestamp,
+                            "updated_at" => $timestamp,
+                        ]);
+                    }
+                }
+
+                // Form yang sudah selesai ikut menyesuaikan marker
+                if ($bypassCompletedForm) {
+                    $updatedMarker = Marker::find($id);
+
+                    $part = $panelChanged ? $markerBypassService->adjustFormToMarkerPanel($updatedMarker, $markerForms) : null;
+                    $markerBypassService->regenerateOutput($completedForms);
+                    $markerBypassService->logBypass($updatedMarker, $stateBefore);
+
+                    $bypassMessage = "Output cutting ".$completedForms->count()." form selesai sudah disesuaikan <br> ";
+                    if ($panelChanged) {
+                        $bypassMessage .= $part
+                            ? "Part form menyesuaikan panel baru : <b>".e($part->kode." - ".$part->panel)."</b> <br> "
+                            : "Part untuk panel <b>".e($validatedRequest['panel'])."</b> belum ada, form dilepas dari part lama dan akan masuk otomatis saat part panel tersebut dibuat <br> ";
+                    }
+                    $bypassMessage .= "Perubahan ini bisa di-restore lewat Marker Tools";
+                }
+
+                DB::commit();
+            } catch (\DomainException $e) {
+                DB::rollBack();
+
+                return array(
+                    "status" => 400,
+                    "message" => "Marker tidak diubah. ".$e->getMessage(),
+                    "additional" => [],
+                );
+            } catch (\Throwable $e) {
+                DB::rollBack();
+
+                Log::error("Gagal update marker ".$currentMarker->kode." : ".$e->getMessage()." at line ".$e->getLine());
+
+                return array(
+                    "status" => 400,
+                    "message" => "Marker gagal diubah, tidak ada data yang tersimpan.",
+                    "additional" => [],
+                );
             }
 
             return array(
                 "status" => 200,
-                "message" => "Detail Marker ".$currentMarker->kode." berhasil di ubah <br> ".($updateMarkerPanel ? "" : "Panel Marker tidak diubah <br> (Form Marker sudah memiliki part : <br> <b>".$markerPartForm->implode("no_form", " <br> ")."</b>)"),
+                "message" => "Detail Marker ".$currentMarker->kode." berhasil di ubah <br> ".($updateMarkerPanel ? $bypassMessage : "Panel Marker tidak diubah <br> (Form Marker sudah memiliki part : <br> <b>".$markerPartForm->implode("no_form", " <br> ")."</b>)"),
                 "redirect" => route('marker'),
                 "additional" => [],
             );

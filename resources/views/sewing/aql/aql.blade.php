@@ -386,6 +386,21 @@
             },
         });
 
+        $('#datatable-aql thead tr').clone(true).appendTo('#datatable-aql thead');
+        $('#datatable-aql thead tr:eq(1) th').each(function(i) {
+            var title = $(this).text();
+            $(this).html('<input type="text" class="form-control form-control-sm"/>');
+
+            $('input', this).on('keyup change', function() {
+                if (datatableAql.column(i).search() !== this.value) {
+                    datatableAql
+                        .column(i)
+                        .search(this.value)
+                        .draw();
+                }
+            });
+        });
+
         function datatableAqlReload() {
             datatableAql.ajax.reload();
         }
