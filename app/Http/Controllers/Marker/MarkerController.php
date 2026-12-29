@@ -937,58 +937,36 @@ class MarkerController extends Controller
         // Chained Stocker Validation
         // (termasuk form lebih dari 1 tahun, karena tetap ikut terdampak perubahan marker)
         $markerForms = $markerBypassService->markerForms($currentMarker->kode);
-        $formIds = $markerForms->pluck("id")->toArray();
-        $completedForms = collect();
+        $completedForms = $markerForms->where("status", MarkerBypassService::FORM_COMPLETED)->values();
+        $bypassCompletedForm = $completedForms->isNotEmpty();
         $panelChanged = strtoupper(trim($currentMarker->panel)) != strtoupper(trim($validatedRequest['panel']));
-        if ($formIds) {
+        $reject = fn ($message) => ["status" => 400, "message" => $message, "additional" => []];
 
-            // If stocker has been generated
-            $stockerCount = Stocker::whereIn("form_cut_id", $formIds)->count();
-            if ($stockerCount > 0) {
-                return array(
-                    "status" => 400,
-                    "message" => "Marker tidak dapat diupdate karena sudah diproses di Stocker",
-                    "additional" => [],
-                );
+        if (Stocker::whereIn("form_cut_id", $markerForms->pluck("id"))->exists()) {
+            return $reject("Marker tidak dapat diupdate karena sudah diproses di Stocker");
+        }
+
+        // Form yang sudah selesai hanya bisa di-bypass superadmin, dengan konfirmasi
+        if ($bypassCompletedForm) {
+            $completedMessage = "Marker tidak dapat diupdate karena sudah ada form yang selesai";
+
+            if (!$markerBypassService->isAllowed()) {
+                return $reject($completedMessage);
             }
 
-            // If form has been completed
-            $completedForms = $markerForms->where("status", MarkerBypassService::FORM_COMPLETED)->values();
-            if ($completedForms->count() > 0) {
+            if ($blockedReason = $markerBypassService->blockedReason($completedForms)) {
+                return $reject($completedMessage.". <br> ".$blockedReason);
+            }
 
-                // Hanya superadmin yang bisa bypass
-                if (!$markerBypassService->isAllowed()) {
-                    return array(
-                        "status" => 400,
-                        "message" => "Marker tidak dapat diupdate karena sudah ada form yang selesai",
-                        "additional" => [],
-                    );
-                }
-
-                // Kondisi yang tetap tidak bisa di-bypass
-                $blockedMessage = $markerBypassService->blockedReason($completedForms);
-                if ($blockedMessage) {
-                    return array(
-                        "status" => 400,
-                        "message" => "Marker tidak dapat diupdate karena sudah ada form yang selesai. <br> ".$blockedMessage,
-                        "additional" => [],
-                    );
-                }
-
-                // Minta konfirmasi bypass
-                if (!$request->boolean("bypass_completed_form")) {
-                    return array(
-                        "status" => 409,
-                        "bypass" => true,
-                        "message" => "Marker ini sudah memiliki form yang selesai : <br> <b>".$completedForms->pluck("no_form")->map(fn ($noForm) => e($noForm))->implode(", ")."</b> <br><br> ".
-                            ($panelChanged ? "Panel akan diubah dari <b>".e($currentMarker->panel)."</b> ke <b>".e($validatedRequest['panel'])."</b>. <br> " : "").
-                            "Jika panel marker diubah maka <b>output cutting juga akan berubah</b> dan <b>part form akan menyesuaikan panel baru</b>. Perubahan ratio juga akan mengubah output cutting. <br><br> Tetap lanjutkan?",
-                        "additional" => [],
-                    );
-                }
+            if (!$request->boolean("bypass_completed_form")) {
+                return [
+                    "status" => 409,
+                    "bypass" => true,
+                    "message" => $markerBypassService->confirmMessage($currentMarker, $completedForms, $panelChanged ? $validatedRequest['panel'] : null),
+                    "additional" => [],
+                ];
             }
         }
-        $bypassCompletedForm = $completedForms->count() > 0;
 
         $updateMarkerPanel = false;
         if ($totalQty > 0) {

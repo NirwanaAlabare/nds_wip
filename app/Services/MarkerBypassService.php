@@ -11,8 +11,10 @@ use App\Models\Stocker\Stocker;
 use App\Models\Stocker\StockerAdditional;
 use App\Scopes\ThisYearScope;
 use Carbon\Carbon;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Update marker yang sudah punya form selesai (bypass) beserta restore-nya.
@@ -23,9 +25,6 @@ class MarkerBypassService
     const LOG_NAME = 'marker_bypass_completed_form';
     const LOG_DESCRIPTION = 'bypass completed form';
     const FORM_COMPLETED = 'SELESAI PENGERJAAN';
-
-    // Kolom marker yang tidak dikembalikan langsung dari snapshot (gelar_qty_balance lihat restoreMarker)
-    const SKIPPED_MARKER_COLUMNS = ['id', 'kode', 'gelar_qty_balance', 'created_by', 'created_by_username', 'created_at', 'updated_at'];
 
     /**
      * Bypass & restore hanya untuk superadmin.
@@ -77,6 +76,22 @@ class MarkerBypassService
         return null;
     }
 
+    /**
+     * Pesan konfirmasi sebelum bypass (HTML).
+     *
+     * @param  string|null  $newPanel  null jika panel tidak berubah
+     */
+    public function confirmMessage(Marker $marker, $completedForms, $newPanel = null): string
+    {
+        $message = "Marker ini sudah memiliki form yang selesai : <br> <b>".e($completedForms->implode("no_form", ", "))."</b> <br><br> ";
+
+        if ($newPanel) {
+            $message .= "Panel akan diubah dari <b>".e($marker->panel)."</b> ke <b>".e($newPanel)."</b>, <b>part form akan menyesuaikan panel baru</b>. <br> ";
+        }
+
+        return $message."<b>Output cutting akan dihitung ulang</b> sesuai data marker yang baru. <br><br> Tetap lanjutkan?";
+    }
+
     public function regenerateOutput($completedForms)
     {
         $cuttingService = new CuttingService();
@@ -107,7 +122,7 @@ class MarkerBypassService
 
             // Form yang belum selesai baru masuk part saat selesai
             if ($isCompleted || PartForm::where("form_id", $form->id)->exists()) {
-                $this->setPartForm($form->id, $part ? $part->id : null);
+                $this->setPartForm($form->id, optional($part)->id);
             }
 
             if ($isCompleted) {
@@ -185,59 +200,11 @@ class MarkerBypassService
     {
         DB::beginTransaction();
         try {
-            $log = DB::table("activity_log")->where("id", $logId)->lockForUpdate()->first();
-            [$properties, $marker, $forms, $completedForms] = $this->checkRestore($log);
+            $result = $this->applyRestore($logId);
 
-            $before = $properties["before"];
-            $after = $properties["after"];
-            $current = $this->captureState($marker->id);
-            $notes = [];
+            $preview ? DB::rollBack() : DB::commit();
 
-            // Data hasil bypass yang sudah berubah lagi
-            $bypassed = $this->diffState($before, $after);
-            $changedLater = array_filter(
-                array_keys(array_intersect_key($this->diffState($after, $current), $bypassed)),
-                fn ($field) => $field != "gelar_qty_balance" && substr($field, -6) != "output"
-            );
-            if ($changedLater) {
-                $notes[] = "Data sudah berubah lagi setelah bypass (".implode(", ", $changedLater)."). Restore akan menimpa perubahan tersebut.";
-            }
-
-            $this->restoreMarker($marker, $before, $after);
-            $this->restoreDetails($marker, $before["details"], $after["details"]);
-
-            // Part & no. cut hanya ikut berubah kalau panelnya berubah
-            if (!$this->same($before["marker"]["panel"], $after["marker"]["panel"])) {
-                $notes = array_merge($notes, $this->restoreForms($marker, $forms, $before["forms"]));
-            }
-
-            $this->regenerateOutput($completedForms);
-
-            $rows = [];
-            foreach ($this->diffState($current, $this->captureState($marker->id)) as $field => $row) {
-                $rows[] = ["field" => $field, "current" => $row["from"], "restored" => $row["to"]];
-            }
-
-            if ($preview) {
-                DB::rollBack();
-            } else {
-                $properties["restored_at"] = Carbon::now()->toDateTimeString();
-                $properties["restored_by"] = Auth::user() ? Auth::user()->username : null;
-                DB::table("activity_log")->where("id", $log->id)->update(["properties" => json_encode($properties)]);
-
-                DB::commit();
-            }
-
-            return [
-                "log" => [
-                    "id"         => $log->id,
-                    "created_at" => $log->created_at,
-                    "user"       => $log->causer_id ? DB::table("users")->where("id", $log->causer_id)->value("username") : null,
-                ],
-                "kode"  => $marker->kode,
-                "rows"  => $rows,
-                "notes" => $notes,
-            ];
+            return $result;
         } catch (\Throwable $e) {
             DB::rollBack();
 
@@ -245,6 +212,57 @@ class MarkerBypassService
         }
     }
 
+    private function applyRestore($logId): array
+    {
+        $log = DB::table("activity_log")->where("id", $logId)->lockForUpdate()->first();
+        [$properties, $marker, $forms, $completedForms] = $this->checkRestore($log);
+
+        $before = $properties["before"];
+        $after = $properties["after"];
+        $current = $this->captureState($marker->id);
+        $notes = [];
+
+        // Data hasil bypass yang sudah berubah lagi (balance & output memang dihitung ulang)
+        $changedLater = collect($this->diffState($after, $current))->
+            intersectByKeys($this->diffState($before, $after))->
+            keys()->
+            reject(fn ($field) => Str::endsWith($field, ["gelar_qty_balance", "output"]));
+        if ($changedLater->isNotEmpty()) {
+            $notes[] = "Data sudah berubah lagi setelah bypass (".$changedLater->implode(", ")."). Restore akan menimpa perubahan tersebut.";
+        }
+
+        $this->restoreMarker($marker, $before["marker"], $after["marker"]);
+        $this->restoreDetails($marker, $before["details"], $after["details"]);
+
+        // Part & no. cut hanya ikut berubah kalau panelnya berubah
+        if ($before["marker"]["panel"] !== $after["marker"]["panel"]) {
+            $notes = array_merge($notes, $this->restoreForms($marker, $forms, $before["forms"]));
+        }
+
+        $this->regenerateOutput($completedForms);
+
+        $properties["restored_at"] = Carbon::now()->toDateTimeString();
+        $properties["restored_by"] = Auth::user()->username;
+        DB::table("activity_log")->where("id", $log->id)->update(["properties" => json_encode($properties)]);
+
+        return [
+            "log" => [
+                "id"         => $log->id,
+                "created_at" => $log->created_at,
+                "user"       => DB::table("users")->where("id", $log->causer_id)->value("username"),
+            ],
+            "kode"  => $marker->kode,
+            "rows"  => collect($this->diffState($current, $this->captureState($marker->id)))->
+                map(fn ($row, $field) => ["field" => $field, "current" => $row["from"], "restored" => $row["to"]])->
+                values()->
+                all(),
+            "notes" => $notes,
+        ];
+    }
+
+    /**
+     * @return array  [properties log, marker, seluruh form, form selesai]
+     */
     private function checkRestore($log): array
     {
         if (!$this->isAllowed()) {
@@ -282,7 +300,6 @@ class MarkerBypassService
             throw new \DomainException("Marker sudah di-bypass lagi setelah log ini. Restore log #".$newerLog->id." terlebih dahulu.");
         }
 
-        
         $forms = $this->markerForms($marker->kode);
 
         $movedForms = array_diff_key($properties["before"]["forms"], $forms->keyBy("id")->all());
@@ -305,17 +322,10 @@ class MarkerBypassService
 
     private function restoreMarker(Marker $marker, array $before, array $after)
     {
-        $values = [];
-        foreach ($before["marker"] as $column => $value) {
-            if (!in_array($column, self::SKIPPED_MARKER_COLUMNS) && !$this->same($value, $after["marker"][$column] ?? null)) {
-                $values[$column] = $value;
-            }
-        }
+        $marker->fill(Arr::except(array_diff_assoc($before, $after), ["gelar_qty_balance", "updated_at"]));
 
-        $marker->fill($values);
-
-        if ($this->same($marker->gelar_qty_balance, $after["marker"]["gelar_qty_balance"])) {
-            $marker->gelar_qty_balance = $before["marker"]["gelar_qty_balance"];
+        if ($this->same($marker->gelar_qty_balance, $after["gelar_qty_balance"])) {
+            $marker->gelar_qty_balance = $before["gelar_qty_balance"];
         } else {
             // Sudah berubah lagi setelah bypass (ada pemakaian form baru), nilai lama tidak berlaku
             $usedLembar = DB::table("form_cut_input")->where("id_marker", $marker->kode)->sum("total_lembar");
@@ -328,11 +338,9 @@ class MarkerBypassService
     private function restoreDetails(Marker $marker, array $before, array $after)
     {
         foreach ($before as $id => $detail) {
-            if (isset($after[$id]) && !array_filter($detail, fn ($value, $column) => !$this->same($value, $after[$id][$column] ?? null), ARRAY_FILTER_USE_BOTH)) {
-                continue;
+            if (array_diff_assoc($detail, $after[$id] ?? [])) {
+                MarkerDetail::updateOrCreate(["id" => $id], array_merge($detail, ["marker_id" => $marker->id]));
             }
-
-            MarkerDetail::updateOrCreate(["id" => $id], array_merge($detail, ["marker_id" => $marker->id]));
         }
 
         // Size yang baru ditambahkan saat bypass
@@ -347,6 +355,7 @@ class MarkerBypassService
         $notes = [];
         $panelPart = $this->panelPart($marker);
         $formIds = $forms->pluck("id")->toArray();
+        $lastNoCut = max($this->lastNoCut($marker, $formIds), intval(collect($before)->max("no_cut")));
 
         // Form yang saat bypass sudah selesai / sudah masuk part
         [$snapshotForms, $otherForms] = $forms->partition(fn ($form) => isset($before[$form->id]) && ($before[$form->id]["status"] == self::FORM_COMPLETED || $before[$form->id]["part_id"]));
@@ -355,35 +364,31 @@ class MarkerBypassService
             $snapshot = $before[$form->id];
 
             $partId = $snapshot["part_id"];
-            if (!$partId || !Part::where("id", $partId)->exists()) {
-                if ($partId) {
-                    $notes[] = "Part lama form ".$form->no_form." (".$snapshot["part"].") sudah dihapus.";
-                }
-
-                $partId = $panelPart ? $panelPart->id : null;
+            if ($partId && !Part::where("id", $partId)->exists()) {
+                $notes[] = "Part lama form ".$form->no_form." (".$snapshot["part"].") sudah dihapus.";
+                $partId = null;
             }
-            $this->setPartForm($form->id, $partId, $snapshot["part_form_kode"]);
+            $this->setPartForm($form->id, $partId ?: optional($panelPart)->id, $snapshot["part_form_kode"]);
 
             if ($snapshot["status"] == self::FORM_COMPLETED) {
                 $noCut = $snapshot["no_cut"];
 
                 // No. cut lama sudah dipakai form lain selama form ini ada di panel lain
                 if ($noCut && $this->panelForms($marker, $formIds)->where("form_cut_input.no_cut", $noCut)->exists()) {
-                    $noCut = max($this->lastNoCut($marker, $formIds), intval($snapshotForms->max("no_cut_restored")), intval(max(array_column($before, "no_cut")))) + 1;
+                    $noCut = ++$lastNoCut;
                     $notes[] = "No. Cut ".$snapshot["no_cut"]." sudah dipakai form lain, form ".$form->no_form." mendapat No. Cut ".$noCut.".";
                 }
 
-                FormCutInput::withoutGlobalScope(ThisYearScope::class)->find($form->id)->update(["no_cut" => $noCut]);
-                $form->no_cut_restored = $noCut;
+                $form->update(["no_cut" => $noCut]);
             }
         }
 
         // Form yang baru selesai setelah bypass ikut ke panel lama
         $otherForms = $otherForms->filter(fn ($form) => $form->status == self::FORM_COMPLETED || PartForm::where("form_id", $form->id)->exists());
-        if ($otherForms->count() > 0) {
+        if ($otherForms->isNotEmpty()) {
             $this->adjustFormToMarkerPanel($marker, $otherForms);
 
-            $notes[] = "Form ".$otherForms->pluck("no_form")->implode(", ")." diproses setelah bypass, part dan No. Cut-nya ikut menyesuaikan panel ".$marker->panel.".";
+            $notes[] = "Form ".$otherForms->implode("no_form", ", ")." diproses setelah bypass, part dan No. Cut-nya ikut menyesuaikan panel ".$marker->panel.".";
         }
 
         return $notes;
@@ -421,24 +426,21 @@ class MarkerBypassService
     {
         $partForm = PartForm::where("form_id", $formId)->first();
 
-        if (!$partId) {
-            if ($partForm) {
-                $partForm->delete();
-            }
-        } else if ($partForm) {
-            $partForm->update(["part_id" => $partId]);
-        } else {
-            if (!$code || PartForm::where("kode", $code)->exists()) {
-                $lastPartForm = PartForm::select("kode")->orderBy("kode", "desc")->first();
-                $code = "PFM" . sprintf('%05s', $lastPartForm ? intval(substr($lastPartForm->kode, -5)) + 1 : 1);
-            }
+        if ($partForm) {
+            $partId ? $partForm->update(["part_id" => $partId]) : $partForm->delete();
 
-            PartForm::create([
-                "kode" => $code,
-                "part_id" => $partId,
-                "form_id" => $formId,
-            ]);
+            return;
         }
+
+        if (!$partId) {
+            return;
+        }
+
+        if (!$code || PartForm::where("kode", $code)->exists()) {
+            $code = "PFM".sprintf("%05s", intval(substr((string) PartForm::max("kode"), -5)) + 1);
+        }
+
+        PartForm::create(["kode" => $code, "part_id" => $partId, "form_id" => $formId]);
     }
 
     /**
