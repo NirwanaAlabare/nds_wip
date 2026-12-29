@@ -56,6 +56,8 @@
     @include('layouts.link')
 
     @yield('custom-link')
+
+    @stack('links')
 </head>
 
 <body class="hold-transition layout-top-nav">

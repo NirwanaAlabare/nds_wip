@@ -190,132 +190,7 @@
     }
     .search-empty i { font-size: 2.5rem; margin-bottom: .75rem; display: block; }
 
-    /* ── Grid ── */
-    .menu-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
-        gap: .85rem;
-    }
-
-    /* ── Card ── */
-    .menu-card {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: .65rem;
-        padding: 1.75rem .75rem 1.4rem;
-        background: #fff;
-        border-radius: 20px;
-        text-decoration: none;
-        border: 1.5px solid #eaecf4;
-        box-shadow: 0 2px 10px rgba(0,0,0,.06);
-        transition: transform .22s cubic-bezier(.34,1.56,.64,1),
-                    box-shadow .22s ease,
-                    border-color .22s ease;
-        position: relative;
-        overflow: hidden;
-        animation: cardIn .4s ease both;
-    }
-
-    .menu-card.filtered-out { display: none !important; }
-
-    /* shimmer line top */
-    .menu-card::before {
-        content: '';
-        position: absolute;
-        top: 0; left: 0; right: 0;
-        height: 3px;
-        background: linear-gradient(90deg, var(--sb-color, #3a7bd5), #7cb0ff);
-        transform: scaleX(0);
-        transform-origin: left;
-        transition: transform .3s ease;
-    }
-
-    .menu-card:hover {
-        transform: translateY(-6px) scale(1.01);
-        box-shadow: 0 16px 36px rgba(58,123,213,.14);
-        border-color: rgba(58,123,213,.2);
-    }
-    .menu-card:hover::before { transform: scaleX(1); }
-
-    .menu-card:active {
-        transform: translateY(-2px) scale(.97) !important;
-        transition-duration: .08s !important;
-    }
-
-    /* ── Image wrap ── */
-    .menu-img-wrap {
-        width: 90px; height: 90px;
-        border-radius: 18px;
-        background: linear-gradient(135deg, #f0f4ff 0%, #e8f0fe 100%);
-        display: flex; align-items: center; justify-content: center;
-        transition: background .25s ease, transform .25s cubic-bezier(.34,1.56,.64,1);
-        flex-shrink: 0;
-    }
-
-    .menu-card:hover .menu-img-wrap {
-        background: linear-gradient(135deg, #dce8ff 0%, #c8daff 100%);
-        transform: scale(1.1) rotate(-2deg);
-    }
-
-    .menu-img-wrap img {
-        width: 84px; height: 84px;
-        object-fit: contain;
-        transition: filter .25s ease;
-    }
-
-    /* ── Label ── */
-    .menu-label {
-        font-size: .72rem;
-        font-weight: 700;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        color: #555;
-        text-align: center;
-        line-height: 1.35;
-        transition: color .2s;
-    }
-    .menu-card:hover .menu-label { color: var(--sb-color, #3a7bd5); }
-
-    /* Logout variant */
-    .menu-card.logout-card .menu-img-wrap {
-        background: linear-gradient(135deg, #fff0f1 0%, #ffe4e6 100%);
-    }
-    .menu-card.logout-card:hover {
-        box-shadow: 0 16px 36px rgba(220,53,69,.14);
-        border-color: rgba(220,53,69,.2);
-    }
-    .menu-card.logout-card::before { background: linear-gradient(90deg, #dc3545, #ff7b86); }
-    .menu-card.logout-card:hover .menu-label { color: #dc3545; }
-    .menu-card.logout-card .ripple { background: rgba(220,53,69,.12); }
-
-    /* ── Ripple ── */
-    .ripple {
-        position: absolute; border-radius: 50%;
-        background: rgba(58,123,213,.13);
-        transform: scale(0);
-        animation: rippleAnim .6s ease-out forwards;
-        pointer-events: none;
-    }
-
-    /* ── Warehouse Modal ── */
-    #modal-pilih-gudang .modal-content {
-        border: none; border-radius: 22px;
-        box-shadow: 0 24px 64px rgba(0,0,0,.16);
-    }
-    #modal-pilih-gudang .modal-header { border-bottom: none; padding-bottom: 0; }
-    .whs-menu-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: .85rem; padding: .5rem 0;
-    }
-
     /* ── Keyframes ── */
-    @keyframes cardIn {
-        from { opacity: 0; transform: translateY(22px) scale(.96); }
-        to   { opacity: 1; transform: translateY(0) scale(1); }
-    }
-    @keyframes rippleAnim { to { transform: scale(5); opacity: 0; } }
     @keyframes fadeUp {
         from { opacity: 0; transform: translateY(10px); }
         to   { opacity: 1; transform: translateY(0); }
@@ -330,12 +205,7 @@
     }
     @media (max-width: 576px) {
         .home-hero { padding: 1.2rem 1rem 4.5rem; border-radius: 0 0 20px 20px; }
-        .menu-grid { grid-template-columns: repeat(3, 1fr); gap: .75rem; }
-        .menu-card { padding: 1.2rem .5rem 1rem; }
-        .menu-img-wrap { width: 72px; height: 72px; border-radius: 14px; }
-        .menu-img-wrap img { width: 68px; height: 68px; }
         .hero-time { display: none; }
-        .whs-menu-grid { grid-template-columns: repeat(2, 1fr); }
     }
 </style>
 @endsection
@@ -345,13 +215,18 @@
 {{-- Hero / Topbar --}}
 <div class="home-hero">
     <div class="hero-inner">
-        <div class="hero-left">
-            <div class="home-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
-            <div class="hero-greeting">
-                <span class="sub" id="home-greeting-sub">Selamat datang,</span>
-                <span class="name">{{ strtoupper(auth()->user()->name) }}</span>
+        <a data-bs-toggle="offcanvas" href="#user-offcanvas" role="button" aria-controls="user-offcanvas">
+            <div class="hero-left">
+                <!-- USER OFFCANVAS -->
+                <div class="home-avatar">
+                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                </div>
+                <div class="hero-greeting">
+                    <span class="sub" id="home-greeting-sub">Selamat datang,</span>
+                    <span class="name">{{ strtoupper(auth()->user()->name) }}</span>
+                </div>
             </div>
-        </div>
+        </a>
 
         <img src="{{ asset('dist/img/logo-icon.png') }}" alt="Logo" class="hero-logo"
              onerror="this.style.display='none'">
@@ -366,7 +241,7 @@
 </div>
 
 {{-- Main content --}}
-<div class="home-content">
+<div class="home-content home-menu">
 
     {{-- Search --}}
     <div class="search-wrap">
@@ -383,252 +258,7 @@
     {{-- Menu Grid --}}
     <div class="menu-grid" id="menu-grid">
 
-
-        @role('admin')
-        <a href="{{ route('dashboard-marketing') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/marketing.png') }}" alt="marketing"></div>
-            <span class="menu-label">Marketing</span>
-        </a>
-        @endrole
-
-        @role('purchasing')
-        <a href="{{ route('dashboard-purchasing') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/purchasing_img.png') }}" alt="purchasing"></div>
-            <span class="menu-label">Purchasing</span>
-        </a>
-        @endrole
-
-        @role('warehouse')
-        <a href="#" class="menu-card" onclick="getmodalwarehouse()">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/warehouse.png') }}" alt="warehouse"></div>
-            <span class="menu-label">Warehouse</span>
-        </a>
-        @endrole
-
-        @role('warehouse')
-        <a href="{{ route('dashboard-qc-inspect') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/inspect.png') }}" alt="inspect"></div>
-            <span class="menu-label">Fabric Inspection</span>
-        </a>
-        @endrole
-
-        @role('marker')
-        <a href="{{ route('dashboard-marker') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/marker.png') }}" alt="marker"></div>
-            <span class="menu-label">Marker</span>
-        </a>
-        @endrole
-
-        @role('cutting')
-        <a href="{{ route('dashboard-cutting') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/cutting.png') }}" alt="cutting"></div>
-            <span class="menu-label">Cutting</span>
-        </a>
-        @endrole
-
-        @role('stocker')
-        <a href="{{ route('dashboard-stocker') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/stocker.png') }}" alt="stocker"></div>
-            <span class="menu-label">Stocker</span>
-        </a>
-        @endrole
-
-        @role('dc')
-        <a href="{{ route('dashboard-dc') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/distribution.png') }}" alt="dc"></div>
-            <span class="menu-label">DC</span>
-        </a>
-        @endrole
-
-        @role('sewing')
-        <a href="{{ route('dashboard-sewing-eff') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/sewingline.png') }}" alt="sewing"></div>
-            <span class="menu-label">Sewing Line</span>
-        </a>
-        @endrole
-
-        @role('packing')
-        <a href="{{ route('dashboard-packing') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/packing.png') }}" alt="packing"></div>
-            <span class="menu-label">Packing</span>
-        </a>
-        <a href="{{ route('dashboard_finish_good') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/finish_good.png') }}" alt="finish good"></div>
-            <span class="menu-label">Finish Good Ekspedisi</span>
-        </a>
-        @endrole
-
-        @role('export_import')
-        <a href="{{ route('dashboard-export-import') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/export_import.png') }}" alt="export import"></div>
-            <span class="menu-label">Export Import</span>
-        </a>
-        @endrole
-
-        @role('master_data')
-        <a href="{{ route('dashboard-master-data') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/master_data.jpg') }}" alt="master data"></div>
-            <span class="menu-label">Master Data</span>
-        </a>
-        @endrole
-
-        @role('ppic')
-        <a href="{{ route('dashboard-ppic') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/ppic.png') }}" alt="ppic"></div>
-            <span class="menu-label">PPIC</span>
-        </a>
-        @endrole
-
-        @role('ie')
-        <a href="{{ route('dashboard-IE') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/IE.png') }}" alt="IE"></div>
-            <span class="menu-label">Industrial Engineering</span>
-        </a>
-        @endrole
-
-        @role('accounting')
-        <a href="{{ route('accounting') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/accounting.png') }}" alt="accounting"></div>
-            <span class="menu-label">Accounting</span>
-        </a>
-        @endrole
-
-        @role('ga')
-        <a href="{{ route('dashboard-ga') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/general_affair.png') }}" alt="ga"></div>
-            <span class="menu-label">G.A.I.S</span>
-        </a>
-        @endrole
-
-        @role('machine')
-        <a href="{{ route('mutasi_mesin') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/mut_mesin.png') }}" alt="machine"></div>
-            <span class="menu-label">Mutasi Mesin</span>
-        </a>
-        @endrole
-
-        @role('management')
-        <a href="{{ route('dashboard-mgt-report') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/management_report.png') }}" alt="mgt report"></div>
-            <span class="menu-label">Management Report</span>
-        </a>
-        @endrole
-
-        @role('asset')
-        <a href="{{ route('dashboard-asset') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/asset.png') }}" alt="asset"></div>
-            <span class="menu-label">Asset Management</span>
-        </a>
-        @endrole
-
-        @role('helpdesk')
-        <a href="{{ route('dashboard-helpdesk') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/helpdesk.png') }}" alt="helpdesk"></div>
-            <span class="menu-label">Helpdesk</span>
-        </a>
-        @endrole
-
-        @if(auth()->user()->username == 'acc')
-            <a href="{{ route('stock_opname') }}" class="menu-card">
-                <div class="menu-img-wrap">
-                    <img src="{{ asset('dist/img/stock_opname.png') }}" alt="stock opname">
-                </div>
-                <span class="menu-label">Stock Opname</span>
-            </a>
-        @else
-            @role('warehouse')
-                <a href="{{ route('stock_opname') }}" class="menu-card">
-                    <div class="menu-img-wrap">
-                        <img src="{{ asset('dist/img/stock_opname.png') }}" alt="stock opname">
-                    </div>
-                    <span class="menu-label">Stock Opname</span>
-                </a>
-            @endrole
-        @endif
-
-        @role('admin')
-        <a href="{{ route('dashboard-report-doc') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/doc_report.png') }}" alt="doc report"></div>
-            <span class="menu-label">Document Report</span>
-        </a>
-        @endrole
-
-        @role(['export_import', 'accounting'])
-            <a href="{{ route('index-report-bc') }}" class="menu-card">
-                <div class="menu-img-wrap"><img src="{{ asset('dist/img/doc_report.png') }}" alt="report BC"></div>
-                <span class="menu-label">Report BC</span>
-            </a>
-        @endrole
-
-        {{-- @role('superadmin')
-        <a href="{{ route('general-tools') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/general_tools.png') }}" alt="tools"></div>
-            <span class="menu-label">General Tools</span>
-        </a>
-        @endrole --}}
-
-        @role(['superadmin', 'marker'])
-        <a href="{{ route('all-tools') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/general_tools.png') }}" alt="all tools"></div>
-            <span class="menu-label">Tools</span>
-        </a>
-        @endrole
-
-        @role('superadmin')
-        <a href="{{ route('manage-user') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/manage_user.png') }}" alt="manage users"></div>
-            <span class="menu-label">Manage User</span>
-        </a>
-        @endrole
-
-        @role('superadmin')
-        <a href="{{ route('track-ws') }}" class="menu-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/master_data.jpg') }}" alt="Worksheet"></div>
-            <span class="menu-label">Worksheet</span>
-        </a>
-        @endrole
-
-        <a href="{{ route('logout') }}"
-           onclick="event.preventDefault(); document.getElementById('logout-form').submit();"
-           class="menu-card logout-card">
-            <div class="menu-img-wrap"><img src="{{ asset('dist/img/signout.png') }}" alt="logout"></div>
-            <span class="menu-label">Logout</span>
-        </a>
-        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none"
-              onsubmit="logout(this, event)">@csrf</form>
-
-    </div>
-</div>
-
-{{-- Warehouse Modal --}}
-<div class="modal fade" id="modal-pilih-gudang">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h6 class="modal-title fw-bold text-sb">Pilih Warehouse</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="whs-menu-grid">
-                    <a href="{{ route('dashboard-warehouse') }}" class="menu-card">
-                        <div class="menu-img-wrap"><img src="{{ asset('dist/img/whs_fabric.png') }}" alt="fabric"></div>
-                        <span class="menu-label">Fabric</span>
-                    </a>
-                    <a href="#" class="menu-card">
-                        <div class="menu-img-wrap"><img src="{{ asset('dist/img/whs_accs.png') }}" alt="accessories"></div>
-                        <span class="menu-label">Accessories</span>
-                    </a>
-                    <a href="{{ route('dashboard-fg-stock') }}" class="menu-card">
-                        <div class="menu-img-wrap"><img src="{{ asset('dist/img/whs_fg_stock.png') }}" alt="fg stock"></div>
-                        <span class="menu-label">FG Stock</span>
-                    </a>
-                    <a href="{{ route('dashboard-whs-soljer') }}" class="menu-card">
-                        <div class="menu-img-wrap"><img src="{{ asset('dist/img/whs-soljer.png') }}" alt="soljer"></div>
-                        <span class="menu-label">Whs Soljer</span>
-                    </a>
-                </div>
-            </div>
-        </div>
+        @include('layouts.home-menu')
     </div>
 </div>
 @endsection
@@ -658,7 +288,7 @@
         _h < 11 ? 'Selamat pagi,' : _h < 15 ? 'Selamat siang,' : _h < 18 ? 'Selamat sore,' : 'Selamat malam,';
 
     /* ── Staggered entrance ── */
-    document.querySelectorAll('.menu-card').forEach((c, i) => {
+    document.querySelectorAll('#menu-grid .menu-card').forEach((c, i) => {
         c.style.animationDelay = (i * 0.04) + 's';
     });
 
@@ -697,7 +327,7 @@
         cards.forEach(c => {
             const match = !q || (c.querySelector('.menu-label')?.textContent.toLowerCase().includes(q));
             c.classList.toggle('filtered-out', !match);
-            if (match) vis++;
+            if (match && !c.classList.contains('d-none')) vis++; // d-none = disembunyikan lewat Pengaturan
         });
         clr.classList.toggle('visible', q.length > 0);
         empty.style.display = (!vis && q) ? 'block' : 'none';
@@ -735,7 +365,7 @@
     inp.addEventListener('input', () => filterMenu(inp.value));
     clr.addEventListener('click', () => { inp.value = ''; filterMenu(''); inp.focus(); });
     document.addEventListener('keydown', e => {
-        if (e.key === '/' && document.activeElement !== inp) { e.preventDefault(); inp.focus(); }
+        if (e.key === '/' && !e.target.matches('input, textarea, select')) { e.preventDefault(); inp.focus(); }
         if (e.key === 'Escape') { inp.value = ''; filterMenu(''); inp.blur(); }
     });
 
