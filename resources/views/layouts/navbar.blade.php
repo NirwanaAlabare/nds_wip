@@ -102,7 +102,7 @@
 </style>
 
 <nav class="main-header navbar navbar-expand-md navbar-light navbar-white sticky-top">
-    <div class="container">
+    <div class="{{ $containerFluid ? "container-fluid" : "container" }}">
         <!-- LEFT SECTION -->
         <a href="{{ isset($brandRoute) ? route($brandRoute) : ($page != '' ? route($page) : '#') }}" class="navbar-brand">
             <img src="{{ asset('dist/img/logo-icon.png') }}" alt="nds Logo" class="brand-image">
@@ -1756,6 +1756,11 @@
                 <li class="nav-item">
                     <a href="{{ route('home') }}/" class="nav-link">
                         <i class="fas fa-home"></i>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#gotoModal">
+                        <i class="fas fa-globe"></i>
                     </a>
                 </li>
             </ul>

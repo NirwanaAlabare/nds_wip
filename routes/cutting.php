@@ -552,6 +552,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/delete-redundant-roll', 'deleteRedundantRoll')->name('delete-redundant-roll');
 
             // Restore from activity log
+            Route::get('/preview-restore-activity-log', 'previewRestoreActivityLog')->name('preview-restore-activity-log');
             Route::post('/restore-activity-log', 'restoreActivityLog')->name('restore-activity-log');
             Route::post('/restore-activity-log-mass', 'restoreActivityLogMass')->name('restore-activity-log-mass');
 

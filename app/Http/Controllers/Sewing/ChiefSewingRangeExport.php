@@ -95,18 +95,18 @@ class ChiefSewingRangeExport implements FromView, ShouldAutoSize, WithCharts
                     ) output on output.sewing_line = userpassword.username and output.tgl_output = output_employee_line.tanggal
                 group by
                     tanggal,
-                    leader_id,
-                    chief_id,
+                    COALESCE(leader_id, leader_name),
+                    COALESCE(chief_id, chief_name),
                     line_id
                 order by
-                    chief_id asc,
+                    COALESCE(chief_id, chief_name) asc,
                     tanggal asc
             ) chief_sewing
             group by
-                chief_id,
+                COALESCE(chief_id, chief_name),
                 tanggal
             order by
-                chief_id,
+                COALESCE(chief_id, chief_name),
                 tanggal
         "));
 

@@ -1954,10 +1954,13 @@ class LoadingLineController extends Controller
             array_push($stockerIds, ...$similarStockerData->pluck('id')->toArray());
         }
 
-        $deleteLoadingLine = LoadingLine::whereIn("stocker_id", $stockerIds)->delete();
+        // Hapus / update per model (bukan query massal) supaya tercatat di activity_log
+        $deleteLoadingLine = DB::transaction(function () use ($stockerIds) {
+            return LoadingLine::whereIn("stocker_id", $stockerIds)->get()->each->delete()->count();
+        });
 
         if ($deleteLoadingLine) {
-            $updateTrolleyStocker = TrolleyStocker::whereIn("stocker_id", $stockerIds)->update(["status" => "active"]);
+            TrolleyStocker::whereIn("stocker_id", $stockerIds)->get()->each->update(["status" => "active"]);
             $updateStocker = Stocker::whereIn("id", $stockerIds)->update(["status" => "trolley"]);
 
             return array(

@@ -21,4 +21,14 @@ class EmployeeLine extends Model
     {
         return $this->belongsTo(UserLine::class, 'line_id', 'line_id');
     }
+
+    /**
+     * Seragamkan nama karyawan yang tidak terdaftar (huruf besar, spasi dirapikan).
+     */
+    public static function normalizeEmployeeName($name)
+    {
+        $name = mb_strtoupper(trim(preg_replace('/\s+/u', ' ', str_replace(['"', '<', '>', '\\'], '', (string) $name))));
+
+        return $name !== '' && $name !== 'NULL' ? $name : null;
+    }
 }

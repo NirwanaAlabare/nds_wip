@@ -51,12 +51,12 @@
                 </div>
             </div>
 
-            <div class="row mb-2">
-                <div class="col-md-12">
-                    <a onclick="exportExcelLogsCutting()" class="btn btn-outline-success btn-sm">
+            <div class="row justify-content-end mb-3">
+                <div class="col-md-auto">
+                    <a onclick="exportExcelLogsCutting()" class="btn btn-outline-success">
                         <i class="fas fa-file-excel fa-sm"></i> Export Excel
                     </a>
-                    <button type="button" class="btn btn-primary btn-sm" id="btn-restore-selected" onclick="restoreSelectedLogs()" disabled>
+                    <button type="button" class="btn btn-primary" id="btn-restore-selected" onclick="restoreSelectedLogs()" disabled>
                         <i class="fa fa-undo"></i> Restore Terpilih (<span id="selected-log-count">0</span>)
                     </button>
                 </div>

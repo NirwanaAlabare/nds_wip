@@ -23,6 +23,7 @@ use App\Http\Controllers\Sewing\ReportProductionController;
 use App\Http\Controllers\Sewing\ReportQcFinishingCekReturnPackingController;
 use App\Http\Controllers\Sewing\ReportQcRejectController;
 use App\Http\Controllers\Sewing\ReportRejectController;
+use App\Http\Controllers\Sewing\SewingAqlController;
 use App\Http\Controllers\Sewing\SewingInClosingController;
 use App\Http\Controllers\Sewing\SewingInMutasiController;
 use App\Http\Controllers\Sewing\SewingSecondaryMasterController;
@@ -111,6 +112,21 @@ Route::middleware('auth')->group(function () {
         Route::put('update-secondary-master', 'updateSecondaryMaster')->name('update-sewing-secondary-master')->middleware('role:superadmin');
         Route::post('store-secondary-master', 'storeSecondaryMaster')->name('store-sewing-secondary-master');
         Route::delete('destroy-secondary-master/{id?}', 'destroySecondaryMaster')->name('destroy-sewing-secondary-master')->middleware('role:superadmin');
+    });
+
+    // AQL
+    Route::controller(SewingAqlController::class)->prefix("sewing-aql")->middleware('role:sewing')->group(function () {
+        Route::get('/', 'index')->name('sewing-aql');
+        Route::get('lines', 'lines')->name('sewing-aql-lines');
+        Route::get('history', 'history')->name('sewing-aql-history');
+        Route::post('store', 'store')->name('store-sewing-aql');
+        Route::delete('destroy/{id?}', 'destroy')->name('destroy-sewing-aql');
+
+        // Master AQL
+        Route::get('master', 'master')->name('master-aql');
+        Route::post('store-master', 'storeMaster')->name('store-master-aql');
+        Route::put('update-master', 'updateMaster')->name('update-master-aql');
+        Route::put('toggle-master/{id?}', 'toggleMaster')->name('toggle-master-aql');
     });
 
     // Report Daily Sewing
@@ -335,6 +351,10 @@ Route::middleware('auth')->group(function () {
     Route::controller(ReportEfficiencyNewController::class)->prefix("report-efficiency-new")->middleware('role:sewing')->group(function () {
         Route::get('/', 'index')->name('reportEfficiencynew');
         Route::get('/export_excel_rep_eff_new', 'export_excel_rep_eff_new')->name('export_excel_rep_eff_new');
+        Route::get('/dashboard', 'dashboard')->name('reportDashboardEfficiency');
+        Route::get('/dashboard-data', 'dashboardData')->name('reportDashboardEfficiencyData');
+        Route::get('/dashboard-cm', 'dashboardCm')->name('reportDashboardEfficiencyCm');
+        Route::get('/dashboard-line-detail', 'dashboardLineDetail')->name('reportDashboardEfficiencyLine');
     });
 
     // Report Defect Reject

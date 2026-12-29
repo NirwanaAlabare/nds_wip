@@ -109,6 +109,15 @@
                     </a>
                 </div>
                 <div class="col-md-4">
+                    <a href="{{ route('activity-log-dc') }}" class="home-item" data-keywords="cek check activity log logs riwayat history perubahan data dc in secondary inhouse in trolley stocker loading line created updated deleted" target="_blank">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="text-sb mb-0"><i class="fa-solid fa-list-check"></i> Check Activity Log</h5>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+                <div class="col-md-4">
                     <a type="button" class="home-item" data-keywords="rekap laporan dc" onclick="openRekapDc()">
                         <div class="card">
                             <div class="card-body">

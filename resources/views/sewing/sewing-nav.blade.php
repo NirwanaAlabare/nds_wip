@@ -26,6 +26,12 @@
                     Master Secondary Sewing <i class="fa-solid fa-diagram-project"></i>
                 </a>
             </li>
+            <li>
+                <a href="{{ route('master-aql') }}"
+                    class="dropdown-item {{ $routeName == 'master-aql' ? 'active' : '' }}">
+                    Master AQL <i class="fa-solid fa-percent"></i>
+                </a>
+            </li>
         </ul>
     </li>
     <li class="nav-item dropdown">
@@ -123,6 +129,12 @@
                 </a>
             </li>
             <li>
+                <a href="{{ route('reportDashboardEfficiency') }}"
+                    class="dropdown-item {{ $subPage == 'reportDashboardEfficiency' ? 'active' : '' }}">
+                    Report Output & Efficiency <i class="fa-solid fa-file"></i>
+                </a>
+            </li>
+            <li>
                 <a href="{{ route('report_mut_output') }}"
                     class="dropdown-item {{ $subPage == 'report_mut_output' ? 'active' : '' }}">
                     Report Mutasi Sewing <i class="fa-solid fa-file"></i>
@@ -138,6 +150,12 @@
                 <a href="{{ route('dashboard-leader-sewing', [date('Y-m-d', strtotime(date('Y-m-d') . ' -14 days')), date('Y-m-d')]) }}"
                     class="dropdown-item {{ $routeName == 'dashboard-leader-sewing' ? 'active' : '' }}">
                     Line Performance <i class="fa-solid fa-file"></i>
+                </a>
+            </li>
+            <li>
+                <a href="{{ route('dashboard-performa-line')}}"
+                    class="dropdown-item {{ $routeName == 'dashboard-performa-line' ? 'active' : '' }}">
+                    Performance Dashboard <i class="fa-solid fa-file"></i>
                 </a>
             </li>
             <li>

@@ -26,13 +26,15 @@
         </div>
         <div class="row d-none" id="marker-qty-data">
             <div class="col-md-4">
-                <div class="info-box h-100">
-                    <span class="info-box-icon bg-sb"><i class="fa-solid fa-receipt"></i></span>
-                    <div class="info-box-content">
-                        <span class="info-box-text">Worksheet</span>
-                        <span class="info-box-number" id="ws-qty"></span>
+                <a href="#" data-bs-toggle="modal" data-bs-target="#worksheetSummaryModal">
+                    <div class="info-box h-100">
+                        <span class="info-box-icon bg-sb"><i class="fa-solid fa-receipt"></i></span>
+                        <div class="info-box-content">
+                            <span class="info-box-text">Worksheet</span>
+                            <span class="info-box-number" id="ws-qty"></span>
+                        </div>
                     </div>
-                </div>
+                </a>
             </div>
             <div class="col-md-4">
                 <div class="info-box h-100">

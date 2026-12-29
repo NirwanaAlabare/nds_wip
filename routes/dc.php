@@ -298,6 +298,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/get-logs-dc', 'getLogsDc')->name('get-logs-dc');
         Route::get('/get-logs-dc-detail', 'getLogsDcDetail')->name('get-logs-dc-detail');
         Route::post('/restore-logs-dc', 'restoreLogsDc')->name('restore-logs-dc');
+
+        // Activity Log DC
+        Route::get('/activity-log-dc', 'activityLogDc')->name('activity-log-dc');
+        Route::get('/get-activity-log-dc', 'getActivityLogDc')->name('get-activity-log-dc');
     });
 
     // DC report

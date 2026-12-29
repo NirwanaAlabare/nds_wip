@@ -99,9 +99,9 @@ class ExportLaporanPackingIn extends DefaultValueBinder implements FromView, Wit
                 concat((DATE_FORMAT(a.tgl_penerimaan,  '%d')), '-', left(DATE_FORMAT(a.tgl_penerimaan,  '%M'),3),'-',DATE_FORMAT(a.tgl_penerimaan,  '%Y')) tgl_penerimaan_fix,
                 b.no_trans no_trf_garment,
                 b.line,
-                p.barcode,
-                p.po,
-                p.dest,
+                coalesce(p.barcode, a.barcode) barcode,
+                coalesce(p.po, a.po) po,
+                coalesce(p.dest, a.dest) dest,
                 a.qty,
                 m.ws,
                 m.styleno,
@@ -114,7 +114,7 @@ class ExportLaporanPackingIn extends DefaultValueBinder implements FromView, Wit
             from packing_packing_in a
             left join packing_trf_garment b on a.id_trf_garment = b.id
             left join ppic_master_so p on a.id_ppic_master_so = p.id
-            left join master_sb_ws m on p.id_so_det = m.id_so_det
+            left join master_sb_ws m on coalesce(p.id_so_det, a.id_so_det) = m.id_so_det
             left join signalbit_erp.act_costing act on m.id_act_cost = act.id
             where a.tgl_penerimaan >= '$this->from' and a.tgl_penerimaan <= '$this->to' AND sumber IN ('Sewing')
             union all

@@ -848,7 +848,7 @@ order by isi asc");
         } else {
 
             if($request->cbotuj == 'Temporary Packing'){
-                $insert = DB::insert(
+                $insert = DB::affectingStatement(
                     "
                     insert into packing_trf_garment
                     (no_trans,tgl_trans,id_ppic_master_so,id_so_det,qty,line,po,barcode,dest,tujuan,created_by,created_at,updated_at)
@@ -858,23 +858,28 @@ order by isi asc");
                     a.qty_tmp_trf_garment,
                     a.line,
                     'Temporary Packing' AS po,
-                    p.barcode,
-                    p.dest,
+                    COALESCE(p.barcode, l.barcode) AS barcode,
+                    COALESCE(p.dest, l.dest) AS dest,
                     '$cbotuj',
                     '$user',
                     '$timestamp',
                     '$timestamp'
                     from packing_trf_garment_tmp a
-                    inner join (
+                    left join (
                         select id_so_det, max(barcode) barcode, max(dest) dest
                         from ppic_master_so
                         group by id_so_det
                     ) p on a.id_so_det = p.id_so_det
+                    left join (
+                        select id_so_det, max(barcode) barcode, max(dest) dest
+                        from ppic_master_so_log
+                        group by id_so_det
+                    ) l on a.id_so_det = l.id_so_det
                     where a.created_by = '$user' and a.id_ppic_master_so is null and a.line != '" . self::TANPA_LINE . "'
                     "
                 );
             }else{
-                $insert = DB::insert(
+                $insert = DB::affectingStatement(
                     "
                     insert into packing_trf_garment
                     (no_trans,tgl_trans,id_ppic_master_so,id_so_det,qty,line,po,barcode,dest,tujuan,created_by,created_at,updated_at)
@@ -902,18 +907,23 @@ order by isi asc");
                     a.qty_tmp_trf_garment,
                     a.line,
                     '" . self::TANPA_PO . "' AS po,
-                    p.barcode,
-                    p.dest,
+                    COALESCE(p.barcode, l.barcode) AS barcode,
+                    COALESCE(p.dest, l.dest) AS dest,
                     '$cbotuj',
                     '$user',
                     '$timestamp',
                     '$timestamp'
                     from packing_trf_garment_tmp a
-                    inner join (
+                    left join (
                         select id_so_det, max(barcode) barcode, max(dest) dest
                         from ppic_master_so
                         group by id_so_det
                     ) p on a.id_so_det = p.id_so_det
+                    left join (
+                        select id_so_det, max(barcode) barcode, max(dest) dest
+                        from ppic_master_so_log
+                        group by id_so_det
+                    ) l on a.id_so_det = l.id_so_det
                     where a.created_by = '$user' and a.id_ppic_master_so is null
                     "
                 );
@@ -931,6 +941,11 @@ order by isi asc");
                     'msg' => 'No Transaksi Sudah Terbuat',
                 );
             }
+
+            return array(
+                'icon' => 'salah',
+                'msg' => 'Data gagal disimpan, tidak ada baris yang masuk',
+            );
         }
     }
 
@@ -1136,28 +1151,33 @@ order by msn.urutan asc
                 'msg' => 'Tidak ada yang disimpan',
             );
         } else {
-            $insert = DB::insert(
+            $insert = DB::affectingStatement(
                 "
                 insert into packing_trf_garment_out_temporary
                 (no_trans,tgl_trans,id_ppic_master_so,id_so_det,qty,po,barcode,dest,created_by,created_at,updated_at)
                 SELECT '$kode_trans','$tgltrans',
                 a.id_ppic_master_so,
-                p.id_so_det,
+                a.id_so_det,
                 SUM(a.qty_tmp_trf_garment),
                 'TEMPORARY PACKING' AS po,
-                p.barcode,
-                p.dest,
+                COALESCE(p.barcode, l.barcode) AS barcode,
+                COALESCE(p.dest, l.dest) AS dest,
                 '$user',
                 '$timestamp',
                 '$timestamp'
                 from packing_trf_garment_tmp_out_temporary a
-                inner join (
+                left join (
                     select id_so_det, max(barcode) barcode, max(dest) dest
                     from ppic_master_so
                     group by id_so_det
                 ) p on a.id_so_det = p.id_so_det
+                left join (
+                    select id_so_det, max(barcode) barcode, max(dest) dest
+                    from ppic_master_so_log
+                    group by id_so_det
+                ) l on a.id_so_det = l.id_so_det
                 where a.created_by = '$user'
-                group by a.id_ppic_master_so, p.id_so_det, p.barcode, p.dest
+                group by a.id_ppic_master_so, a.id_so_det, COALESCE(p.barcode, l.barcode), COALESCE(p.dest, l.dest)
                 "
             );
             if ($insert) {
@@ -1170,6 +1190,11 @@ order by msn.urutan asc
                     'msg' => 'No Transaksi Sudah Terbuat',
                 );
             }
+
+            return array(
+                'icon' => 'salah',
+                'msg' => 'Data gagal disimpan, tidak ada baris yang masuk',
+            );
         }
     }
 

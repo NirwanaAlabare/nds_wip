@@ -1327,29 +1327,40 @@ class PartController extends Controller
 
     public function updatePartSecondary(Request $request, PartService $partService)
     {
-        // Check Closing
-        $dataCheckClosing = DB::table("form_cut_input")->selectRaw("form_cut_input.*")
-            ->leftJoin("part_form", "part_form.form_id", "=", "form_cut_input.id")
-            ->leftJoin("part", "part.id", "=", "part_form.part_id")
-            ->leftJoin("part_detail", "part_detail.part_id", "=", "part.id")
-            ->where("part_detail.id", $request->edit_id)
-            ->groupBy("form_cut_input.id")
-            ->get();
-
-        foreach($dataCheckClosing as $data){
-            if (checkClosingDate($data->waktu_selesai)) {
-                return array(
-                    "status" => 400,
-                    "message" => "Data tidak dapat disimpan karena periode sudah ditutup.",
-                    "additional" => "Closing"
-                );
-            }
-        }
-
         $validatedRequest = $request->validate([
             "edit_id" => "required",
             "edit_tujuan" => "required",
         ]);
+
+        // Check Closing
+        $currentPartDetail = PartDetail::findOrFail($validatedRequest['edit_id']);
+
+        $onlySecondary = !($request->edit_master_part_id && $request->edit_master_part_id != $currentPartDetail->master_part_id)
+            && !($request->edit_cons && (float) $request->edit_cons != (float) $currentPartDetail->cons)
+            && !($request->edit_part_status && $request->edit_part_status != $currentPartDetail->part_status)
+            && !$request->edit_item;
+
+        if ($onlySecondary) {
+            // Hanya proses yang berubah : cukup cek DC In, termasuk part complement yang ikut berubah
+            $partDetailIds = PartDetail::where("from_part_detail", $currentPartDetail->id)->pluck("id")->push($currentPartDetail->id);
+
+            $closingDate = DCIn::join("stocker_input", "stocker_input.id_qr_stocker", "=", "dc_in_input.id_qr_stocker")->
+                whereIn("stocker_input.part_detail_id", $partDetailIds)->
+                min("dc_in_input.tgl_trans");
+        } else {
+            $closingDate = DB::table("form_cut_input")->
+                join("part_form", "part_form.form_id", "=", "form_cut_input.id")->
+                where("part_form.part_id", $currentPartDetail->part_id)->
+                min("form_cut_input.waktu_selesai");
+        }
+
+        if (checkClosingDate($closingDate)) {
+            return array(
+                "status" => 400,
+                "message" => "Data tidak dapat disimpan karena periode sudah ditutup.",
+                "additional" => "Closing"
+            );
+        }
 
         Log::channel('updatePartSecondary')->info([
             "Updating Data",
@@ -1390,6 +1401,8 @@ class PartController extends Controller
             count();
 
         if ($checkDc < 1 || (Auth::user()->roles->whereIn("nama_role", ["superadmin"])->count() > 0)) {
+            $snapshotBefore = $partService->partSecondarySnapshot($validatedRequest['edit_id']);
+
             $update_part = PartDetail::where("id", $validatedRequest['edit_id'])->
                 update([
                     'tujuan' => $validatedRequest['edit_tujuan'],
@@ -1401,8 +1414,6 @@ class PartController extends Controller
                 if ($request->edit_master_part_id && $request->edit_master_part_id != $partDetail->master_part_id) {
                     // Check Part Detail with same master_part_id on same part_id
                     $checkPartDetail = PartDetail::where("id", "!=", $partDetail->id)->where("part_id", $partDetail->part_id)->where("master_part_id", $request->edit_master_part_id)->whereRaw("(status != 'inactive' OR status IS NULL)")->count();
-
-                    dd($checkPartDetail);
 
                     if ($checkPartDetail > 0) {
                         $masterPart = MasterPart::where("id", $request->edit_master_part_id)->first();
@@ -1506,7 +1517,16 @@ class PartController extends Controller
                 }
 
                 // Update DC Transaction if exist
-                $partService->updateDcTransaction($validatedRequest['edit_id']);
+                // (satu transaksi dengan log-nya, supaya data yang terhapus pasti tercatat. Lihat Stocker Tools - Log Update Part Secondary)
+                DB::transaction(function () use ($partService, $validatedRequest, $snapshotBefore) {
+                    $deleted = $partService->updateDcTransaction($validatedRequest['edit_id']);
+
+                    logHistory($validatedRequest['edit_id'], [
+                        "before" => $snapshotBefore,
+                        "after" => $partService->partSecondarySnapshot($validatedRequest['edit_id']),
+                        "deleted" => $deleted,
+                    ]);
+                });
 
                 // Similar Recursive Call — propagate secondary changes to complement parts
                 $similarPartDetail = PartDetail::where("from_part_detail", $validatedRequest['edit_id'])->get();
@@ -1517,7 +1537,8 @@ class PartController extends Controller
                             'edit_com_master_part_id' => $similar->master_part_id,
                             'edit_com_from_part_id'   => $validatedRequest['edit_id'],
                         ]);
-                        $this->updatePartSecondaryComplement($similarRequest);
+                        // Closing complement sudah dicek dari DC In kalau hanya proses yang berubah
+                        $this->updatePartSecondaryComplement($similarRequest, !$onlySecondary);
                     }
                 }
 
@@ -1542,10 +1563,10 @@ class PartController extends Controller
         );
     }
 
-    public function updatePartSecondaryComplement(Request $request) {
+    public function updatePartSecondaryComplement(Request $request, $checkClosing = true) {
 
         // Check Closing
-        $dataCheckClosing = DB::table("form_cut_input")->selectRaw("form_cut_input.*")
+        $dataCheckClosing = !$checkClosing ? [] : DB::table("form_cut_input")->selectRaw("form_cut_input.*")
             ->leftJoin("part_form", "part_form.form_id", "=", "form_cut_input.id")
             ->leftJoin("part", "part.id", "=", "part_form.part_id")
             ->leftJoin("part_detail", "part_detail.part_id", "=", "part.id")
@@ -1600,6 +1621,9 @@ class PartController extends Controller
                 // Phase 3 (Check New Part Detail's Sources)
                 $fromPartDetail = PartDetail::where("id", $validatedRequest['edit_com_from_part_id'])->first();
                 if ($fromPartDetail) {
+                    $partService = app(PartService::class);
+                    $snapshotBefore = $partService->partSecondarySnapshot($validatedRequest['edit_com_id']);
+
                     // Phase 4 (Delete Part Detail's old Secondaries)
                     $deletePartDetailSecondary = PartDetailSecondary::where("part_detail_id", $validatedRequest['edit_com_id'])->delete();
                     // if ($deletePartDetailSecondary) {
@@ -1649,6 +1673,12 @@ class PartController extends Controller
 
                             PartDetailItem::upsert($partItemData, ['part_detail_id', 'bom_jo_item_id'], ["updated_at"]);
                         }
+
+                        // Activity diisi manual karena method ini juga dipanggil dari updatePartSecondary
+                        logHistory($validatedRequest['edit_com_id'], [
+                            "before" => $snapshotBefore,
+                            "after" => $partService->partSecondarySnapshot($validatedRequest['edit_com_id']),
+                        ], "updatePartSecondaryComplement");
 
                         $status = "200";
                         $message = 'Data Part Secondary "' . $validatedRequest["edit_com_id"] . '" berhasil disimpan.';

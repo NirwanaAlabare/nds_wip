@@ -58,7 +58,7 @@
             <li>
                 <a href="{{ route('stocker-process') }}"
                     class="dropdown-item {{ $routeName == 'stocker-process' ? 'active' : '' }}">
-                    Stocker Process <i class="fa-solid fa-cog"></i>
+                    Stocker Bundle Process <i class="fa-solid fa-cog"></i>
                 </a>
             </li>
             <li>

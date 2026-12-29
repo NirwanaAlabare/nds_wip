@@ -64,6 +64,10 @@
                         <div class="card-body">
                             <form action="#" method="post">
                                 <div class="mb-3">
+                                    <label class="form-label">Tanggal</label>
+                                    <input type="text" class="form-control" name="dc_tanggal" id="dc_tanggal" readonly>
+                                </div>
+                                <div class="mb-3">
                                     <label class="form-label">Qty Awal</label>
                                     <input type="text" class="form-control" name="dc_qty_awal" id="dc_qty_awal" onchange="calculateAll()" onkeyup="calculateAll()">
                                 </div>
@@ -93,6 +97,10 @@
                         <div class="card-body">
                             <form action="#" method="post">
                                 <div class="mb-3">
+                                    <label class="form-label">Tanggal</label>
+                                    <input type="text" class="form-control" name="inhouse_tanggal" id="inhouse_tanggal" readonly>
+                                </div>
+                                <div class="mb-3">
                                     <label class="form-label">Qty Awal</label>
                                     <input type="text" class="form-control" name="inhouse_qty_awal" id="inhouse_qty_awal" onchange="calculateAll()" onkeyup="calculateAll()">
                                 </div>
@@ -121,6 +129,10 @@
                         </div>
                         <div class="card-body">
                             <form action="#" method="post">
+                                <div class="mb-3">
+                                    <label class="form-label">Tanggal</label>
+                                    <input type="text" class="form-control" name="in_tanggal" id="in_tanggal" readonly>
+                                </div>
                                 <div class="mb-3">
                                     <label class="form-label">Qty Awal</label>
                                     <input type="text" class="form-control" name="in_qty_awal" id="in_qty_awal" onchange="calculateAll()" onkeyup="calculateAll()">
@@ -230,14 +242,17 @@
                         document.getElementById("style").value = data.styleno != null ? data.styleno : "-";
                         document.getElementById("color").value = data.color != null ? data.color : "-";
                         document.getElementById("size").value = data.size != null ? data.size : "-";
+                        document.getElementById("dc_tanggal").value = data.dc_tanggal != null ? data.dc_tanggal : "-";
                         document.getElementById("dc_qty_awal").value = data.dc_qty_awal != null ? data.dc_qty_awal : "-";
                         document.getElementById("dc_qty_reject").value = data.dc_qty_reject != null ? data.dc_qty_reject : "-";
                         document.getElementById("dc_qty_replace").value = data.dc_qty_replace != null ? data.dc_qty_replace : "-";
                         document.getElementById("dc_qty_in").value = (data.dc_qty_awal)-(data.dc_qty_reject)+(data.dc_qty_replace);
+                        document.getElementById("inhouse_tanggal").value = data.inhouse_tanggal != null ? data.inhouse_tanggal : "-";
                         document.getElementById("inhouse_qty_awal").value = data.inhouse_qty_awal != null ? data.inhouse_qty_awal : "-";
                         document.getElementById("inhouse_qty_reject").value = data.inhouse_qty_reject != null ? data.inhouse_qty_reject : "-";
                         document.getElementById("inhouse_qty_replace").value = data.inhouse_qty_replace != null ? data.inhouse_qty_replace : "-";
                         document.getElementById("inhouse_qty_in").value = data.inhouse_qty_in != null ? data.inhouse_qty_in : "-";
+                        document.getElementById("in_tanggal").value = data.in_tanggal != null ? data.in_tanggal : "-";
                         document.getElementById("in_qty_awal").value = data.in_qty_awal != null ? data.in_qty_awal : "-";
                         document.getElementById("in_qty_reject").value = data.in_qty_reject != null ? data.in_qty_reject : "-";
                         document.getElementById("in_qty_replace").value = data.in_qty_replace != null ? data.in_qty_replace : "-";

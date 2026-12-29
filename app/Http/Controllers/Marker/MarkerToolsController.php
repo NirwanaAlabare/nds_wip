@@ -7,6 +7,7 @@ use App\Models\Marker\MarkerDetail;
 use App\Models\Marker\SubSize;
 use App\Models\MasterSbWs;
 use App\Imports\ImportSubSize;
+use App\Services\MarkerBypassService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -45,6 +46,7 @@ class MarkerToolsController extends Controller
         $query = DB::table('activity_log')->
             select([
                 'activity_log.id',
+                'activity_log.log_name',
                 'activity_log.description',
                 'activity_log.subject_type',
                 'activity_log.subject_id',
@@ -71,6 +73,7 @@ class MarkerToolsController extends Controller
         }
 
         $data = $query->orderByDesc('activity_log.created_at')->get();
+        $canRestore = app(MarkerBypassService::class)->isAllowed();
 
         return DataTables::of($data)
             ->addColumn('model_name', function ($row) {
@@ -112,8 +115,51 @@ class MarkerToolsController extends Controller
 
                 return implode('<br>', $lines) ?: '-';
             })
+            // Hanya log bypass marker yang bisa di-restore (oleh superadmin) : available / restored
+            ->addColumn('restore_status', function ($row) use ($canRestore) {
+                if ($row->log_name != MarkerBypassService::LOG_NAME) return null;
+
+                if (!empty(json_decode($row->properties, true)['restored_at'])) return 'restored';
+
+                return $canRestore ? 'available' : null;
+            })
+            ->removeColumn('properties')
             ->rawColumns(['model_name', 'request_info', 'properties_formatted'])
             ->toJson();
+    }
+
+    /**
+     * Preview restore bypass marker, tidak ada data yang tersimpan.
+     */
+    public function previewRestoreMarker(Request $request, MarkerBypassService $markerBypassService)
+    {
+        return $this->runRestoreMarker($request, $markerBypassService, true);
+    }
+
+    public function restoreMarker(Request $request, MarkerBypassService $markerBypassService)
+    {
+        return $this->runRestoreMarker($request, $markerBypassService, false);
+    }
+
+    private function runRestoreMarker(Request $request, MarkerBypassService $markerBypassService, $preview)
+    {
+        $validatedRequest = $request->validate([
+            "log_id" => "required|integer",
+        ]);
+
+        try {
+            $result = $markerBypassService->restore($validatedRequest["log_id"], $preview);
+
+            return response()->json(array_merge($result, [
+                "message" => "Marker ".$result["kode"]." berhasil dikembalikan ke kondisi sebelum bypass.",
+            ]));
+        } catch (\DomainException $e) {
+            return response()->json(["message" => $e->getMessage()], 400);
+        } catch (\Throwable $e) {
+            Log::error("Gagal restore bypass marker log #".$validatedRequest["log_id"]." : ".$e->getMessage()." at line ".$e->getLine());
+
+            return response()->json(["message" => "Restore gagal, tidak ada data yang berubah."], 500);
+        }
     }
 
     public function exportMarkerActivityLog(Request $request)
