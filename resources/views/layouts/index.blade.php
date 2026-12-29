@@ -70,6 +70,9 @@
         <!-- Offcanvas -->
         @include('layouts.offcanvas')
 
+        <!-- Warehouse Modal -->
+        @include('layouts.warehouse-modal')
+
         <!-- Loading -->
         <div class="loading-container-fullscreen d-none" id="loading">
             <div class="loading-container">

@@ -1,5 +1,5 @@
 {{-- Daftar kartu menu modul, dipakai di halaman home & modal pengaturan (layouts.offcanvas).
-     #modal-pilih-gudang dan #logout-form ada di layouts.offcanvas. --}}
+     #modal-pilih-gudang ada di layouts.warehouse-modal, #logout-form di layouts.offcanvas. --}}
 @role('admin')
 <a href="{{ route('dashboard-marketing') }}" class="menu-card">
     <div class="menu-img-wrap"><img loading="lazy" src="{{ asset('dist/img/marketing.png') }}" alt="marketing"></div>

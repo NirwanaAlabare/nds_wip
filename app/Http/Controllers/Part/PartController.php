@@ -1327,29 +1327,40 @@ class PartController extends Controller
 
     public function updatePartSecondary(Request $request, PartService $partService)
     {
-        // Check Closing
-        $dataCheckClosing = DB::table("form_cut_input")->selectRaw("form_cut_input.*")
-            ->leftJoin("part_form", "part_form.form_id", "=", "form_cut_input.id")
-            ->leftJoin("part", "part.id", "=", "part_form.part_id")
-            ->leftJoin("part_detail", "part_detail.part_id", "=", "part.id")
-            ->where("part_detail.id", $request->edit_id)
-            ->groupBy("form_cut_input.id")
-            ->get();
-
-        foreach($dataCheckClosing as $data){
-            if (checkClosingDate($data->waktu_selesai)) {
-                return array(
-                    "status" => 400,
-                    "message" => "Data tidak dapat disimpan karena periode sudah ditutup.",
-                    "additional" => "Closing"
-                );
-            }
-        }
-
         $validatedRequest = $request->validate([
             "edit_id" => "required",
             "edit_tujuan" => "required",
         ]);
+
+        // Check Closing
+        $currentPartDetail = PartDetail::findOrFail($validatedRequest['edit_id']);
+
+        $onlySecondary = !($request->edit_master_part_id && $request->edit_master_part_id != $currentPartDetail->master_part_id)
+            && !($request->edit_cons && (float) $request->edit_cons != (float) $currentPartDetail->cons)
+            && !($request->edit_part_status && $request->edit_part_status != $currentPartDetail->part_status)
+            && !$request->edit_item;
+
+        if ($onlySecondary) {
+            // Hanya proses yang berubah : cukup cek DC In, termasuk part complement yang ikut berubah
+            $partDetailIds = PartDetail::where("from_part_detail", $currentPartDetail->id)->pluck("id")->push($currentPartDetail->id);
+
+            $closingDate = DCIn::join("stocker_input", "stocker_input.id_qr_stocker", "=", "dc_in_input.id_qr_stocker")->
+                whereIn("stocker_input.part_detail_id", $partDetailIds)->
+                min("dc_in_input.tgl_trans");
+        } else {
+            $closingDate = DB::table("form_cut_input")->
+                join("part_form", "part_form.form_id", "=", "form_cut_input.id")->
+                where("part_form.part_id", $currentPartDetail->part_id)->
+                min("form_cut_input.waktu_selesai");
+        }
+
+        if (checkClosingDate($closingDate)) {
+            return array(
+                "status" => 400,
+                "message" => "Data tidak dapat disimpan karena periode sudah ditutup.",
+                "additional" => "Closing"
+            );
+        }
 
         Log::channel('updatePartSecondary')->info([
             "Updating Data",
@@ -1526,7 +1537,8 @@ class PartController extends Controller
                             'edit_com_master_part_id' => $similar->master_part_id,
                             'edit_com_from_part_id'   => $validatedRequest['edit_id'],
                         ]);
-                        $this->updatePartSecondaryComplement($similarRequest);
+                        // Closing complement sudah dicek dari DC In kalau hanya proses yang berubah
+                        $this->updatePartSecondaryComplement($similarRequest, !$onlySecondary);
                     }
                 }
 
@@ -1551,10 +1563,10 @@ class PartController extends Controller
         );
     }
 
-    public function updatePartSecondaryComplement(Request $request) {
+    public function updatePartSecondaryComplement(Request $request, $checkClosing = true) {
 
         // Check Closing
-        $dataCheckClosing = DB::table("form_cut_input")->selectRaw("form_cut_input.*")
+        $dataCheckClosing = !$checkClosing ? [] : DB::table("form_cut_input")->selectRaw("form_cut_input.*")
             ->leftJoin("part_form", "part_form.form_id", "=", "form_cut_input.id")
             ->leftJoin("part", "part.id", "=", "part_form.part_id")
             ->leftJoin("part_detail", "part_detail.part_id", "=", "part.id")

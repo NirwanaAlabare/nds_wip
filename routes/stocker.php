@@ -4,6 +4,7 @@ use App\Http\Controllers\Stocker\StockerController;
 use App\Http\Controllers\Stocker\StockerRejectController;
 use App\Http\Controllers\Stocker\ResetStockerFormLogController;
 use App\Http\Controllers\Stocker\StockerToolsController;
+use App\Http\Controllers\Stocker\UpdatePartSecondaryLogController;
 use App\Http\Controllers\Stocker\YearSequenceController;
 
 Route::middleware('auth')->group(function () {
@@ -186,5 +187,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/list', 'list')->name('reset-stocker-form-log-list');
         Route::get('/detail', 'detail')->name('reset-stocker-form-log-detail');
         Route::post('/restore', 'restore')->name('reset-stocker-form-log-restore');
+    });
+
+    // Stocker Tools - Log Update Part Secondary (activity_log_history)
+    Route::controller(UpdatePartSecondaryLogController::class)->prefix("stocker/update-part-secondary-log")->middleware('role:superadmin')->group(function () {
+        Route::get('/', 'index')->name('update-part-secondary-log');
+        Route::get('/list', 'list')->name('update-part-secondary-log-list');
+        Route::get('/detail', 'detail')->name('update-part-secondary-log-detail');
+        Route::post('/restore', 'restore')->name('update-part-secondary-log-restore');
     });
 });
