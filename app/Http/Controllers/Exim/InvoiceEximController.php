@@ -2786,6 +2786,7 @@ class InvoiceEximController extends Controller
         $tangan    = false;     // ada baris yang angkanya diubah/ditambah tangan
         $ketikan   = array();   // baris yang nilai CM-nya dari ketikan - lihat pemeriksaan total di bawah
         $total = $discount = $totalFob = $discFob = 0;
+        $qtyTurunan = $qtyTambahan = 0;
         $no = 0;
 
         // Total Detail SJ/SO - patokan Total Invoice Summary (lihat di bawah).
@@ -2921,6 +2922,7 @@ class InvoiceEximController extends Controller
                 $ketikan[] = array('i' => count($summary) - 1, 'qty' => $qty, 'kotor' => $kotorCm, 'disc' => $disc);
             }
 
+            $qtyTurunan += $qty;
             $urutanWarna[$kunci] = $no;
             $diskonWarna[$kunci] = $disc;
             if (!isset($urutanSaja[$w])) {
@@ -2989,6 +2991,7 @@ class InvoiceEximController extends Controller
             );
             $ketikan[] = array('i' => count($summary) - 1, 'qty' => $qty, 'kotor' => $kotorCm, 'disc' => $disc);
             $tangan    = true;
+            $qtyTambahan += $qty;
             $total    += $kotorCm;
             $discount += $kotorCm * $disc / 100;
             $totalFob += $kotorFob;
@@ -3047,6 +3050,21 @@ class InvoiceEximController extends Controller
                 . ', difference: ' . ($selisih > 0 ? '+' : '-') . number_format(abs($selisih), 2) . '.'
                 . ' Adjust Qty Invoiced or Unit Cost (CM), or remove the extra row.'
                 . ' SJ rows that should not be billed must be removed from Detail SJ.', 422);
+        }
+        // Total qty Invoice Summary harus sama dengan total qty Detail SJ
+        // (0528/E/NAG/1226). Baris Add Row seperti EMB boleh mengulang qty.
+        if ($asli) {
+            $qtySjTotal = 0;
+            foreach ($asli as $r) {
+                $qtySjTotal += (float) $r['qty'];
+            }
+            if (abs($qtyTurunan - $qtySjTotal) > 0.0001 && abs($qtyTurunan + $qtyTambahan - $qtySjTotal) > 0.0001) {
+                return $salah('The Invoice Summary total Qty Invoiced must equal the Detail SJ total qty.'
+                    . ' Invoice Summary: ' . $this->teksQty($qtyTurunan)
+                    . ', Detail SJ: ' . $this->teksQty($qtySjTotal) . '.'
+                    . ' Adjust Qty Invoiced, or remove Detail SO rows that have no SJ yet'
+                    . ' (the SJ may not be confirmed) or add their SJ to Detail SJ.', 422);
+            }
         }
         if ($serap !== null && abs($selisih) > 0.0000001) {
             $kotorBaru = $serap['kotor'] - $selisih;
@@ -4097,6 +4115,12 @@ class InvoiceEximController extends Controller
         }, $this->namaBerkasExport($data) . '.xlsx', array(
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ));
+    }
+
+    /** Qty untuk pesan: 1,170 / 12.5 */
+    private function teksQty($nilai)
+    {
+        return rtrim(rtrim(number_format((float) $nilai, 4, '.', ','), '0'), '.');
     }
 
     /** Angka tersimpan untuk kotak isian: 0 jadi kosong, tanpa nol di belakang koma. */
