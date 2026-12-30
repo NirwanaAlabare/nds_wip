@@ -6,6 +6,7 @@ use App\Http\Controllers\DC\DcReportController;
 use App\Http\Controllers\DC\DcToolsController;
 use App\Http\Controllers\DC\LoadingLineController;
 use App\Http\Controllers\DC\LoadingOutController;
+use App\Http\Controllers\DC\PanduanDcController;
 use App\Http\Controllers\DC\RackController;
 use App\Http\Controllers\DC\RackStockerController;
 use App\Http\Controllers\DC\SecondaryInController;
@@ -53,6 +54,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/get_lokasi', 'get_lokasi')->name('get_lokasi');
 
         Route::get('/get_tmp_dc_in', 'get_tmp_dc_in')->name('get_tmp_dc_in');
+        Route::get('/cek_stock_tmp_dc_in', 'cek_stock_tmp_dc_in')->name('cek_stock_tmp_dc_in');
         Route::get('/show_tmp_dc_in', 'show_tmp_dc_in')->name('show_tmp_dc_in');
         Route::post('/insert_tmp_dc_in', 'insert_tmp_dc_in')->name('insert_tmp_dc_in');
         Route::post('/mass_insert_tmp_dc_in', 'mass_insert_tmp_dc_in')->name('mass_insert_tmp_dc_in');
@@ -340,5 +342,11 @@ Route::middleware('auth')->group(function () {
         Route::match(['get', 'post'], '/', 'index')->name('stocker-process');
         Route::get('/stocker-process/data', 'getData')->name('get-stocker-process');
         Route::get('/export', 'exportExcel')->name('export-stocker-process');
+    });
+
+    // Panduan DC
+    Route::controller(PanduanDcController::class)->prefix("panduan-dc")->middleware('role:dc')->group(function () {
+        Route::get('/', 'index')->name('panduan-dc');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-dc');
     });
 });

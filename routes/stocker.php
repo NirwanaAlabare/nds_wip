@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Stocker\StockerController;
 use App\Http\Controllers\Stocker\StockerRejectController;
+use App\Http\Controllers\Stocker\PanduanStockerController;
 use App\Http\Controllers\Stocker\ResetStockerFormLogController;
 use App\Http\Controllers\Stocker\StockerToolsController;
 use App\Http\Controllers\Stocker\UpdatePartSecondaryLogController;
@@ -195,5 +196,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/list', 'list')->name('update-part-secondary-log-list');
         Route::get('/detail', 'detail')->name('update-part-secondary-log-detail');
         Route::post('/restore', 'restore')->name('update-part-secondary-log-restore');
+    });
+
+    // Panduan Stocker
+    Route::controller(PanduanStockerController::class)->prefix("panduan-stocker")->middleware('role:stocker')->group(function () {
+        Route::get('/', 'index')->name('panduan-stocker');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-stocker');
     });
 });

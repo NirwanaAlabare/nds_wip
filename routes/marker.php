@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Marker\MarkerController;
 use App\Http\Controllers\Marker\MarkerToolsController;
+use App\Http\Controllers\Marker\PanduanMarkerController;
 
 
 Route::middleware('auth')->group(function () {
@@ -45,5 +46,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/split-size/import', 'importSubSize')->name('marker-tools-split-size-import');
         Route::get('/split-size/template', 'templateSubSize')->name('marker-tools-split-size-template');
         Route::delete('/split-size/{id?}', 'removeSubSize')->name('marker-tools-split-size-delete');
+    });
+
+    // Panduan Marker
+    Route::controller(PanduanMarkerController::class)->prefix("panduan-marker")->middleware('role:marker')->group(function () {
+        Route::get('/', 'index')->name('panduan-marker');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-marker');
     });
 });

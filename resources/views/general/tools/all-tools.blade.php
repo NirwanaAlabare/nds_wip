@@ -144,6 +144,16 @@
         </div>
     </div>
 
+    {{-- Panduan semua modul --}}
+    <a href="{{ route('panduan-modul') }}" class="at-card mb-3" style="--cat-color: #2563eb; height: auto;">
+        <span class="at-card-icon"><i class="fa-solid fa-book-open"></i></span>
+        <span class="at-card-body">
+            <span class="at-card-title d-block">Panduan Modul</span>
+            <span class="at-card-desc d-block mb-0">Fungsi, asal data, dan cara pakai menu di semua modul.</span>
+        </span>
+        <span class="at-card-go"><i class="fa-solid fa-chevron-right"></i></span>
+    </a>
+
     @if ($modules->count() < 1)
         <div class="at-empty card">
             <i class="fa-solid fa-lock"></i>

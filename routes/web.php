@@ -10,10 +10,12 @@ use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\Exim\DokumenPabeanController;
 use App\Http\Controllers\Exim\ExportImportController;
 use App\Http\Controllers\Exim\InvoiceEximController;
+use App\Http\Controllers\Exim\PanduanExportImportController;
 use App\Http\Controllers\MasterData\MasterDataController;
 use App\Http\Controllers\MasterData\MasterItemController;
 use App\Http\Controllers\MasterData\MasterItemNewController;
 use App\Http\Controllers\MasterData\MasterGroupGeneralController;
+use App\Http\Controllers\MasterData\PanduanMasterDataController;
 use App\Http\Controllers\FGStokBPBController;
 use App\Http\Controllers\FGStokBPPBController;
 use App\Http\Controllers\FGStokLaporanController;
@@ -96,6 +98,7 @@ use App\Http\Controllers\PPICLineMapController;
 use App\Http\Controllers\ProcurementController;
 use App\Http\Controllers\Purchasing\BookingStockController;
 use App\Http\Controllers\Purchasing\GeneralRequestController;
+use App\Http\Controllers\Purchasing\PanduanPurchasingController;
 use App\Http\Controllers\PurchasingController;
 use App\Http\Controllers\PurchasingDashboardController;
 use App\Http\Controllers\PurchasingReportController;
@@ -107,6 +110,7 @@ use App\Http\Controllers\QCInspectProsesFabricRelaxationController;
 use App\Http\Controllers\QCInspectProsesFormInspectController;
 use App\Http\Controllers\QCInspectProsesPackingListController;
 use App\Http\Controllers\QCInspectShadeBandController;
+use App\Http\Controllers\PanduanFabricInspectionController;
 use App\Http\Controllers\QcPassController;
 use App\Http\Controllers\ReportDocController;
 use App\Http\Controllers\ReportOutputPackingLineController;
@@ -151,6 +155,7 @@ use App\Http\Controllers\WhsSoljer\MasterBarangPerKategoriController;
 use App\Http\Controllers\WhsSoljer\MasterKoliWhsSoljerController;
 use App\Http\Controllers\WhsSoljer\MasterLokasiWhsSoljerController;
 use App\Http\Controllers\WhsSoljer\MutasiRakController;
+use App\Http\Controllers\WhsSoljer\PanduanWhsSoljerController;
 use App\Http\Controllers\WhsSoljer\PenerimaanGudangInputanAccesoriesController;
 use App\Http\Controllers\WhsSoljer\PenerimaanGudangInputanController;
 use App\Http\Controllers\WhsSoljer\PenerimaanGudangInputanFgController;
@@ -179,6 +184,24 @@ use App\Http\Controllers\AssetMesinReportController;
 use App\Http\Controllers\Marketing_ApprovalCenterController;
 use App\Http\Controllers\MarketingReportController;
 use App\Http\Controllers\Marketing_CatalogController;
+use App\Http\Controllers\PanduanMarketingController;
+use App\Http\Controllers\PanduanPackingController;
+use App\Http\Controllers\PanduanAccountingController;
+use App\Http\Controllers\PanduanGaController;
+use App\Http\Controllers\PanduanIndustrialEngineeringController;
+use App\Http\Controllers\PanduanAssetManagementController;
+use App\Http\Controllers\PanduanDocumentReportController;
+use App\Http\Controllers\PanduanHelpdeskController;
+use App\Http\Controllers\PanduanManageUserController;
+use App\Http\Controllers\PanduanMutasiMesinController;
+use App\Http\Controllers\PanduanReportBcController;
+use App\Http\Controllers\PanduanStockOpnameController;
+use App\Http\Controllers\PanduanWorksheetController;
+use App\Http\Controllers\PanduanManagementReportController;
+use App\Http\Controllers\PanduanPpicController;
+use App\Http\Controllers\PanduanFinishGoodController;
+use App\Http\Controllers\PanduanWarehouseController;
+use App\Http\Controllers\PanduanFGStockController;
 use App\Http\Controllers\HelpdeskDashboardController;
 use App\Http\Controllers\BAPFormController;
 use App\Http\Controllers\MaintenanceACFormController;
@@ -356,6 +379,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/list-scan-barcode3', 'listscanbarcode3')->name('list-scan-barcode-so3');
         Route::post('/simpan-barcode-force', 'SimpanBarcodeForce')->name('simpan-barcode-force');
         Route::get('/delete-barcode-saldo-opname', 'deletesaldoso')->name('delete-barcode-saldo-opname');
+    });
+
+    // Panduan Stock Opname
+    Route::controller(PanduanStockOpnameController::class)->prefix("panduan-stock-opname")->group(function () {
+        Route::get('/', 'index')->name('panduan-stock-opname');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-stock-opname');
     });
 
     // stock opname
@@ -674,6 +703,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/cancel-maintain', 'cancelmaintain')->name('cancel-maintain');
     });
 
+    // Panduan Warehouse
+    Route::controller(PanduanWarehouseController::class)->prefix("panduan-warehouse")->middleware('warehouse')->group(function () {
+        Route::get('/', 'index')->name('panduan-warehouse');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-warehouse');
+    });
+
     //FG Stock
     // Master Lokasi FG Stock
     Route::controller(FGStokMasterController::class)->prefix("master-lokasi-fg-stock")->middleware('fg-stock')->group(function () {
@@ -825,6 +860,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/getno_karton_asal', 'getno_karton_asal')->name('getno-karton-asal-fg-stock');
         Route::get('/show_det_mutasi', 'show_det_mutasi')->name('show_det-fg-stock');
         Route::get('/export_excel_mutasi_int_fg_stok', 'export_excel_mutasi_int_fg_stok')->name('export_excel_mutasi_int_fg_stok');
+    });
+
+    // Panduan FG Stock
+    Route::controller(PanduanFGStockController::class)->prefix("panduan-fg-stock")->middleware('fg-stock')->group(function () {
+        Route::get('/', 'index')->name('panduan-fg-stock');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-fg-stock');
     });
 
     // Packing
@@ -1076,6 +1117,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/export_excel_rep_packing_mutasi_wip', 'export_excel_rep_packing_mutasi_wip')->name('export_excel_rep_packing_mutasi_wip');
     });
 
+    // Panduan Packing
+    Route::controller(PanduanPackingController::class)->prefix("panduan-packing")->middleware('packing')->group(function () {
+        Route::get('/', 'index')->name('panduan-packing');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-packing');
+    });
+
     // Finish Good
     // Dashboard Finish Good
     Route::controller(FinishGoodDashboardController::class)->middleware('finishgood')->group(function () {
@@ -1187,12 +1234,24 @@ Route::middleware('auth')->group(function () {
         Route::get('/export_excel_fg_retur_summary', 'export_excel_fg_retur_summary')->name('export_excel_fg_retur_summary');
     });
 
+    // Panduan Finish Good
+    Route::controller(PanduanFinishGoodController::class)->prefix("panduan-finish-good")->middleware('finishgood')->group(function () {
+        Route::get('/', 'index')->name('panduan-finish-good');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-finish-good');
+    });
+
     // Report Doc
     // Laporan BC
     Route::controller(ReportDocController::class)->prefix("report_doc_laporan")->middleware('bc')->group(function () {
         Route::get('/report_doc_laporan_wip', 'report_doc_laporan_wip')->name('report-doc-laporan-wip');
         Route::get('/show_report_doc_lap_wip', 'show_report_doc_lap_wip')->name('show_report_doc_lap_wip');
         Route::get('/export_excel_doc_lap_wip', 'export_excel_doc_lap_wip')->name('export_excel_doc_lap_wip');
+    });
+
+    // Panduan Document Report
+    Route::controller(PanduanDocumentReportController::class)->prefix("panduan-document-report")->middleware('bc')->group(function () {
+        Route::get('/', 'index')->name('panduan-document-report');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-document-report');
     });
 
     // PPIC
@@ -1302,6 +1361,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/delete_upload_adj_mut_output', 'delete_upload_adj_mut_output')->name('delete_upload_adj_mut_output');
     });
 
+    // Panduan PPIC
+    Route::controller(PanduanPpicController::class)->prefix("panduan-ppic")->middleware('packing')->group(function () {
+        Route::get('/', 'index')->name('panduan-ppic');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-ppic');
+    });
+
     // GA
     // Pengajuan
     Route::controller(GAPengajuanBahanBakarController::class)->prefix("ga-pengajuan-bahan-bakar")->middleware('ga')->group(function () {
@@ -1333,6 +1398,12 @@ Route::middleware('auth')->group(function () {
     Route::controller(GAApprovalBahanBakarController::class)->prefix("ga-approval-bahan-bakar")->middleware('ga')->group(function () {
         Route::get('/', 'index')->name('approval-bahan-bakar');
         Route::post('/store', 'store')->name('store-approval-bahan-bakar');
+    });
+
+    // Panduan G.A.I.S
+    Route::controller(PanduanGaController::class)->prefix("panduan-gais")->middleware('ga')->group(function () {
+        Route::get('/', 'index')->name('panduan-gais');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-gais');
     });
 
     // Marketing
@@ -1485,6 +1556,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/detail/{styleno}', 'catalogDetail')->name('master-marketing-catalog-detail');
     });
 
+    // Panduan Marketing
+    Route::controller(PanduanMarketingController::class)->prefix("panduan-marketing")->middleware('marketing')->group(function () {
+        Route::get('/', 'index')->name('panduan-marketing');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-marketing');
+    });
+
     // QC Inspect Kain
     // Dashboard
     Route::controller(QCInspectDashboardController::class)->middleware('warehouse')->group(function () {
@@ -1587,6 +1664,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/print_sticker_group_shade_band', 'print_sticker_group_shade_band')->name('print_sticker_group_shade_band');
     });
 
+    // Panduan Fabric Inspection
+    Route::controller(PanduanFabricInspectionController::class)->prefix("panduan-fabric-inspection")->middleware('warehouse')->group(function () {
+        Route::get('/', 'index')->name('panduan-fabric-inspection');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-fabric-inspection');
+    });
+
 
     // Management Report
     // Dashboard
@@ -1649,6 +1732,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/export_excel_laporan_profit_line', 'export_excel_laporan_profit_line')->name('export_excel_laporan_profit_line');
     });
 
+    // Panduan Management Report
+    Route::controller(PanduanManagementReportController::class)->prefix("panduan-management-report")->middleware('role:management')->group(function () {
+        Route::get('/', 'index')->name('panduan-management-report');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-management-report');
+    });
+
 
     // Industrial Engineering
     // Dashboard
@@ -1696,6 +1785,12 @@ Route::middleware('auth')->group(function () {
     Route::controller(IE_Output_Perfomance_Controller::class)->prefix("laporan")->middleware('role:ie')->group(function () {
         Route::get('/IE_output_performance', 'IE_output_performance')->name('IE_output_performance');
         Route::get('/IE_output_performance_styleno_suggest', 'styleno_suggest')->name('IE_output_performance_styleno_suggest');
+    });
+
+    // Panduan Industrial Engineering
+    Route::controller(PanduanIndustrialEngineeringController::class)->prefix("panduan-industrial-engineering")->middleware('role:ie')->group(function () {
+        Route::get('/', 'index')->name('panduan-industrial-engineering');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-industrial-engineering');
     });
 
     // Asset Management
@@ -1921,6 +2016,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/asset_opname_tab/export', 'export_opname_tab')->name('export_opname_tab');
     });
 
+    // Panduan Asset Management
+    Route::controller(PanduanAssetManagementController::class)->prefix("panduan-asset-management")->middleware('role:asset')->group(function () {
+        Route::get('/', 'index')->name('panduan-asset-management');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-asset-management');
+    });
+
     // Dashboard Helpdesk
     Route::controller(HelpdeskDashboardController::class)->group(function () {
         Route::get('/dashboard_helpdesk', 'dashboard_helpdesk')->name('dashboard-helpdesk');
@@ -1960,6 +2061,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/dashboard_mt_ac/restore-cancel', 'restoreCancel')->name('restore-cancel-form-maintenance-ac');
         Route::get('/dashboard_mt_ac/summary', 'summary')->name('summary-form-maintenance-ac');
         Route::get('/dashboard_mt_ac/departments', 'getDepartments')->name('departments-form-maintenance-ac');
+    });
+
+    // Panduan Helpdesk
+    Route::controller(PanduanHelpdeskController::class)->prefix("panduan-helpdesk")->group(function () {
+        Route::get('/', 'index')->name('panduan-helpdesk');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-helpdesk');
     });
 
     // Master Data (customer & supplier dari mastersupplier SB)
@@ -2015,6 +2122,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/hapus-grup', 'hapusGrup')->name('master-data-group-general-hapus-grup');
     });
 
+    // Panduan Master Data
+    Route::controller(PanduanMasterDataController::class)->prefix("panduan-master-data")->middleware('role:master_data')->group(function () {
+        Route::get('/', 'index')->name('panduan-master-data');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-master-data');
+    });
+
     // Export Import (EXIM)
 
     Route::get('/dashboard-export-import', [ExportImportController::class, 'index'])->middleware('role:export_import')->name('dashboard-export-import');
@@ -2063,6 +2176,12 @@ Route::middleware('auth')->group(function () {
         // Tombol Export di layar daftar - daftar yang sedang tersaring jadi Excel.
         Route::get('/local/excel-daftar', 'excelDaftarLocal')->name('invoice-exim-local-excel-daftar');
         Route::get('/export/excel-daftar', 'excelDaftarExport')->name('invoice-exim-export-excel-daftar');
+    });
+
+    // Panduan Export Import
+    Route::controller(PanduanExportImportController::class)->prefix("panduan-export-import")->middleware('role:export_import')->group(function () {
+        Route::get('/', 'index')->name('panduan-export-import');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-export-import');
     });
 
     Route::controller(DokumenPabeanController::class)->prefix("dokumen-pabean")->middleware('role:export_import')->group(function () {
@@ -2268,6 +2387,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/history-item-purchasing/export', 'exportHistoryItemPurchasing')->name('history-item-purchasing-export');
     });
 
+    // Panduan Purchasing
+    Route::controller(PanduanPurchasingController::class)->prefix("panduan-purchasing")->middleware('role:purchasing')->group(function () {
+        Route::get('/', 'index')->name('panduan-purchasing');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-purchasing');
+    });
+
     Route::controller(PengeluaranGudangInputanAccesoriesController::class)->prefix("pengeluaran-gudang-inputan-accesories")->middleware('role:warehouse')->group(function () {
         Route::get('/', 'index')->name('pengeluaran-gudang-inputan-accesories');
         Route::get('/create', 'create')->name('create-pengeluaran-gudang-inputan-accesories');
@@ -2353,6 +2478,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/print-sj/{id}', 'printSj')->name('print-sj-mutasi-rak');
         Route::get('/print-barcode/{id}', 'printBarcode')->name('print-barcode-mutasi-rak');
         Route::get('/get-data-barcode', 'getDataBarcode')->name('get-data-barcode-mutasi-rak');
+    });
+
+    // Panduan Whs Soljer
+    Route::controller(PanduanWhsSoljerController::class)->prefix("panduan-whs-soljer")->middleware('role:warehouse')->group(function () {
+        Route::get('/', 'index')->name('panduan-whs-soljer');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-whs-soljer');
     });
 
     Route::middleware(['role:sewing'])->prefix('report-sewing')->group(function () {
@@ -2526,6 +2657,30 @@ Route::middleware('auth')->group(function () {
         Route::get('/report-bc/pengeluaran', 'getPengeluaranData')->name('get_pengeluaran_data');
     });
 
+    // Panduan Report BC
+    Route::controller(PanduanReportBcController::class)->prefix("panduan-report-bc")->middleware('role:export_import')->group(function () {
+        Route::get('/', 'index')->name('panduan-report-bc');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-report-bc');
+    });
+
+    // Panduan Manage User
+    Route::controller(PanduanManageUserController::class)->prefix("panduan-manage-user")->middleware('role:superadmin')->group(function () {
+        Route::get('/', 'index')->name('panduan-manage-user');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-manage-user');
+    });
+
+    // Panduan Worksheet
+    Route::controller(PanduanWorksheetController::class)->prefix("panduan-worksheet")->middleware('role:sewing,dc,cutting,stocker')->group(function () {
+        Route::get('/', 'index')->name('panduan-worksheet');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-worksheet');
+    });
+
+    // Panduan Mutasi Mesin
+    Route::controller(PanduanMutasiMesinController::class)->prefix("panduan-mutasi-mesin")->middleware('role:asset,machine')->group(function () {
+        Route::get('/', 'index')->name('panduan-mutasi-mesin');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-mutasi-mesin');
+    });
+
     Route::controller(WipAdjustmentController::class)->prefix("wip-adjustment")->middleware('packing')->group(function () {
         Route::get('/', 'index')->name("wip-adjustment");
         Route::get('/contoh-upload-import', 'contohUploadImport')->name('contoh-upload-import-wip-adjustment');
@@ -2546,6 +2701,12 @@ Route::controller(AccountingController::class)->prefix("accounting")->middleware
     Route::post('/store', 'store')->name('store-update-ceisa');
     Route::get('/cancel-keterangan-ceisa', 'CancelDataCeisa')->name('cancel-keterangan-ceisa');
     Route::get('/edit-keterangan-ceisa', 'EditDataCeisa')->name('edit-keterangan-ceisa');
+});
+
+// Panduan Accounting
+Route::controller(PanduanAccountingController::class)->prefix("panduan-accounting")->middleware(['auth', 'role:accounting'])->group(function () {
+    Route::get('/', 'index')->name('panduan-accounting');
+    Route::get('/export-pdf', 'exportPdf')->name('export-panduan-accounting');
 });
 
 // Accounting
