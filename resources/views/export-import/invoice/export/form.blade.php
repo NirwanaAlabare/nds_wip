@@ -2850,6 +2850,21 @@ $(function () {
                  selisih: selisih, ok: Math.abs(selisih) <= batas };
     }
 
+    // Total qty Invoice Summary harus sama dengan total qty Detail SJ. Baris
+    // Add Row (mis. EMB) boleh mengulang qty - server memakai aturan yang sama.
+    function cekQtySj() {
+        var sj = 0, turunan = 0, tambahan = 0;
+        invBaris.forEach(function (r) { sj += parseFloat(r.qty) || 0; });
+        warnaUrut().forEach(function (w) {
+            if (barisManual(w)) { tambahan += cmWarna(w).qty; } else { turunan += cmWarna(w).qty; }
+        });
+        var ok = Math.abs(turunan - sj) <= 0.0001 || Math.abs(turunan + tambahan - sj) <= 0.0001;
+        return { ada: invBaris.length > 0, sj: sj, summary: turunan, ok: ok };
+    }
+    function teksQty(n) {
+        return (parseFloat(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
+    }
+
     /** Selisih bertanda: +8.35 / −8.35. */
     function teksSelisih(n) { return (n > 0 ? '+' : '&minus;') + rupiah(Math.abs(n)); }
 
@@ -2857,12 +2872,19 @@ $(function () {
         var cek = cekTotalSumber();
         var $cek = $('#inv-cek-total');
         if (!cek.ada) { $cek.prop('hidden', true).empty(); return; }
-        $cek.prop('hidden', false).toggleClass('is-beda', !cek.ok).html(cek.ok
-            ? '<i class="fas fa-check-circle"></i> Invoice Summary total matches Detail SJ/SO: <b>'
-                + rupiah(cek.sumber) + '</b>'
+        var qty = cekQtySj();
+        var qtyBeda = qty.ada && !qty.ok;
+        var teksQtyBeda = '<i class="fas fa-exclamation-triangle"></i> Invoice Summary Qty Invoiced <b>'
+            + teksQty(qty.summary) + '</b> must equal Detail SJ qty <b>' + teksQty(qty.sj)
+            + '</b>. Adjust Qty Invoiced, or remove Detail SO rows that have no SJ yet / add their SJ.';
+        $cek.prop('hidden', false).toggleClass('is-beda', !cek.ok || qtyBeda).html(cek.ok
+            ? (qtyBeda ? teksQtyBeda
+                : '<i class="fas fa-check-circle"></i> Invoice Summary total matches Detail SJ/SO: <b>'
+                    + rupiah(cek.sumber) + '</b>')
             : '<i class="fas fa-exclamation-triangle"></i> Invoice Summary total <b>' + rupiah(cek.summary)
                 + '</b> must equal Detail SJ/SO total <b>' + rupiah(cek.sumber) + '</b> &ndash; difference <b>'
-                + teksSelisih(cek.selisih) + '</b>. Adjust Qty Invoiced / Unit Cost (CM), or remove the extra row.');
+                + teksSelisih(cek.selisih) + '</b>. Adjust Qty Invoiced / Unit Cost (CM), or remove the extra row.'
+                + (qtyBeda ? '<br>' + teksQtyBeda : ''));
     }
 
     // ================= Modal Add SJ =================
@@ -3451,6 +3473,14 @@ $(function () {
                 + '</b> must equal the Detail SJ/SO total <b>' + rupiah(cekTotal.sumber)
                 + '</b> (difference <b>' + teksSelisih(cekTotal.selisih) + '</b>) &ndash; adjust Qty Invoiced'
                 + ' / Unit Cost (CM) or remove the extra row. SJ that should not be billed must be removed from Detail SJ');
+            if (!pertama) { pertama = $('#inv-cek-total'); }
+        }
+        var cekQty = cekQtySj();
+        if (cekQty.ada && !cekQty.ok) {
+            kurang.push('Invoice Summary Qty Invoiced <b>' + teksQty(cekQty.summary)
+                + '</b> must equal the Detail SJ qty <b>' + teksQty(cekQty.sj)
+                + '</b> &ndash; adjust Qty Invoiced, or remove Detail SO rows that have no SJ yet'
+                + ' (the SJ may not be confirmed) or add their SJ to Detail SJ');
             if (!pertama) { pertama = $('#inv-cek-total'); }
         }
 
