@@ -162,7 +162,6 @@
         .aql-lines .aql-line {
             cursor: cell;
             user-select: none;
-            scroll-margin: 8px 0;
         }
 
         .aql-lines .aql-line.is-changed:has(.is-bad) {
@@ -246,6 +245,73 @@
             transform: translateX(-50%);
         }
 
+        /* Header kolom, klik untuk urutkan */
+        #aqlModal .modal-body {
+            scroll-padding: 56px 0 12px;
+        }
+
+        .aql-heads {
+            position: sticky;
+            top: -16px; /* padding atas .modal-body */
+            z-index: 2;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0 22px;
+            background: #fff;
+        }
+
+        .aql-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 0 8px;
+            border-bottom: 1px solid var(--aql-border);
+            border-radius: 8px 8px 0 0;
+            background: var(--aql-soft);
+        }
+
+        .aql-sort {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 0;
+            border: 0;
+            background: transparent;
+            color: var(--aql-label);
+            font-size: 12.5px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .aql-sort .fa {
+            opacity: .45;
+        }
+
+        .aql-sort:hover,
+        .aql-sort.is-active {
+            color: var(--aql-accent);
+        }
+
+        .aql-sort.is-active .fa {
+            opacity: 1;
+        }
+
+        /* Tampilan "Ke bawah" */
+        @media (min-width: 768px) {
+            .aql-modal.is-list .modal-dialog {
+                max-width: 600px;
+            }
+
+            .is-list .aql-heads {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .is-list .aql-head + .aql-head {
+                display: none;
+            }
+        }
+
         .aql-toolbar {
             display: flex;
             align-items: flex-end;
@@ -303,6 +369,22 @@
                 grid-template-columns: 1fr 1fr;
                 grid-template-rows: none;
                 gap: 0 12px;
+            }
+
+            /* Di layar kecil selalu 2 kolom */
+            .aql-heads {
+                grid-template-columns: 1fr 1fr;
+                gap: 0 12px;
+            }
+
+            .aql-head {
+                padding: 0 2px;
+            }
+
+            .aql-head:nth-child(3),
+            .aql-toolbar-label,
+            .aql-col-switch {
+                display: none;
             }
 
             .aql-line {
@@ -413,8 +495,16 @@
                         <div id="aql-count" class="aql-count">0 dari 39 line terisi</div>
                     </div>
                     {{-- <p class="aql-count" id="aql-count" role="status"></p> --}}
+                    <div class="aql-heads" id="aql-heads">
+                        @for ($i = 0; $i < 3; $i++)
+                            <div class="aql-head">
+                                <button type="button" class="aql-sort is-active" data-sort="line" title="Klik untuk urutkan">Line <i class="fa fa-sort-up"></i></button>
+                                <button type="button" class="aql-sort" data-sort="rate" title="Klik untuk urutkan">% Defect <i class="fa fa-sort"></i></button>
+                            </div>
+                        @endfor
+                    </div>
                     <div class="aql-lines" id="aql-lines"></div>
-                    <p class="aql-tip"><kbd>Ctrl</kbd>+<kbd>V</kbd> tempel kolom dari Excel mulai line aktif · <kbd>Shift</kbd>+klik untuk pilih · <kbd>Delete</kbd> hapus · <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan</p>
+                    <p class="aql-tip"><kbd>Ctrl</kbd>+<kbd>V</kbd> tempel kolom dari Excel mulai line aktif · seret atau <kbd>Shift</kbd>+klik untuk pilih · <kbd>Delete</kbd> hapus · <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan</p>
                     <details class="aql-history mt-3" id="aql-form-history" hidden>
                         <summary></summary>
                         <ol></ol>
@@ -487,6 +577,7 @@
             defaultCols: 3,
             allowedCols: [1, 3], // Matches your "Ke bawah" / "3 kolom" toggle
             excelApi: aqlExcel,
+            onChange: (cols) => document.getElementById('aqlModal').classList.toggle('is-list', cols === 1),
         });
 
         function lineLabel(name) {
@@ -683,6 +774,55 @@
             toggleClearInputs(filled);
         }
 
+        // Urutan line: dihitung sekali saat header diklik, tidak berpindah-pindah saat mengetik
+        let aqlSort = { key: 'line', dir: 1 };
+
+        function setAqlSort(key, dir) {
+            aqlSort = { key: key, dir: dir };
+
+            document.querySelectorAll('#aql-heads .aql-sort').forEach((button) => {
+                let active = button.dataset.sort === key;
+
+                button.classList.toggle('is-active', active);
+                button.querySelector('i').className = 'fa ' + (active ? (dir > 0 ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort');
+            });
+        }
+
+        function sortLines(key) {
+            // Klik pertama di % Defect: terbesar dulu
+            setAqlSort(key, aqlSort.key === key ? -aqlSort.dir : (key === 'rate' ? -1 : 1));
+
+            let lines = [...aqlContainer.querySelectorAll('.aql-line')].map((element) => {
+                let value = element.querySelector('.aql-input').value;
+
+                return {
+                    element: element,
+                    order: Number(element.dataset.order),
+                    rate: value.trim() === '' || isInvalidRate(value) ? null : Number(toNumericOrEmpty(value)),
+                };
+            });
+
+            lines.sort((a, b) => {
+                if (key === 'line') {
+                    return (a.order - b.order) * aqlSort.dir;
+                }
+
+                // Yang kosong atau tidak valid selalu di bawah
+                if (a.rate === null || b.rate === null) {
+                    return (a.rate === null) - (b.rate === null) || a.order - b.order;
+                }
+
+                return (a.rate - b.rate) * aqlSort.dir || a.order - b.order;
+            });
+
+            aqlExcel.resetSelection();
+            aqlContainer.append(...lines.map((line) => line.element));
+        }
+
+        $('#aql-heads').on('click', '.aql-sort', function () {
+            sortLines(this.dataset.sort);
+        });
+
         function toggleClearInputs(inputsLength) {
             let clearBtn = document.getElementById("clear-btn")
 
@@ -749,12 +889,12 @@
                 type: 'get',
                 data: { tanggal: tanggal },
                 success: function (res) {
-                    container.style.setProperty('--aql-rows', Math.max(1, Math.ceil(res.data.length / 3)));
-                    container.innerHTML = res.data.map((line) => {
+                    setAqlSort('line', 1);
+                    container.innerHTML = res.data.map((line, index) => {
                         let value = line.defect_rate ?? '';
 
                         return `
-                            <div class="aql-line">
+                            <div class="aql-line" data-order="${index}">
                                 <b>${lineLabel(line.line_name)}</b>
                                 <label class="aql-unit">
                                     <input type="text" inputmode="decimal" class="aql-field aql-input" name="defect_rate[${line.line_id}]" value="${value}" data-original="${value}" aria-label="AQL ${lineLabel(line.line_name)} (persen)">%

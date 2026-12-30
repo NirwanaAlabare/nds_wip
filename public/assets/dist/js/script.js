@@ -1834,7 +1834,8 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
     } = options;
 
     let currentCols = Math.max(1, Number(cols) || 1);
-    const history = [];
+    let currentFlow = flow;
+    const history = []; // Map(input => value), so undo still hits the right input after rows are reordered
     let historyIndex = -1;
 
     const selectedIndices = new Set();
@@ -1844,27 +1845,23 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
     const getRowEl = (el) => (rowSelector ? el.closest(rowSelector) : null);
 
     const snapshot = () => {
-        const values = getInputs().map((el) => el.value);
+        const inputs = getInputs();
         const current = history[historyIndex];
-        if (current && current.length === values.length && current.every((v, i) => v === values[i])) {
+        if (current && current.size === inputs.length && inputs.every((el) => current.get(el) === el.value)) {
             return;
         }
         history.splice(historyIndex + 1);
-        history.push(values);
+        history.push(new Map(inputs.map((el) => [el, el.value])));
         historyIndex = history.length - 1;
     };
 
     const restore = (values) => {
-        const inputs = getInputs();
-
         // Without this guard, each restored value would be synced to every selected cell
         isSyncingSelection = true;
         try {
-            inputs.forEach((el, i) => {
-                if (i < values.length) {
-                    el.value = values[i];
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                }
+            values.forEach((value, el) => {
+                el.value = value;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
             });
         } finally {
             isSyncingSelection = false;
@@ -1886,13 +1883,13 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
     });
 
     const idxToCoords = (idx, rows) =>
-        flow === 'column'
+        currentFlow === 'column'
             ? { r: idx % rows, c: Math.floor(idx / rows) }
             : { r: Math.floor(idx / currentCols), c: idx % currentCols };
 
     const coordsToIdx = (r, c, rows, total) => {
         if (r < 0 || c < 0 || r >= rows || c >= currentCols) return -1;
-        const idx = flow === 'column' ? c * rows + r : r * currentCols + c;
+        const idx = currentFlow === 'column' ? c * rows + r : r * currentCols + c;
         return idx < total ? idx : -1;
     };
 
@@ -2147,7 +2144,7 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
         const { rows } = getGridSize(inputs.length);
         const start = idxToCoords(startIdx, rows);
         // Column flow: a single pasted column continues at the top of the next grid column
-        const isContinuous = flow === 'column' && !text.includes('\t');
+        const isContinuous = currentFlow === 'column' && !text.includes('\t');
 
         isSyncingSelection = true;
         try {
@@ -2238,6 +2235,88 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
             e.preventDefault();
         }
     }, true);
+
+    // Drag across rows to select a range; near the top/bottom edge the list scrolls along
+    let drag = null; // { start, active, x, y, scroller }
+
+    const getScroller = () => {
+        for (let el = container.parentElement; el; el = el.parentElement) {
+            if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+        }
+        return null;
+    };
+
+    // The row under the pointer, or the closest one (gaps, sticky header, outside the list)
+    const getNearestIndex = (x, y) => {
+        let nearest = -1;
+        let nearestDistance = Infinity;
+        getInputs().forEach((el, idx) => {
+            const box = (getRowEl(el) ?? el).getBoundingClientRect();
+            const distance = Math.hypot(
+                Math.max(box.left - x, 0, x - box.right),
+                Math.max(box.top - y, 0, y - box.bottom)
+            );
+            if (distance < nearestDistance) {
+                nearest = idx;
+                nearestDistance = distance;
+            }
+        });
+        return nearest;
+    };
+
+    const updateDrag = () => {
+        const view = drag.scroller?.getBoundingClientRect();
+        const y = view ? Math.min(Math.max(drag.y, view.top), view.bottom) : drag.y;
+        const idx = getNearestIndex(drag.x, y);
+        if (idx === -1 || (!drag.active && idx === drag.start)) return;
+
+        if (!drag.active) {
+            drag.active = true;
+            anchorIdx = drag.start;
+            requestAnimationFrame(scrollDrag);
+        }
+        selectRange(drag.start, idx);
+
+        const anchor = getInputs()[drag.start];
+        if (document.activeElement !== anchor) anchor?.focus({ preventScroll: true });
+    };
+
+    const scrollDrag = () => {
+        if (!drag?.active) return;
+        if (drag.scroller) {
+            const edge = 32;
+            const view = drag.scroller.getBoundingClientRect();
+            const before = drag.scroller.scrollTop;
+            if (drag.y < view.top + edge) drag.scroller.scrollTop -= 8;
+            else if (drag.y > view.bottom - edge) drag.scroller.scrollTop += 8;
+            if (drag.scroller.scrollTop !== before) updateDrag();
+        }
+        requestAnimationFrame(scrollDrag);
+    };
+
+    const endDrag = () => {
+        // Same as after a click: the whole value of the active cell is selected
+        if (drag?.active) getInputs()[drag.start]?.select();
+        drag = null;
+    };
+
+    container.addEventListener('mousedown', (e) => {
+        drag = null;
+        if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
+        const start = getIndexFromEventTarget(e.target);
+        if (start !== -1) drag = { start, active: false, x: e.clientX, y: e.clientY, scroller: getScroller() };
+    });
+    document.addEventListener('mousemove', (e) => {
+        if (!drag) return;
+        if (!(e.buttons & 1)) return endDrag(); // released outside the window
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        updateDrag();
+    });
+    document.addEventListener('mouseup', endDrag);
+
+    // Otherwise dragging from a selected value moves its text instead of selecting rows
+    container.addEventListener('dragstart', (e) => e.preventDefault());
 
     // Select single cell, toggle (Ctrl/Cmd), or range (Shift) on click
     container.addEventListener('click', (e) => {
@@ -2335,10 +2414,10 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
     const api = {
         setCols(nextCols) {
             currentCols = Math.max(1, Number(nextCols) || 1);
-            syncGridCssVars?.(); // optional: keep your CSS column var aligned if you have one
+            syncLayout();
         },
         setFlow(nextFlow) {
-            flow = nextFlow === 'column' ? 'column' : 'row';
+            currentFlow = nextFlow === 'column' ? 'column' : 'row';
         },
         getSelectedIndices() {
             return Array.from(selectedIndices).sort((a, b) => a - b);
@@ -2347,6 +2426,7 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
             selectedIndices.clear();
             anchorIdx = null;
             renderSelection();
+            renderCopied([]);
         },
         resetHistory() {
             history.length = 0;
@@ -2363,28 +2443,49 @@ window.attachExcelBehavior = function attachExcelBehavior(container, options = {
 window.attachColumnSwitch = function attachColumnSwitch(options) {
     const {
         container,
+        buttonSelector = '[data-cols]',
         excelApi,
         storageKey,
         defaultCols = 1,
+        allowedCols = [1, 3],
         flows = { 1: 'row', 3: 'column' },
         onChange,
     } = options;
 
-    const applyLayout = (cols) => {
-        const normalizedCols = Math.max(1, Number(cols) || 1);
+    const root = typeof container === 'string' ? document.querySelector(container) : container;
+    if (!root) return null;
+
+    const applyLayout = (cols, { save = true } = {}) => {
+        const normalizedCols = allowedCols.includes(Number(cols)) ? Number(cols) : defaultCols;
         const nextFlow = flows[normalizedCols] ?? (normalizedCols > 1 ? 'column' : 'row');
 
-        if (storageKey) {
+        if (save && storageKey) {
             try { localStorage.setItem(storageKey, String(normalizedCols)); } catch (_) {}
         }
+
+        root.querySelectorAll(buttonSelector).forEach((button) => {
+            const active = Number(button.dataset.cols) === normalizedCols;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', String(active));
+        });
 
         excelApi?.setCols?.(normalizedCols);
         excelApi?.setFlow?.(nextFlow);
         onChange?.(normalizedCols, nextFlow);
     };
 
-    // Inside your toggle button listener:
-    // applyLayout(btnCols);
+    root.addEventListener('click', (e) => {
+        const button = e.target.closest(buttonSelector);
+        if (button) applyLayout(button.dataset.cols);
+    });
+
+    let savedCols = null;
+    if (storageKey) {
+        try { savedCols = localStorage.getItem(storageKey); } catch (_) {}
+    }
+    applyLayout(savedCols ?? defaultCols, { save: false });
+
+    return { setCols: applyLayout };
 }
 
 function toNumericOrEmpty(raw) {
