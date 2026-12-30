@@ -1789,7 +1789,7 @@
                             <div class="pl-stepper">
                                 <button type="button" class="pl-operator" data-operator="optimal-eff" title="Klik untuk ganti tanda">&ge;</button>
                                 <button type="button" data-target="optimal-eff" data-step="-5" aria-label="Kurangi Eff">&minus;</button>
-                                <input type="number" id="optimal-eff" value="90" data-max="300" aria-label="Batas Eff Optimal (%)">
+                                <input type="number" id="optimal-eff" value="85" data-max="300" aria-label="Batas Eff Optimal (%)">
                                 <button type="button" data-target="optimal-eff" data-step="5" aria-label="Tambah Eff">+</button>
                             </div>
                         </div>
@@ -1812,7 +1812,7 @@
                             <div class="pl-stepper">
                                 <button type="button" class="pl-operator" data-operator="belum-eff" title="Klik untuk ganti tanda">&lt;</button>
                                 <button type="button" data-target="belum-eff" data-step="-5" aria-label="Kurangi Eff">&minus;</button>
-                                <input type="number" id="belum-eff" value="60" data-max="300" aria-label="Batas Eff Belum Optimal (%)">
+                                <input type="number" id="belum-eff" value="75" data-max="300" aria-label="Batas Eff Belum Optimal (%)">
                                 <button type="button" data-target="belum-eff" data-step="5" aria-label="Tambah Eff">+</button>
                             </div>
                         </div>
