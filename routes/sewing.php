@@ -28,6 +28,7 @@ use App\Http\Controllers\Sewing\SewingInClosingController;
 use App\Http\Controllers\Sewing\SewingInMutasiController;
 use App\Http\Controllers\Sewing\SewingSecondaryMasterController;
 use App\Http\Controllers\Sewing\SewingToolsController;
+use App\Http\Controllers\Sewing\PanduanSewingController;
 use App\Http\Controllers\Sewing\TrackOrderOutputController;
 use App\Http\Controllers\Sewing\TransferOutputController;
 use App\Http\Controllers\Sewing\UndoOutputController;
@@ -178,6 +179,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'checkOutputQrDetail')->name("check-output-qr-detail");
         Route::post('/check-output-qr-detail-list', 'checkOutputQrDetailList')->name("check-output-qr-detail-list");
         Route::post('/check-output-qr-detail-export', 'checkOutputQrDetailExport')->name("check-output-qr-detail-export");
+    });
+
+    // Panduan Sewing
+    Route::controller(PanduanSewingController::class)->prefix("panduan-sewing")->middleware('role:sewing')->group(function () {
+        Route::get('/', 'index')->name('panduan-sewing');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-sewing');
     });
 
     // Sewing Tools

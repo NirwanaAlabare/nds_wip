@@ -23,6 +23,7 @@ use App\Http\Controllers\Cutting\ReportCuttingController;
 use App\Http\Controllers\Cutting\ReportMutasiInTransitFabricController;
 use App\Http\Controllers\Cutting\CuttingSwitchingController;
 use App\Http\Controllers\Cutting\ProsesOutputController;
+use App\Http\Controllers\Cutting\PanduanCuttingController;
 
 Route::middleware('auth')->group(function () {
     // Spreading
@@ -604,5 +605,11 @@ Route::middleware('auth')->group(function () {
             // Logs method
             Route::get('/get-logs-method', 'getLogsMethod')->name('get-logs-method');
             Route::get('/export-logs-method', 'exportLogsMethod')->name('export-logs-method');
+        });
+
+        // Panduan Cutting
+        Route::controller(PanduanCuttingController::class)->prefix("panduan-cutting")->middleware('role:cutting')->group(function () {
+            Route::get('/', 'index')->name('panduan-cutting');
+            Route::get('/export-pdf', 'exportPdf')->name('export-panduan-cutting');
         });
 });
