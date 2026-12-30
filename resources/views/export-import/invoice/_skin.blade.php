@@ -826,6 +826,15 @@
 .dn-swal .dn-swal-ringkas b { color: #1e293b; text-align: right; }
 .dn-swal .dn-swal-ringkas .dn-swal-grand { background: #eef2f7; }
 .dn-swal .dn-swal-ringkas .dn-swal-grand b { color: #1e3a5f; font-size: 15px; }
+.dn-swal .dn-swal-nomor {
+  margin: 4px auto 12px;
+  padding: 10px 14px;
+  border: 1px solid #c7d4e5;
+  border-radius: 10px;
+  background: #eef2f7;
+}
+.dn-swal .dn-swal-nomor span { display: block; font-size: 12px; color: #64748b; }
+.dn-swal .dn-swal-nomor b { display: block; font-size: 22px; letter-spacing: .5px; color: #1e3a5f; user-select: all; }
 .dn-swal .dn-swal-kurang {
   text-align: left;
   margin: 8px 0 0;
