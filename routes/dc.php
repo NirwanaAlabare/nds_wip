@@ -6,6 +6,7 @@ use App\Http\Controllers\DC\DcReportController;
 use App\Http\Controllers\DC\DcToolsController;
 use App\Http\Controllers\DC\LoadingLineController;
 use App\Http\Controllers\DC\LoadingOutController;
+use App\Http\Controllers\DC\PanduanDcController;
 use App\Http\Controllers\DC\RackController;
 use App\Http\Controllers\DC\RackStockerController;
 use App\Http\Controllers\DC\SecondaryInController;
@@ -340,5 +341,11 @@ Route::middleware('auth')->group(function () {
         Route::match(['get', 'post'], '/', 'index')->name('stocker-process');
         Route::get('/stocker-process/data', 'getData')->name('get-stocker-process');
         Route::get('/export', 'exportExcel')->name('export-stocker-process');
+    });
+
+    // Panduan DC
+    Route::controller(PanduanDcController::class)->prefix("panduan-dc")->middleware('role:dc')->group(function () {
+        Route::get('/', 'index')->name('panduan-dc');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-dc');
     });
 });
