@@ -9,7 +9,7 @@
         @font-face { font-family: "Inter"; src: url("{{ asset('assets/fonts/Inter/Inter-Bold.woff2') }}") format("woff2"); font-weight: 700 900; font-style: normal; font-display: swap; }
         .wrapper { background: #e3eefa; }
         .wrapper .content-wrapper { background: transparent; } /* abu-abu bawaan AdminLTE menutupi .wrapper */
-        .pc-wrap, #pcModal, #pcGuide {
+        .pc-wrap, #pcModal, #pcGuide, #pcSet {
             --pc-pri: var(--sb-color, #082149);
             --pc-pri2: #1d4a8a;
             --pc-pri-lt: #e9eef6;
@@ -323,6 +323,17 @@
         /* modal */
         #pcModal .modal-header .sub { font-size: 13px; color: #c9d4e6; margin-top: 2px; }
         #pcModal .modal-header .sub b { color: #fff; }
+        /* modal setting */
+        #pcSet .pc-set-i { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--pc-line); color: var(--pc-ink); font-weight: 400; text-decoration: none; cursor: pointer; }
+        #pcSet .pc-set-i:last-child { border-bottom: 0; }
+        #pcSet .pc-set-i:hover { background: var(--pc-soft); }
+        #pcSet .pc-set-i > i { width: 22px; text-align: center; color: var(--pc-pri); }
+        #pcSet .pc-set-i .t { flex: 1; min-width: 0; }
+        #pcSet .pc-set-i b { display: block; font-size: 14px; }
+        #pcSet .pc-set-i small { display: block; font-size: 12.5px; color: var(--pc-muted); line-height: 1.35; }
+        #pcSet .pc-set-i .form-switch { margin: 0; min-height: 0; }
+        #pcSet .pc-set-i .form-check-input { width: 2.6em; height: 1.35em; margin-top: 0; cursor: pointer; }
+        #pcSet .pc-set-i > .go { color: var(--pc-faint); }
         #pcModal .modal-header .lbl, #pcGuide .modal-header .lbl { font-size: 11px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: #9fd6d3; }
         #pcModal .pc-mt { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--pc-line); flex-wrap: wrap; }
         #pcModal .pc-mt input { flex: 1; min-width: 200px; }
@@ -473,7 +484,7 @@
         @media (prefers-reduced-motion: reduce) { .pc-wrap *, .pc-flyer, .pc-thr { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
         /* ===== Mode TV (body.pc-tv): font Inter, minimal 15px, ukuran bulat, letter-spacing lebih rapat ===== */
-        body.pc-tv .pc-wrap, body.pc-tv #pcModal, body.pc-tv #pcGuide { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-feature-settings: "tnum" 1, "cv11" 1; font-weight: 500; -webkit-font-smoothing: auto; text-rendering: optimizeLegibility; }
+        body.pc-tv .pc-wrap, body.pc-tv #pcModal, body.pc-tv #pcGuide, body.pc-tv #pcSet { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-feature-settings: "tnum" 1, "cv11" 1; font-weight: 500; -webkit-font-smoothing: auto; text-rendering: optimizeLegibility; }
         body.pc-tv .pc-wrap small, body.pc-tv .pc-wrap kbd, body.pc-tv .pc-wrap .btn, body.pc-tv .pc-wrap .form-select, body.pc-tv .pc-wrap .form-control,
         body.pc-tv #pcModal small, body.pc-tv #pcModal kbd, body.pc-tv #pcModal .btn, body.pc-tv #pcModal .form-control, body.pc-tv #pcGuide small, body.pc-tv #pcGuide kbd, body.pc-tv #pcGuide .btn { font-size: max(15px, 1em); }
         body.pc-tv .pc-wrap .lbl { font-size: 15px; letter-spacing: .5px; }
@@ -536,6 +547,8 @@
         body.pc-tv #pcModal td .s { font-size: 15px; }
         body.pc-tv #pcModal .stt { font-size: 15px; }
         body.pc-tv #pcModal .pc-mf { font-size: 15px; }
+        body.pc-tv #pcSet .pc-set-i b { font-size: 16px; }
+        body.pc-tv #pcSet .pc-set-i small { font-size: 15px; }
         body.pc-tv .pc-g { font-size: 15px; }
         body.pc-tv .pc-g-nav a { font-size: 15px; }
         body.pc-tv .pc-g-btn { font-size: 15px; }
@@ -575,8 +588,7 @@
             </div>
             <div class="pc-head-r">
                 <button type="button" class="btn btn-sm btn-outline-primary" id="pc-guide-btn"><i class="fa fa-book-open"></i> Panduan</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="pc-fx"></button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="pc-tv" title="Font lebih besar dan tegas untuk layar TV (bisa juga lewat URL ?tv=1)"></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="pc-set-btn" data-bs-toggle="modal" data-bs-target="#pcSet"><i class="fa fa-cog"></i> Setting</button>
                 <script>
                     /* Mode TV dipasang sebelum halaman tampil supaya tidak berkedip. ?tv=1 / ?tv=0 di URL ikut disimpan. */
                     (function () {
@@ -586,7 +598,6 @@
                         document.body.classList.toggle('pc-tv', on);
                     })();
                 </script>
-                <a href="{{ route('create-old-penerimaan-cutting') }}" class="btn btn-outline-secondary btn-sm" title="Buka tampilan lama (scan → daftar → simpan)"><i class="fas fa-history"></i> Tampilan lama</a>
                 <select class="form-select form-select-sm" id="pc-month" title="Bulan BPPB"></select>
                 <a href="{{ route('penerimaan-cutting') }}" class="btn btn-primary btn-sm"><i class="fas fa-reply"></i> Kembali</a>
             </div>
@@ -652,6 +663,34 @@
         </div>
     </div>
 
+    <div class="modal fade" id="pcSet" tabindex="-1" aria-labelledby="pcSetTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-sb text-light">
+                    <h5 class="modal-title fw-bold" id="pcSetTitle"><i class="fa fa-cog fa-sm"></i> Setting</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <label class="pc-set-i" for="pc-fx">
+                        <i class="fa fa-volume-up" id="pc-fx-ic"></i>
+                        <span class="t"><b>Animasi &amp; suara</b><small>Efek gerak dan bunyi saat scan.</small></span>
+                        <span class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="pc-fx"></span>
+                    </label>
+                    <label class="pc-set-i" for="pc-tv">
+                        <i class="fa fa-tv"></i>
+                        <span class="t"><b>Mode TV</b><small>Font lebih besar dan tegas untuk layar TV. Bisa juga lewat URL ?tv=1.</small></span>
+                        <span class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="pc-tv"></span>
+                    </label>
+                    <a class="pc-set-i" href="{{ route('create-old-penerimaan-cutting') }}">
+                        <i class="fas fa-history"></i>
+                        <span class="t"><b>Tampilan lama</b><small>Buka tampilan lama (scan → daftar → simpan).</small></span>
+                        <i class="fa fa-chevron-right go"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="pcGuide" tabindex="-1" aria-labelledby="pcGuideTitle" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
@@ -674,7 +713,7 @@
                         <div class="pc-map">
                             <div class="pc-map-head">
                                 <div class="t"><b>Penerimaan Fabric Cutting</b><span>Scan barcode kain dari gudang. Langsung tersimpan.</span></div>
-                                <div class="pc-map-z r" data-spot=".pc-head-r" data-lbl="Tombol di kanan atas"><a href="#pcg-atas" class="pc-map-n tip-l" aria-label="Tombol di kanan atas">2<span class="pc-map-tip" role="tooltip"><b>Tombol di kanan atas</b>Panduan, Animasi &amp; suara, Mode TV, Tampilan lama, pilihan bulan BPPB dan Kembali.<small>Klik nomor untuk penjelasan lengkap</small></span></a><i></i><i></i><i class="w"></i><i></i><i class="p"></i></div>
+                                <div class="pc-map-z r" data-spot=".pc-head-r" data-lbl="Tombol di kanan atas"><a href="#pcg-atas" class="pc-map-n tip-l" aria-label="Tombol di kanan atas">2<span class="pc-map-tip" role="tooltip"><b>Tombol di kanan atas</b>Panduan, Setting (Animasi &amp; suara, Mode TV, Tampilan lama), pilihan bulan BPPB dan Kembali.<small>Klik nomor untuk penjelasan lengkap</small></span></a><i></i><i></i><i class="w"></i><i class="p"></i></div>
                             </div>
                             <div class="pc-map-grid">
                                 <div class="pc-map-col">
@@ -729,9 +768,9 @@
                         <h6><span>2. Tombol di kanan atas</span> <button type="button" class="pc-g-show" data-spot=".pc-head-r" data-lbl="Tombol di kanan atas"><i class="fa fa-crosshairs"></i> Tunjukkan di halaman</button></h6>
                         <table class="table table-sm pc-g-t">
                             <tr><td><span class="pc-g-btn">Panduan</span></td><td>Membuka halaman ini.</td></tr>
-                            <tr><td><span class="pc-g-btn">Animasi &amp; suara: ON/OFF</span></td><td>Menyalakan atau mematikan efek gerak dan bunyi saat scan. Pilihan tersimpan di browser ini. Bunyi tetap berguna sebagai tanda tanpa harus melihat layar.</td></tr>
-                            <tr><td><span class="pc-g-btn">Mode TV: ON/OFF</span></td><td>Memperbesar font (minimal 15px, huruf Inter yang lebih tegas) untuk ditampilkan di layar TV. Pilihan tersimpan di browser ini. Bisa juga langsung lewat alamat halaman dengan tambahan <code>?tv=1</code> (atau <code>?tv=0</code> untuk mematikan).</td></tr>
-                            <tr><td><span class="pc-g-btn">Tampilan lama</span></td><td>Membuka tampilan lama (scan → daftar → simpan).</td></tr>
+                            <tr><td><span class="pc-g-btn">Setting</span> › <b>Animasi &amp; suara</b></td><td>Menyalakan atau mematikan efek gerak dan bunyi saat scan. Pilihan tersimpan di browser ini. Bunyi tetap berguna sebagai tanda tanpa harus melihat layar.</td></tr>
+                            <tr><td><span class="pc-g-btn">Setting</span> › <b>Mode TV</b></td><td>Memperbesar font (minimal 15px, huruf Inter yang lebih tegas) untuk ditampilkan di layar TV. Pilihan tersimpan di browser ini. Bisa juga langsung lewat alamat halaman dengan tambahan <code>?tv=1</code> (atau <code>?tv=0</code> untuk mematikan).</td></tr>
+                            <tr><td><span class="pc-g-btn">Setting</span> › <b>Tampilan lama</b></td><td>Membuka tampilan lama (scan → daftar → simpan).</td></tr>
                             <tr><td><span class="pc-g-btn">BPPB [bulan]</span></td><td>Memilih bulan BPPB yang dipantau di kartu <i>Progres</i> dan <i>Sisa roll</i>. Tidak membatasi scan.</td></tr>
                             <tr><td><span class="pc-g-btn">Kembali</span></td><td>Kembali ke daftar penerimaan.</td></tr>
                         </table>
@@ -1034,6 +1073,7 @@
             moEl.addEventListener('shown.bs.modal', () => $id('pcModalQ').focus());
             moEl.addEventListener('hidden.bs.modal', () => focus());
             $id('pcGuide').addEventListener('hidden.bs.modal', () => focus());
+            $id('pcSet').addEventListener('hidden.bs.modal', () => focus());
 
             function openModal(d, m, sc) {
                 if (!loaded) return;
@@ -1315,14 +1355,13 @@
 
             /* ===== animasi & suara ===== */
             let FX = true; try { FX = localStorage.getItem('pc_fx') !== '0'; } catch (e) {}
-            function fxLabel() { document.querySelector('.pc-wrap').classList.toggle('pc-nofx', !FX); $id('pc-fx').innerHTML = FX ? '<i class="fa fa-volume-up"></i> Animasi & suara: ON' : '<i class="fa fa-volume-mute"></i> Animasi & suara: OFF'; }
-            $id('pc-fx').onclick = () => { FX = !FX; try { localStorage.setItem('pc_fx', FX ? '1' : '0'); } catch (e) {} fxLabel(); focus(); };
+            function fxLabel() { document.querySelector('.pc-wrap').classList.toggle('pc-nofx', !FX); $id('pc-fx').checked = FX; $id('pc-fx-ic').className = 'fa ' + (FX ? 'fa-volume-up' : 'fa-volume-mute'); }
+            $id('pc-fx').onchange = e => { FX = e.target.checked; try { localStorage.setItem('pc_fx', FX ? '1' : '0'); } catch (e) {} fxLabel(); };
             fxLabel();
 
             /* ===== mode TV ===== */
-            function tvLabel() { const on = document.body.classList.contains('pc-tv'); const b = $id('pc-tv'); b.innerHTML = '<i class="fa fa-tv"></i> Mode TV: ' + (on ? 'ON' : 'OFF'); b.classList.toggle('active', on); }
-            $id('pc-tv').onclick = () => { const on = document.body.classList.toggle('pc-tv'); try { localStorage.setItem('pc_tv', on ? '1' : '0'); } catch (e) {} tvLabel(); focus(); };
-            tvLabel();
+            $id('pc-tv').checked = document.body.classList.contains('pc-tv');
+            $id('pc-tv').onchange = e => { const on = e.target.checked; document.body.classList.toggle('pc-tv', on); try { localStorage.setItem('pc_tv', on ? '1' : '0'); } catch (e) {} };
 
             let ac;
             function tone(f, t0, d, type = 'sine', v = .06) {
@@ -1437,7 +1476,7 @@
             function gGo(id, smooth) { const t = gEl.querySelector(id); if (t) t.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }); }
             const STEPS = [
                 { sel: '.pc-head-r', sec: 'pcg-atas', lbl: 'Tombol di kanan atas',
-                  d: '<b>Panduan</b> membuka halaman ini · <b>Animasi &amp; suara</b> menyalakan/mematikan efek dan bunyi scan · <b>Mode TV</b> memperbesar font untuk layar TV · <b>Tampilan lama</b> membuka alur scan → daftar → simpan · <b>BPPB [bulan]</b> memilih bulan yang dipantau · <b>Kembali</b> ke daftar penerimaan.' },
+                  d: '<b>Panduan</b> membuka halaman ini · <b>Setting</b> berisi Animasi &amp; suara, Mode TV, dan Tampilan lama · <b>BPPB [bulan]</b> memilih bulan yang dipantau · <b>Kembali</b> ke daftar penerimaan.' },
                 { sel: '#pc-scan-card', sec: 'pcg-scan', lbl: 'Kartu Scan Barcode Fabric',
                   d: 'Pakai scanner, ketik lalu Enter/Get, atau kamera. Setiap scan langsung tersimpan.' },
                 { sel: '#pc-res', sec: 'pcg-hasil', lbl: 'Hasil scan muncul di sini',
