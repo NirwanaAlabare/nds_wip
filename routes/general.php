@@ -8,6 +8,8 @@ use App\Http\Controllers\General\GeneralController;
 use App\Http\Controllers\General\InjectAdjustmentController;
 use App\Http\Controllers\General\LockController;
 use App\Http\Controllers\General\LockTransactionController;
+use App\Http\Controllers\General\PanduanModulController;
+use App\Http\Controllers\General\PanduanToolsController;
 use App\Http\Controllers\General\SwitchingController;
 use App\Http\Controllers\General\SwitchSoDetController;
 use App\Http\Controllers\General\TrackController;
@@ -16,6 +18,15 @@ use App\Http\Controllers\General\WorksheetController;
 Route::middleware('auth')->group(function () {
     // All Tools (semua tools modul yang boleh diakses user, lihat config/tools.php)
     Route::get('/all-tools', [AllToolsController::class, 'index'])->name('all-tools');
+
+    // Panduan Modul (daftar panduan semua modul)
+    Route::get('/panduan-modul', [PanduanModulController::class, 'index'])->name('panduan-modul');
+
+    // Panduan Tools
+    Route::controller(PanduanToolsController::class)->prefix("panduan-tools")->middleware('role:marker')->group(function () {
+        Route::get('/', 'index')->name('panduan-tools');
+        Route::get('/export-pdf', 'exportPdf')->name('export-panduan-tools');
+    });
 
     // General
     Route::controller(GeneralController::class)->prefix("general")->group(function () {
