@@ -1816,3 +1816,584 @@ $(() => {
     // Opsi filter sering diisi lewat AJAX setelah halaman dimuat
     $(document).ajaxStop(renderAllActiveFilters);
 });
+
+window.attachExcelBehavior = function attachExcelBehavior(container, options = {}) {
+    if (!container) return null;
+    if (container._excelApi) return container._excelApi; // Prevent double binding
+
+    const {
+        selector = 'input',
+        rowSelector = null,
+        cols = 3,
+        flow = 'row',
+        cssPrefix = '--excel',
+        sanitize = (val) => String(val ?? '').trim(),
+        onUpdate = () => {},
+        onCopy = () => {},  // (count)
+        onPaste = () => {}, // (count, ignored)
+    } = options;
+
+    let currentCols = Math.max(1, Number(cols) || 1);
+    const history = [];
+    let historyIndex = -1;
+
+    const selectedIndices = new Set();
+    let anchorIdx = null;
+
+    const getInputs = () => Array.from(container.querySelectorAll(selector));
+    const getRowEl = (el) => (rowSelector ? el.closest(rowSelector) : null);
+
+    const snapshot = () => {
+        const values = getInputs().map((el) => el.value);
+        const current = history[historyIndex];
+        if (current && current.length === values.length && current.every((v, i) => v === values[i])) {
+            return;
+        }
+        history.splice(historyIndex + 1);
+        history.push(values);
+        historyIndex = history.length - 1;
+    };
+
+    const restore = (values) => {
+        const inputs = getInputs();
+
+        // Without this guard, each restored value would be synced to every selected cell
+        isSyncingSelection = true;
+        try {
+            inputs.forEach((el, i) => {
+                if (i < values.length) {
+                    el.value = values[i];
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            });
+        } finally {
+            isSyncingSelection = false;
+        }
+        onUpdate();
+    };
+
+    const syncLayout = () => {
+        const total = getInputs().length;
+        const rows = Math.max(1, Math.ceil(total / currentCols));
+        container.style.setProperty(`${cssPrefix}-cols`, String(currentCols));
+        container.style.setProperty(`${cssPrefix}-rows`, String(rows));
+        return rows;
+    };
+
+    const getGridSize = (total) => ({
+        rows: Math.max(1, Math.ceil(total / currentCols)),
+        cols: currentCols,
+    });
+
+    const idxToCoords = (idx, rows) =>
+        flow === 'column'
+            ? { r: idx % rows, c: Math.floor(idx / rows) }
+            : { r: Math.floor(idx / currentCols), c: idx % currentCols };
+
+    const coordsToIdx = (r, c, rows, total) => {
+        if (r < 0 || c < 0 || r >= rows || c >= currentCols) return -1;
+        const idx = flow === 'column' ? c * rows + r : r * currentCols + c;
+        return idx < total ? idx : -1;
+    };
+
+    const renderSelection = () => {
+        getInputs().forEach((el, idx) => {
+            const active = selectedIndices.has(idx);
+            el.classList.toggle('is-selected', active);
+            getRowEl(el)?.classList.toggle('is-selected', active);
+        });
+    };
+
+    const renderCopied = (indices) => {
+        getInputs().forEach((el, idx) => el.classList.toggle('is-copying', indices.includes(idx)));
+    };
+
+    const clearSelected = () => {
+        snapshot();
+        const inputs = getInputs();
+        selectedIndices.forEach((i) => {
+            if (inputs[i]) {
+                inputs[i].value = '';
+                inputs[i].dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+        snapshot();
+        onUpdate();
+    };
+
+    const selectRange = (startIdx, endIdx, { additive = false } = {}) => {
+        if (!additive) selectedIndices.clear();
+        const min = Math.min(startIdx, endIdx);
+        const max = Math.max(startIdx, endIdx);
+        for (let i = min; i <= max; i++) selectedIndices.add(i);
+        renderSelection();
+    };
+
+    let isSyncingSelection = false;
+
+    const getSortedSelectedIndices = () => Array.from(selectedIndices).sort((a, b) => a - b);
+
+    // Shift+Click range selection (and Ctrl/Cmd toggle)
+    container.addEventListener('mousedown', (e) => {
+        const input = e.target.closest(selector);
+        if (!input) return;
+
+        const inputs = getInputs();
+        const idx = inputs.indexOf(input);
+        if (idx === -1) return;
+
+        const additive = e.ctrlKey || e.metaKey;
+
+        if (e.shiftKey && anchorIdx !== null) {
+            e.preventDefault();
+            selectRange(anchorIdx, idx, { additive });
+            input.focus({ preventScroll: true });
+            return;
+        }
+
+        anchorIdx = idx;
+
+        if (additive) {
+            if (selectedIndices.has(idx)) selectedIndices.delete(idx);
+            else selectedIndices.add(idx);
+            renderSelection();
+            return;
+        }
+
+        selectedIndices.clear();
+        selectedIndices.add(idx);
+        renderSelection();
+    }, true);
+
+    // Keep anchor synced when tabbing/focusing programmatically
+    container.addEventListener('focusin', (e) => {
+        if (!e.target.matches(selector)) return;
+        const idx = getInputs().indexOf(e.target);
+        if (idx !== -1 && anchorIdx === null) {
+            anchorIdx = idx;
+        }
+        if (selectedIndices.size <= 1) {
+            requestAnimationFrame(() => e.target.select());
+        }
+    });
+
+
+    // Sanitize on commit and save undo state
+    container.addEventListener('change', (e) => {
+        if (!e.target.matches(selector)) return;
+        e.target.value = sanitize(e.target.value);
+        snapshot();
+        onUpdate();
+    });
+
+    // Arrow keys, Enter, Shift+Enter, Delete range, Undo/Redo
+    container.addEventListener('keydown', (e) => {
+        const input = e.target.closest(selector);
+        if (!input) return;
+
+        // Undo / Redo (Ctrl+Z / Ctrl+Shift+Z)
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            e.preventDefault();
+            if (e.shiftKey) {
+                if (historyIndex < history.length - 1) restore(history[++historyIndex]);
+            } else if (historyIndex > 0) {
+                restore(history[--historyIndex]);
+            }
+            return;
+        }
+
+        // Clear selected range with Delete/Backspace
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIndices.size > 1) {
+            e.preventDefault();
+            clearSelected();
+            return;
+        }
+
+        // Drop the selection and the copied outline
+        if (e.key === 'Escape') {
+            selectedIndices.clear();
+            renderSelection();
+            renderCopied([]);
+            return;
+        }
+
+        const inputs = getInputs();
+        const idx = inputs.indexOf(input);
+        if (idx === -1) return;
+
+        const { rows } = getGridSize(inputs.length);
+        const { r, c } = idxToCoords(idx, rows);
+        let target = null;
+
+        switch (e.key) {
+            case 'ArrowUp':
+                target = { r: r - 1, c };
+                break;
+            case 'ArrowDown':
+                target = { r: r + 1, c };
+                break;
+            case 'ArrowLeft':
+                if (input.selectionStart === 0 && input.selectionEnd === 0) target = { r, c: c - 1 };
+                break;
+            case 'ArrowRight':
+                if (input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
+                    target = { r, c: c + 1 };
+                }
+                break;
+            case 'Enter':
+                e.preventDefault();
+                target = { r: e.shiftKey ? r - 1 : r + 1, c };
+                break;
+        }
+
+        if (target) {
+            const nextIdx = coordsToIdx(target.r, target.c, rows, inputs.length);
+            if (nextIdx !== -1) {
+                e.preventDefault();
+                if (e.shiftKey && anchorIdx !== null) {
+                    selectRange(anchorIdx, nextIdx);
+                } else {
+                    anchorIdx = nextIdx;
+                    selectedIndices.clear();
+                    selectedIndices.add(nextIdx);
+                    renderSelection();
+                }
+                inputs[nextIdx].focus();
+            }
+        }
+    });
+
+    // Single-cell & multi-cell paste from Excel / Google Sheets
+    container.addEventListener('paste', (e) => {
+        const input = e.target.closest(selector);
+        if (!input) return;
+
+        const text = (e.clipboardData || window.clipboardData)?.getData('text');
+        if (text == null) return;
+
+        e.preventDefault();
+        snapshot();
+
+        const inputs = getInputs();
+        const startIdx = inputs.indexOf(input);
+        if (startIdx === -1) return;
+
+        const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+        if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+
+        const selectedTargets = getSortedSelectedIndices();
+        const total = lines.reduce((sum, line) => sum + line.split('\t').length, 0);
+        let pasted = 0;
+
+        const write = (el, raw) => {
+            if (!el) return;
+            el.value = sanitize(raw);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            pasted++;
+        };
+        const finish = () => {
+            snapshot();
+            onUpdate();
+            onPaste(pasted, Math.max(0, total - pasted));
+        };
+
+        // Apply only to selected cells when a multi-selection includes the active cell
+        if (selectedTargets.length > 1 && selectedTargets.includes(startIdx)) {
+            const gridRows = lines.map((line) => line.split('\t'));
+            const isSingleValue = gridRows.length === 1 && gridRows[0].length === 1;
+            const isSingleColumn = !isSingleValue && gridRows.every((row) => row.length === 1);
+
+            isSyncingSelection = true;
+            try {
+                if (isSingleValue) {
+                    selectedTargets.forEach((targetIdx) => write(inputs[targetIdx], gridRows[0][0]));
+                } else if (isSingleColumn) {
+                    // 1D vertical paste: map down the selected indices in order,
+                    // selected cells beyond the pasted values are left untouched
+                    selectedTargets.slice(0, gridRows.length).forEach((targetIdx, i) => write(inputs[targetIdx], gridRows[i][0]));
+                } else {
+                    // 2D block paste: keep (row, col) alignment, restricted to selected cells
+                    const { rows } = getGridSize(inputs.length);
+                    const start = idxToCoords(startIdx, rows);
+                    gridRows.forEach((rowCells, rOffset) => {
+                        rowCells.forEach((cell, cOffset) => {
+                            const targetIdx = coordsToIdx(start.r + rOffset, start.c + cOffset, rows, inputs.length);
+                            if (selectedIndices.has(targetIdx)) write(inputs[targetIdx], cell);
+                        });
+                    });
+                }
+            } finally {
+                isSyncingSelection = false;
+            }
+
+            finish();
+            return;
+        }
+
+
+        // Single-cell paste (no multi-selection)
+        if (lines.length === 1 && !lines[0].includes('\t')) {
+            isSyncingSelection = true;
+            try {
+                write(input, lines[0]);
+            } finally {
+                isSyncingSelection = false;
+            }
+            finish();
+            return;
+        }
+
+        // Multi-cell grid paste (no multi-selection)
+        const { rows } = getGridSize(inputs.length);
+        const start = idxToCoords(startIdx, rows);
+        // Column flow: a single pasted column continues at the top of the next grid column
+        const isContinuous = flow === 'column' && !text.includes('\t');
+
+        isSyncingSelection = true;
+        try {
+            lines.forEach((line, rOffset) => {
+                const cells = line.split('\t');
+                cells.forEach((cell, cOffset) => {
+                    const targetIdx = isContinuous
+                        ? startIdx + rOffset
+                        : coordsToIdx(start.r + rOffset, start.c + cOffset, rows, inputs.length);
+                    write(inputs[targetIdx], cell);
+                });
+            });
+        } finally {
+            isSyncingSelection = false;
+        }
+
+        finish();
+    });
+
+    // Copy / cut: a multi-selection goes to the clipboard as one column (Excel format)
+    const handleCopy = (e) => {
+        const input = e.target.closest?.(selector);
+        if (!input) return;
+
+        const inputs = getInputs();
+        const idx = inputs.indexOf(input);
+        const isMulti = selectedIndices.size > 1 && selectedIndices.has(idx);
+
+        // Single cell: the browser copies the selected text itself
+        if (!isMulti && input.selectionStart === input.selectionEnd) return;
+
+        const targets = isMulti ? getSortedSelectedIndices() : [idx];
+
+        if (isMulti) {
+            e.preventDefault();
+            e.clipboardData.setData('text/plain', targets.map((i) => (inputs[i]?.value ?? '') + '\r\n').join(''));
+        }
+
+        if (e.type === 'cut') {
+            renderCopied([]);
+            if (isMulti) clearSelected();
+            return;
+        }
+
+        renderCopied(targets);
+        onCopy(targets.length);
+    };
+    container.addEventListener('copy', handleCopy);
+    container.addEventListener('cut', handleCopy);
+
+    // is-editing: the user is typing in this row (not a value written by script)
+    container.addEventListener('input', (e) => {
+        if (!e.isTrusted || !e.target.matches(selector)) return;
+        getRowEl(e.target)?.classList.add('is-editing');
+        renderCopied([]);
+    });
+    container.addEventListener('focusout', (e) => {
+        if (e.target.matches(selector)) getRowEl(e.target)?.classList.remove('is-editing');
+    });
+
+    container.addEventListener('mousedown', (e) => {
+        if (!e.shiftKey) return;
+        if (getIndexFromEventTarget(e.target) !== -1) {
+            e.preventDefault();
+        }
+    }, true);
+
+    const getIndexFromEventTarget = (target) => {
+        const inputs = getInputs();
+        const input = target.closest?.(selector);
+        if (input && container.contains(input)) {
+            return inputs.indexOf(input);
+        }
+
+        const row = rowSelector ? target.closest?.(rowSelector) : null;
+        if (row && container.contains(row)) {
+            const rowInput = row.querySelector(selector);
+            if (rowInput) return inputs.indexOf(rowInput);
+        }
+
+        return -1;
+    };
+
+    // Prevent native text-range selection when Shift+Clicking
+    container.addEventListener('mousedown', (e) => {
+        if (!e.shiftKey) return;
+        if (getIndexFromEventTarget(e.target) !== -1) {
+            e.preventDefault();
+        }
+    }, true);
+
+    // Select single cell, toggle (Ctrl/Cmd), or range (Shift) on click
+    container.addEventListener('click', (e) => {
+        const idx = getIndexFromEventTarget(e.target);
+        if (idx === -1) return;
+
+        const inputs = getInputs();
+        const targetInput = inputs[idx];
+        const clickedInput = e.target.closest?.(selector) === targetInput;
+        const additive = e.ctrlKey || e.metaKey;
+
+        if (e.shiftKey) {
+            if (anchorIdx === null) anchorIdx = idx;
+            selectRange(anchorIdx, idx, { additive });
+
+            const focusIdx = inputs[anchorIdx] ? anchorIdx : idx;
+            if (document.activeElement !== inputs[focusIdx]) {
+                inputs[focusIdx]?.focus({ preventScroll: true });
+            }
+            return;
+        }
+
+        anchorIdx = idx;
+
+        if (additive) {
+            if (selectedIndices.has(idx)) selectedIndices.delete(idx);
+            else selectedIndices.add(idx);
+            renderSelection();
+            if (!clickedInput && document.activeElement !== targetInput) {
+                targetInput?.focus({ preventScroll: true });
+            }
+            return;
+        }
+
+        // Plain click: clear all selections, including the clicked row
+        selectedIndices.clear();
+        renderSelection();
+
+        // Auto-focus the row's input if the user clicked padding, label, or unit text
+        if (!clickedInput && document.activeElement !== targetInput) {
+            targetInput?.focus({ preventScroll: true });
+        }
+    });
+
+    // Sync typed value across all selected rows when a multi-selection is active
+    container.addEventListener('input', (e) => {
+        if (isSyncingSelection) return;
+        if (!e.target.matches(selector)) return;
+
+        const inputs = getInputs();
+        const idx = inputs.indexOf(e.target);
+        if (idx === -1 || selectedIndices.size <= 1 || !selectedIndices.has(idx)) return;
+
+        const nextValue = e.target.value;
+        isSyncingSelection = true;
+        try {
+            selectedIndices.forEach((i) => {
+                if (i === idx || !inputs[i]) return;
+                inputs[i].value = nextValue;
+                inputs[i].dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        } finally {
+            isSyncingSelection = false;
+        }
+        onUpdate();
+    });
+
+    // Sanitize on commit and propagate across selected rows
+    container.addEventListener('change', (e) => {
+        if (isSyncingSelection) return;
+        if (!e.target.matches(selector)) return;
+
+        const cleaned = sanitize(e.target.value);
+        const inputs = getInputs();
+        const idx = inputs.indexOf(e.target);
+
+        isSyncingSelection = true;
+        try {
+            e.target.value = cleaned;
+            if (idx !== -1 && selectedIndices.size > 1 && selectedIndices.has(idx)) {
+                selectedIndices.forEach((i) => {
+                    if (i === idx || !inputs[i]) return;
+                    inputs[i].value = cleaned;
+                    inputs[i].dispatchEvent(new Event('input', { bubbles: true }));
+                });
+            }
+        } finally {
+            isSyncingSelection = false;
+        }
+
+        snapshot();
+        onUpdate();
+    });
+
+    const api = {
+        setCols(nextCols) {
+            currentCols = Math.max(1, Number(nextCols) || 1);
+            syncGridCssVars?.(); // optional: keep your CSS column var aligned if you have one
+        },
+        setFlow(nextFlow) {
+            flow = nextFlow === 'column' ? 'column' : 'row';
+        },
+        getSelectedIndices() {
+            return Array.from(selectedIndices).sort((a, b) => a - b);
+        },
+        resetSelection() {
+            selectedIndices.clear();
+            anchorIdx = null;
+            renderSelection();
+        },
+        resetHistory() {
+            history.length = 0;
+            historyIndex = -1;
+            syncLayout();
+            snapshot();
+        },
+    };
+
+    container._excelApi = api;
+    return api;
+};
+
+window.attachColumnSwitch = function attachColumnSwitch(options) {
+    const {
+        container,
+        excelApi,
+        storageKey,
+        defaultCols = 1,
+        flows = { 1: 'row', 3: 'column' },
+        onChange,
+    } = options;
+
+    const applyLayout = (cols) => {
+        const normalizedCols = Math.max(1, Number(cols) || 1);
+        const nextFlow = flows[normalizedCols] ?? (normalizedCols > 1 ? 'column' : 'row');
+
+        if (storageKey) {
+            try { localStorage.setItem(storageKey, String(normalizedCols)); } catch (_) {}
+        }
+
+        excelApi?.setCols?.(normalizedCols);
+        excelApi?.setFlow?.(nextFlow);
+        onChange?.(normalizedCols, nextFlow);
+    };
+
+    // Inside your toggle button listener:
+    // applyLayout(btnCols);
+}
+
+function toNumericOrEmpty(raw) {
+    const cleaned = String(raw ?? '')
+        .trim()
+        .replace(/%$/, '')
+        .replace(',', '.');
+
+    if (cleaned === '') return '';
+    return /^\d*\.?\d+$/.test(cleaned) ? cleaned : '';
+}
+
