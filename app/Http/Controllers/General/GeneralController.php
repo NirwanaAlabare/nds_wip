@@ -645,6 +645,8 @@ class GeneralController extends Controller
         $pipingProcess = 0;
         $formCutReject = 0;
         $loadingLinePlan = 0;
+        $wipAdjustmentNds = 0;
+        $wipAdjustmentSb = 0;
         foreach ($orderInfo as $oi) {
             // Update marker
             if (strlen($oi->marker_ids) > 0) {
@@ -767,12 +769,46 @@ class GeneralController extends Controller
                     $loadingLinePlan++;
                 }
             }
+
+            // Update wip adjustment
+            if ($oi->act_costing_ws && $oi->color) {
+                $otherColors = $orderInfo->where("act_costing_id", $oi->act_costing_id)->pluck("color")->filter()->reject(fn ($color) => $color === $oi->color);
+
+                // laravel_nds
+                $wipAdjustmentNds += $this->updateWipAdjustment("mysql", $oi, $otherColors);
+
+                // signalbit_erp
+                $wipAdjustmentSb += $this->updateWipAdjustment("mysql_sb", $oi, $otherColors);
+            }
         }
 
         return array(
             'status' => 200,
-            'message' => 'Berhasil memperbarui '.$marker.' data marker <br> Berhasil memperbarui '.$part.' data part <br> Berhasil memperbarui '.$cuttingPlan.' data cutting plan <br> Berhasil memperbarui '.$stocker.' data stocker <br> Berhasil memperbarui '.$stockerAdditional.' data stocker additional <br> Berhasil memperbarui '.$piping.' data piping <br> Berhasil memperbarui '.$masterPiping.' data master piping <br> Berhasil memperbarui '.$pipingProcess.' data piping process <br> Berhasil memperbarui '.$formCutReject.' data form cut reject <br> Berhasil memperbarui '.$loadingLinePlan.' data loading line plan',
+            'message' => 'Berhasil memperbarui '.$marker.' data marker <br> Berhasil memperbarui '.$part.' data part <br> Berhasil memperbarui '.$cuttingPlan.' data cutting plan <br> Berhasil memperbarui '.$stocker.' data stocker <br> Berhasil memperbarui '.$stockerAdditional.' data stocker additional <br> Berhasil memperbarui '.$piping.' data piping <br> Berhasil memperbarui '.$masterPiping.' data master piping <br> Berhasil memperbarui '.$pipingProcess.' data piping process <br> Berhasil memperbarui '.$formCutReject.' data form cut reject <br> Berhasil memperbarui '.$loadingLinePlan.' data loading line plan <br> Berhasil memperbarui '.$wipAdjustmentNds.' data wip adjustment NDS <br> Berhasil memperbarui '.$wipAdjustmentSb.' data wip adjustment SB',
         );
+    }
+
+    // Update buyer, style & color on wip_adjustment (no act_costing_id there, so it's matched by ws & color)
+    private function updateWipAdjustment($connection, $order, $otherColors)
+    {
+        return DB::connection($connection)->table("wip_adjustment")->
+            where("no_ws", $order->act_costing_ws)->
+            where(function ($query) use ($order, $otherColors) {
+                $query->where("color", $order->color)->
+                    orWhere(function ($query) use ($order, $otherColors) {
+                        $query->where("color", "!=", "")->whereRaw("? LIKE CONCAT('%', color, '%')", [$order->color]);
+
+                        // Skip when the color also fits another color of the same ws (ex : BLUE & NAVY BLUE)
+                        foreach ($otherColors as $otherColor) {
+                            $query->whereRaw("? NOT LIKE CONCAT('%', color, '%')", [$otherColor]);
+                        }
+                    });
+            })->
+            update([
+                "buyer" => $order->buyer,
+                "style" => $order->style,
+                "color" => $order->color
+            ]);
     }
 
     // Get NDS Production Color List Data
