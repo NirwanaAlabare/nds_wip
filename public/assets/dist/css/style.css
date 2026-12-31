@@ -1707,3 +1707,20 @@ table.sticky-table .fixed-column {
     right: -6px;
     font-size: 10px;
 }
+
+.rotate-45 {
+    transform: rotate(45deg);
+}
+
+.rotate-90 {
+    transform: rotate(90deg);
+}
+
+.rotate-180 {
+    transform: rotate(180deg);
+}
+
+/* Smooth transition for interactive elements like accordion arrows */
+.rotate-transition {
+    transition: transform 0.3s ease;
+}

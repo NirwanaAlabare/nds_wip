@@ -138,15 +138,17 @@
         .aql-lines {
             display: grid;
             grid-auto-flow: column;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(var(--aql-cols, 3), minmax(0, 1fr));
             grid-template-rows: repeat(var(--aql-rows, 1), auto);
             gap: 0 22px;
+            width: 100%;
         }
 
         .aql-line {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            width: 100%;
             gap: 10px;
             padding: 4px 8px;
             border-bottom: 1px solid var(--aql-line);
@@ -154,6 +156,211 @@
 
         .aql-line.is-changed {
             background: color-mix(in srgb, var(--defect-color) 14%, #fff);
+        }
+
+        /* Status isian: aktif, diketik, dipilih, disalin, tidak valid */
+        .aql-lines .aql-line {
+            cursor: cell;
+            user-select: none;
+        }
+
+        .aql-lines .aql-line.is-changed:has(.is-bad) {
+            background: transparent;
+        }
+
+        /* Warna pilihan hanya kalau lebih dari satu line dipilih */
+        .aql-lines:has(.aql-line.is-selected ~ .aql-line.is-selected) .aql-line.is-selected {
+            background: color-mix(in srgb, var(--aql-accent) 18%, #fff);
+        }
+
+        .aql-lines .aql-input.is-bad {
+            border-color: var(--aql-bad);
+            box-shadow: none;
+            color: var(--aql-bad);
+        }
+
+        .aql-lines .aql-input:focus {
+            border-color: var(--aql-accent);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--aql-accent) 25%, transparent);
+        }
+
+        .aql-lines .is-editing .aql-input:focus {
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--aql-accent) 45%, transparent);
+        }
+
+        .aql-lines .aql-input.is-copying {
+            outline: 2px dashed var(--aql-accent);
+            outline-offset: 2px;
+        }
+
+        .aql-modal:has(.aql-lines .is-bad) .aql-count {
+            color: var(--aql-bad);
+        }
+
+        .aql-foot-msg {
+            display: none;
+            color: var(--aql-bad);
+            font-size: 13px;
+        }
+
+        .aql-modal:has(.aql-lines .is-bad) .aql-foot-msg {
+            display: inline;
+        }
+
+        .aql-tip {
+            margin: 10px 0 2px;
+            color: var(--aql-mute);
+            font-size: 12.5px;
+        }
+
+        .aql-tip kbd {
+            padding: 0 5px;
+            border: 1px solid var(--aql-field);
+            border-bottom-width: 2px;
+            border-radius: 4px;
+            background: #fff;
+            color: var(--aql-label);
+            font-family: inherit;
+            font-size: 11.5px;
+        }
+
+        .aql-toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            z-index: 1;
+            padding: 10px 18px;
+            border-radius: 10px;
+            background: var(--aql-main);
+            color: #fff;
+            font-size: 13.5px;
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, 20px);
+            transition: .2s;
+        }
+
+        .aql-toast.is-shown {
+            opacity: 1;
+            transform: translateX(-50%);
+        }
+
+        /* Header kolom, klik untuk urutkan */
+        #aqlModal .modal-body {
+            scroll-padding: 56px 0 12px;
+        }
+
+        .aql-heads {
+            position: sticky;
+            top: -16px; /* padding atas .modal-body */
+            z-index: 2;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0 22px;
+            background: #fff;
+        }
+
+        .aql-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 0 8px;
+            border-bottom: 1px solid var(--aql-border);
+            border-radius: 8px 8px 0 0;
+            background: var(--aql-soft);
+        }
+
+        .aql-sort {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 0;
+            border: 0;
+            background: transparent;
+            color: var(--aql-label);
+            font-size: 12.5px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .aql-sort .fa {
+            opacity: .45;
+        }
+
+        .aql-sort:hover,
+        .aql-sort.is-active {
+            color: var(--aql-accent);
+        }
+
+        .aql-sort.is-active .fa {
+            opacity: 1;
+        }
+
+        /* Tampilan "Ke bawah" */
+        @media (min-width: 768px) {
+            .aql-modal.is-list .modal-dialog {
+                max-width: 600px;
+            }
+
+            .is-list .aql-heads {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .is-list .aql-head + .aql-head {
+                display: none;
+            }
+        }
+
+        .aql-toolbar {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .aql-toolbar-label {
+            display: block;
+            font-size: 13px;
+            margin-bottom: 4px;
+            color: #334155;
+        }
+
+        .aql-col-switch {
+            display: inline-flex;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #fff;
+        }
+
+        .aql-col-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border: 0;
+            background: transparent;
+            color: #334155;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .aql-col-btn + .aql-col-btn {
+            border-left: 1px solid #cbd5e1;
+        }
+
+        .aql-col-btn.is-active {
+            background: var(--aql-accent);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .aql-unit {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
 
         @media (max-width: 767.98px) {
@@ -164,12 +371,32 @@
                 gap: 0 12px;
             }
 
+            /* Di layar kecil selalu 2 kolom */
+            .aql-heads {
+                grid-template-columns: 1fr 1fr;
+                gap: 0 12px;
+            }
+
+            .aql-head {
+                padding: 0 2px;
+            }
+
+            .aql-head:nth-child(3),
+            .aql-toolbar-label,
+            .aql-col-switch {
+                display: none;
+            }
+
             .aql-line {
                 padding: 4px 2px;
             }
 
             .aql-line .aql-field {
                 width: 58px;
+            }
+
+            .aql-tip {
+                display: none;
             }
 
             .aql-paging .dataTables_paginate {
@@ -248,8 +475,36 @@
                             <span class="aql-info-user"></span>
                         </div>
                     </div>
-                    <p class="aql-count" id="aql-count" role="status"></p>
+                    <div class="aql-toolbar mt-3">
+                        <div class="aql-toolbar-left">
+                            <span class="aql-toolbar-label">Tampilan</span>
+                            <div class="aql-col-switch" role="group" aria-label="Tampilan kolom">
+                                <button type="button" class="aql-col-btn" data-cols="1" aria-pressed="false">
+                                    <!-- menu/rows icon -->
+                                    <i class="fa fa-bars"></i>
+                                    Ke bawah
+                                </button>
+                                <button type="button" class="aql-col-btn is-active" data-cols="3" aria-pressed="true">
+                                    <!-- 3-columns icon -->
+                                    <i class="fa fa-bars rotate-90"></i>
+                                    3 kolom
+                                </button>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-no d-none" id="clear-btn" onclick="clearInputs()"><i class="fa fa-broom"></i> Bersihkan</button>
+                        </div>
+                        <div id="aql-count" class="aql-count">0 dari 39 line terisi</div>
+                    </div>
+                    {{-- <p class="aql-count" id="aql-count" role="status"></p> --}}
+                    <div class="aql-heads" id="aql-heads">
+                        @for ($i = 0; $i < 3; $i++)
+                            <div class="aql-head">
+                                <button type="button" class="aql-sort is-active" data-sort="line" title="Klik untuk urutkan">Line <i class="fa fa-sort-up"></i></button>
+                                <button type="button" class="aql-sort" data-sort="rate" title="Klik untuk urutkan">% Defect <i class="fa fa-sort"></i></button>
+                            </div>
+                        @endfor
+                    </div>
                     <div class="aql-lines" id="aql-lines"></div>
+                    <p class="aql-tip"><kbd>Ctrl</kbd>+<kbd>V</kbd> tempel kolom dari Excel mulai line aktif · seret atau <kbd>Shift</kbd>+klik untuk pilih · <kbd>Delete</kbd> hapus · <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan</p>
                     <details class="aql-history mt-3" id="aql-form-history" hidden>
                         <summary></summary>
                         <ol></ol>
@@ -258,9 +513,11 @@
                 <div class="modal-footer">
                     <button type="submit" class="aql-btn is-primary" id="aql-submit">Simpan</button>
                     <button type="button" class="aql-btn" onclick="closeAqlForm()">Batal</button>
+                    <span class="aql-foot-msg">Perbaiki isian merah (harus 0–100) sebelum menyimpan.</span>
                 </div>
             </form>
         </div>
+        <div class="aql-toast" id="aql-toast" role="status"></div>
     </div>
 
     {{-- Riwayat AQL --}}
@@ -297,6 +554,30 @@
 
             $("#from").val(formatDate(currentDate)).trigger("change");
             $("#to").val(formatDate(currentDate)).trigger("change");
+        });
+
+        const aqlContainer = document.getElementById('aql-lines');
+        const aqlExcel = attachExcelBehavior(aqlContainer, {
+            selector: '.aql-input',
+            rowSelector: '.aql-line',
+            cssPrefix: '--aql',
+            cols: 3,
+            flow: 'column', // sama dengan grid-auto-flow .aql-lines
+            sanitize: toNumericOrEmpty,
+            onUpdate: () => {
+                if (typeof countInputs === 'function') countInputs();
+            },
+            onCopy: (total) => aqlToast(total + ' line disalin'),
+            onPaste: (total, ignored) => aqlToast(total + ' line ditempel' + (ignored ? ' · ' + ignored + ' isian kelebihan diabaikan' : '')),
+        });
+        const aqlSwitch = attachColumnSwitch({
+            container: '.aql-col-switch',
+            buttonSelector: '.aql-col-btn',
+            storageKey: 'aql_grid_cols',
+            defaultCols: 3,
+            allowedCols: [1, 3], // Matches your "Ke bawah" / "3 kolom" toggle
+            excelApi: aqlExcel,
+            onChange: (cols) => document.getElementById('aqlModal').classList.toggle('is-list', cols === 1),
         });
 
         function lineLabel(name) {
@@ -464,15 +745,94 @@
             return value !== '' && (!/^\d+(\.\d+)?$/.test(value) || Number(value) > 100);
         }
 
+        let aqlToastTimer = null;
+
+        function aqlToast(message) {
+            let toast = document.getElementById('aql-toast');
+
+            toast.textContent = message;
+            toast.classList.add('is-shown');
+            clearTimeout(aqlToastTimer);
+            aqlToastTimer = setTimeout(() => toast.classList.remove('is-shown'), 2200);
+        }
+
         function paintInput(input) {
-            input.classList.toggle('is-bad', isInvalidRate(input.value));
+            let bad = isInvalidRate(input.value);
+
+            input.classList.toggle('is-bad', bad);
+            input.title = bad ? 'Harus angka 0 – 100' : '';
             input.closest('.aql-line').classList.toggle('is-changed', isChanged(input));
         }
 
         function countInputs() {
             let inputs = aqlInputs();
+            let filled = inputs.filter((input) => input.value.trim() !== '').length;
+            let bad = inputs.filter((input) => isInvalidRate(input.value)).length;
 
-            document.getElementById('aql-count').textContent = inputs.filter((input) => input.value.trim() !== '').length + ' dari ' + inputs.length + ' line terisi.';
+            document.getElementById('aql-count').textContent = (filled - bad) + ' dari ' + inputs.length + ' line terisi' + (bad ? ' · ' + bad + ' tidak valid' : '');
+
+            toggleClearInputs(filled);
+        }
+
+        // Urutan line: dihitung sekali saat header diklik, tidak berpindah-pindah saat mengetik
+        let aqlSort = { key: 'line', dir: 1 };
+
+        function setAqlSort(key, dir) {
+            aqlSort = { key: key, dir: dir };
+
+            document.querySelectorAll('#aql-heads .aql-sort').forEach((button) => {
+                let active = button.dataset.sort === key;
+
+                button.classList.toggle('is-active', active);
+                button.querySelector('i').className = 'fa ' + (active ? (dir > 0 ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort');
+            });
+        }
+
+        function sortLines(key) {
+            // Klik pertama di % Defect: terbesar dulu
+            setAqlSort(key, aqlSort.key === key ? -aqlSort.dir : (key === 'rate' ? -1 : 1));
+
+            let lines = [...aqlContainer.querySelectorAll('.aql-line')].map((element) => {
+                let value = element.querySelector('.aql-input').value;
+
+                return {
+                    element: element,
+                    order: Number(element.dataset.order),
+                    rate: value.trim() === '' || isInvalidRate(value) ? null : Number(toNumericOrEmpty(value)),
+                };
+            });
+
+            lines.sort((a, b) => {
+                if (key === 'line') {
+                    return (a.order - b.order) * aqlSort.dir;
+                }
+
+                // Yang kosong atau tidak valid selalu di bawah
+                if (a.rate === null || b.rate === null) {
+                    return (a.rate === null) - (b.rate === null) || a.order - b.order;
+                }
+
+                return (a.rate - b.rate) * aqlSort.dir || a.order - b.order;
+            });
+
+            aqlExcel.resetSelection();
+            aqlContainer.append(...lines.map((line) => line.element));
+        }
+
+        $('#aql-heads').on('click', '.aql-sort', function () {
+            sortLines(this.dataset.sort);
+        });
+
+        function toggleClearInputs(inputsLength) {
+            let clearBtn = document.getElementById("clear-btn")
+
+            clearBtn.classList.toggle("d-none", inputsLength < 1);
+        }
+
+        async function clearInputs() {
+            if (await confirmDiscard('Bersihkan input?', 'Bersihkan')) {
+                loadLines();
+            }
         }
 
         function confirmDiscard(action, button) {
@@ -529,12 +889,12 @@
                 type: 'get',
                 data: { tanggal: tanggal },
                 success: function (res) {
-                    container.style.setProperty('--aql-rows', Math.max(1, Math.ceil(res.data.length / 3)));
-                    container.innerHTML = res.data.map((line) => {
+                    setAqlSort('line', 1);
+                    container.innerHTML = res.data.map((line, index) => {
                         let value = line.defect_rate ?? '';
 
                         return `
-                            <div class="aql-line">
+                            <div class="aql-line" data-order="${index}">
                                 <b>${lineLabel(line.line_name)}</b>
                                 <label class="aql-unit">
                                     <input type="text" inputmode="decimal" class="aql-field aql-input" name="defect_rate[${line.line_id}]" value="${value}" data-original="${value}" aria-label="AQL ${lineLabel(line.line_name)} (persen)">%
@@ -546,6 +906,9 @@
                     showFormHistory(res.histories);
                     document.getElementById('aql-submit').disabled = false;
                     countInputs();
+
+                    aqlExcel.resetSelection();
+                    aqlExcel.resetHistory();
                 },
                 error: function (jqXHR, status) {
                     if (status !== 'abort') {
@@ -601,31 +964,6 @@
             } else {
                 document.getElementById('aql-submit').focus();
             }
-        });
-
-        // Tempel satu kolom dari Excel
-        $('#aql-lines').on('paste', '.aql-input', function (e) {
-            let values = e.originalEvent.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '').split('\n');
-
-            if (values.length < 2) {
-                return;
-            }
-
-            e.preventDefault();
-
-            let inputs = aqlInputs();
-            let start = inputs.indexOf(this);
-
-            values.forEach((value, i) => {
-                let input = inputs[start + i];
-
-                if (input) {
-                    input.value = value.split('\t')[0].trim().replace(/,/g, '.');
-                    paintInput(input);
-                }
-            });
-
-            countInputs();
         });
     </script>
 @endsection

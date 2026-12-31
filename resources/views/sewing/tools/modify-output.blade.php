@@ -825,7 +825,8 @@
         })
 
         // Tanggal tujuan : cek master plan yang sesuai (line, WS & color tujuan / asal) di tanggal tersebut
-        ["rft_", "defect_", "rework_", "reject_"].forEach(prefix => {
+        let prefixArr = ["rft_", "defect_", "rework_", "reject_"];
+        prefixArr.forEach(prefix => {
             $("#"+prefix+"mod_tanggal").on("change", () => checkModMasterPlan(prefix));
             $("#"+prefix+"mod_color").on("change", () => checkModMasterPlan(prefix));
         });
@@ -959,6 +960,7 @@
                 },
                 success: function (res) {
                     if (res) {
+                        console.log(res);
                         console.log(res, res[0]);
                         let select = document.getElementById(prefix+'size');
                         select.innerHTML = "";
