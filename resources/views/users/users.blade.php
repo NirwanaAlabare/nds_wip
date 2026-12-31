@@ -40,6 +40,7 @@
                             <th>Roles</th>
                             <th>Accesses</th>
                             <th>Cutting Unlocker</th>
+                            <th>Packingline Role</th>
                             <th>Updated_at</th>
                         </thead>
                         <tbody>
@@ -89,6 +90,7 @@
                                 <option value="ga">{{ strtoupper("ga") }}</option>
                                 <option value="hr">{{ strtoupper("hr") }}</option>
                                 <option value="mechanic">{{ strtoupper("mechanic") }}</option>
+                                <option value="packingline">{{ strtoupper("packingline") }}</option>
                             </select>
                         </div>
                         <div class="mb-3">
@@ -100,12 +102,29 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="mb-3">
+                        <div class="mb-3" id="cutting_unlocker_wrap">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" value="1" id="cutting_unlocker" name="cutting_unlocker">
                                 <label class="form-check-label" for="cutting_unlocker">
                                     Cutting Unlocker
                                 </label>
+                            </div>
+                        </div>
+                        <div class="mb-3 d-none" id="packingline_role_wrap">
+                            <label class="form-label">Peran Packing Line</label>
+                            <div class="d-flex gap-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="packingline_role" id="packingline_role_operator" value="operator">
+                                    <label class="form-check-label" for="packingline_role_operator">Operator</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="packingline_role" id="packingline_role_leader" value="leader">
+                                    <label class="form-check-label" for="packingline_role_leader">Leader</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="packingline_role" id="packingline_role_manager" value="manager">
+                                    <label class="form-check-label" for="packingline_role_manager">Manager</label>
+                                </div>
                             </div>
                         </div>
                         <div class="d-flex justify-content-end gap-3">
@@ -159,6 +178,7 @@
                                 <option value="ga">{{ strtoupper("ga") }}</option>
                                 <option value="hr">{{ strtoupper("hr") }}</option>
                                 <option value="mechanic">{{ strtoupper("mechanic") }}</option>
+                                <option value="packingline">{{ strtoupper("packingline") }}</option>
                             </select>
                         </div>
                         <div class="mb-3">
@@ -170,12 +190,31 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="mb-3">
+                        <div class="mb-3" id="edit_cutting_unlocker_wrap">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" value="1" id="edit_cutting_unlocker" name="edit_cutting_unlocker">
                                 <label class="form-check-label" for="edit_cutting_unlocker">
                                     Cutting Unlocker
                                 </label>
+                            </div>
+                        </div>
+                        <div class="mb-3 d-none" id="edit_packingline_role_wrap">
+                            {{-- diisi otomatis oleh editData(), dipakai untuk mencentang radio --}}
+                            <input type="hidden" id="edit_packingline_role">
+                            <label class="form-label">Peran Packing Line</label>
+                            <div class="d-flex gap-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="edit_packingline_role" id="edit_packingline_role_operator" value="operator">
+                                    <label class="form-check-label" for="edit_packingline_role_operator">Operator</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="edit_packingline_role" id="edit_packingline_role_leader" value="leader">
+                                    <label class="form-check-label" for="edit_packingline_role_leader">Leader</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="edit_packingline_role" id="edit_packingline_role_manager" value="manager">
+                                    <label class="form-check-label" for="edit_packingline_role_manager">Manager</label>
+                                </div>
                             </div>
                         </div>
                         <div class="mb-3">
@@ -229,6 +268,48 @@
             theme: 'bootstrap4',
             dropdownParent: $("#editUserModal")
         })
+
+        // Packing Line: ganti Cutting Unlocker dengan pilihan peran
+        $('#type').on('change', function () {
+            let isPackingLine = $(this).val() == 'packingline';
+
+            $('#cutting_unlocker_wrap').toggleClass('d-none', isPackingLine);
+            $('#packingline_role_wrap').toggleClass('d-none', !isPackingLine);
+
+            if (isPackingLine) {
+                $('#cutting_unlocker').prop('checked', false);
+            } else {
+                $('input[name="packingline_role"]').prop('checked', false);
+            }
+        });
+
+        // Edit: sama seperti create
+        function toggleEditPackingLine() {
+            let isPackingLine = $('#edit_type').val() == 'packingline';
+
+            $('#edit_cutting_unlocker_wrap').toggleClass('d-none', isPackingLine);
+            $('#edit_packingline_role_wrap').toggleClass('d-none', !isPackingLine);
+
+            if (isPackingLine) {
+                $('#edit_cutting_unlocker').prop('checked', false);
+            } else {
+                $('input[name="edit_packingline_role"]').prop('checked', false);
+            }
+        }
+
+        $('#edit_type').on('change', toggleEditPackingLine);
+
+        // Dipanggil dari addon editData (setelah semua field terisi): centang peran yang tersimpan
+        function syncEditPackingLine() {
+            let role = $('#edit_packingline_role').val();
+
+            $('input[name="edit_packingline_role"]').prop('checked', false);
+            if (['operator', 'leader', 'manager'].includes(role)) {
+                $('#edit_packingline_role_' + role).prop('checked', true);
+            }
+
+            toggleEditPackingLine();
+        }
     </script>
 
     <script>
@@ -261,6 +342,9 @@
                     data: 'cutting_unlocker',
                 },
                 {
+                    data: 'packingline_role',
+                },
+                {
                     data: 'updated_at'
                 }
             ],
@@ -280,7 +364,7 @@
 
                         return `
                             <div class='d-flex gap-1 justify-content-center'>
-                                <a class='btn btn-primary btn-sm' data-bs-toggle="modal" data-bs-target="#editUserModal" onclick='editData(` + JSON.stringify(row) + `, "editUserModal", [{"function" : "dataTableUserReload(); dataTableUserRoleReload();"}]);' `+(disabled ? "disabled" : "")+`>
+                                <a class='btn btn-primary btn-sm' data-bs-toggle="modal" data-bs-target="#editUserModal" onclick='editData(` + JSON.stringify(row) + `, "editUserModal", [{"function" : "dataTableUserReload(); dataTableUserRoleReload(); syncEditPackingLine();"}]);' `+(disabled ? "disabled" : "")+`>
                                     <i class='fa fa-edit'></i>
                                 </a>
                                 <a class='btn btn-danger btn-sm' data='`+JSON.stringify(row)+`' data-url='{{ route('destroy-user') }}/`+data+`' onclick='deleteData(this)' `+(disabled ? "disabled" : "")+`>
@@ -290,9 +374,16 @@
                         `;
                     }
                 },
-                // Updated At
+                // Packingline Role
                 {
                     targets: [6],
+                    render: (data, type, row, meta) => {
+                        return data ? data.toUpperCase() : '';
+                    }
+                },
+                // Updated At
+                {
+                    targets: [7],
                     render: (data, type, row, meta) => {
                         return formatDateTime(data);
                     }

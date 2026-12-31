@@ -70,13 +70,16 @@ class ManageUserController extends Controller
         $validatedRequest = $request->validated();
 
         if ($validatedRequest) {
+            $isPackingLine = $request["type"] == "packingline";
+
             $create = User::create([
                 "name" => $validatedRequest["name"],
                 "username" => $validatedRequest["username"],
                 "password" => Hash::make($validatedRequest["password"]),
                 "password_text" => $validatedRequest["password"],
                 "type" => $request["type"],
-                "cutting_unlocker" => isset($request["cutting_unlocker"]) ? $request["cutting_unlocker"] : null
+                "cutting_unlocker" => !$isPackingLine && isset($request["cutting_unlocker"]) ? $request["cutting_unlocker"] : null,
+                "packingline_role" => $isPackingLine ? ($validatedRequest["packingline_role"] ?? null) : null
             ]);
 
             if ($create) {
@@ -142,6 +145,11 @@ class ManageUserController extends Controller
 
         // dd($request["edit_cutting_unlocker"]);
 
+        // Packing Line tidak memakai Cutting Unlocker, diganti peran operator/leader/manager
+        $isPackingLine = $validatedRequest["edit_type"] == "packingline";
+        $cuttingUnlocker = !$isPackingLine && isset($request["edit_cutting_unlocker"]) ? $request["edit_cutting_unlocker"] : null;
+        $packingLineRole = $isPackingLine ? ($validatedRequest["edit_packingline_role"] ?? null) : null;
+
         if ($validatedRequest["edit_password"]) {
             $updateUser = User::where("id", $validatedRequest["edit_id"])->update([
                 "name" => $validatedRequest["edit_name"],
@@ -149,14 +157,16 @@ class ManageUserController extends Controller
                 "password" => Hash::make($validatedRequest["edit_password"]),
                 "password_text" => $validatedRequest["edit_password"],
                 "type" => $validatedRequest["edit_type"],
-                "cutting_unlocker" => isset($request["edit_cutting_unlocker"]) ? $request["edit_cutting_unlocker"] : null
+                "cutting_unlocker" => $cuttingUnlocker,
+                "packingline_role" => $packingLineRole
             ]);
         } else {
             $updateUser = User::where("id", $validatedRequest["edit_id"])->update([
                 "name" => $validatedRequest["edit_name"],
                 "username" => $validatedRequest["edit_username"],
                 "type" => $validatedRequest["edit_type"],
-                "cutting_unlocker" => isset($request["edit_cutting_unlocker"]) ? $request["edit_cutting_unlocker"] : null
+                "cutting_unlocker" => $cuttingUnlocker,
+                "packingline_role" => $packingLineRole
             ]);
         }
 

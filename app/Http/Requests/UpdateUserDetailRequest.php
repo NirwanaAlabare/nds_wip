@@ -30,6 +30,7 @@ class UpdateUserDetailRequest extends FormRequest
             "edit_username" => "required",
             "edit_password" => "nullable",
             "edit_type" => "required",
+            "edit_packingline_role" => "required_if:edit_type,packingline|nullable|in:operator,leader,manager",
         ];
     }
 }

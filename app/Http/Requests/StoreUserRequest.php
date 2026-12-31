@@ -16,7 +16,8 @@ class StoreUserRequest extends FormRequest
         return [
             "name" => "required",
             "username" => "required",
-            "password" => "required"
+            "password" => "required",
+            "packingline_role" => "required_if:type,packingline|nullable|in:operator,leader,manager"
         ];
     }
 }
